@@ -24,7 +24,11 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Calendar plan and sync**: the calendar shows what to do each day until the goal. Turn on **Show in the phone's calendar** to copy workouts and plan to a calendar named nexoworko on the phone. It goes one way, touches no other calendars, and is removed when you turn it off.
 - **How to do it**: tap an exercise to see how it is done, with a small animation, steps, what to avoid, and easier and harder versions of the home exercises. During a workout, tap **?** on the exercise card or say "how do I do a push-up".
 - **At home**: more than 40 exercises without equipment, for when you have no gym. Find them under Exercises, **At home**. A built-in plan has the same name.
-- **My equipment**: tick the machines, benches and weights you have, and for dumbbells, kettlebells and plates how heavy they are and how many. The exercise lists, built-in plans, week plan and AI coach then use only that, weights step between the ones you own, and body goals that need muscle growth get a longer estimate when the equipment is light. Turn it off with one tap when you are at a gym. Find it under Exercises or say "my equipment".
+- **My list**: pick an exercise during a workout or open one under Exercises, fill in sets, reps and weight, and add it to a list you tick off as you go. **Already done** logs it at once. The check mark next to **?** logs the sets that are missing; tap it again to take them back. Sets you log by voice or buttons count too, and what you did not get to waits for next time.
+- **Write instead of talking**: tap the keyboard during a workout, or write to the coach. If something was heard wrong, **Correct that** puts the words in the field, and the corrected version replaces what was logged.
+- **Asks for what is missing**: say "10 reps with weights" and it asks how heavy they were. Answer by voice, write it, or tap a suggestion such as the weight from last time. The same goes for a missing exercise, reps or time.
+- **Follow up**: "no, I meant 12", "not 80 but 85" or "that was squats" corrects the last set, and "same with 5 kilos more" logs the next one. The AI gets the last things said, so it knows what you refer to.
+- **My equipment**: tick the machines, benches and weights you have, and for dumbbells, kettlebells and plates how heavy they are and how many. The exercise lists, built-in plans, week plan and AI coach then use only that, weights step between the ones you own, and body goals that need muscle growth get a longer estimate when the equipment is light. Turn it off with one tap when you are at a gym. Find it under Exercises or say "my equipment". Under **Usual weights** you pick what you normally use on dumbbells, bars, machines and so on; those are suggested first when you add an exercise or leave out the weight.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
 - **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
 - **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead (you are asked whether you want help to get better or just want to avoid it, and a question goes straight to the AI coach), and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
@@ -38,7 +42,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, equipment, widget setups, week plan, body goals, measurements, body weight, injuries, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, equipment, list, widget setups, week plan, body goals, measurements, body weight, injuries, pain notes and rests.
 
 ## When something fails
 
@@ -68,7 +72,7 @@ The backup provider's key is pasted the same way. Keys are encrypted on the phon
 
 ## Privacy
 
-The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. The AI coach also sends your week plan, what hurts and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase, a short recent log and the last things said in the workout are sent to that provider. The AI coach also sends your week plan, what hurts and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
 
 ## Build
 
