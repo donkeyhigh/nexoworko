@@ -15,7 +15,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -101,8 +107,16 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
             BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)
         }
 
-        ExerciseCard(data, exercise, onPick, onInjuries) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
-        Feedback(ui, onTeach, onGuide)
+        // An answer too long for its row covers the exercise card until it is tapped, so the buttons stay put.
+        var long by remember(ui.message, ui.teach) { mutableStateOf(false) }
+        var open by remember(ui.message, ui.teach) { mutableStateOf(true) }
+        Box {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExerciseCard(data, exercise, onPick, onInjuries) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
+                Feedback(ui, onTeach, onGuide, { long = true }, if (long) ({ open = true }) else null)
+            }
+            if (long && open && ui.phase == VoicePhase.IDLE) LongAnswer(ui, onTeach, Modifier.matchParentSize()) { open = false }
+        }
 
         if (buttons && exercise != null) {
             Steppers(vm, ui, exercise, settings, Modifier.weight(1f))
@@ -188,6 +202,11 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
             if (heavier != null) Text("Ready for ${Units.mass(heavier)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        val goal = data.goals[exercise.id]
+        if (goal != null && warning == null && data.superset.isEmpty()) {
+            val sets = data.setsByExercise[exercise.id].orEmpty()
+            Text("Goal ${goal.describe()} · ${goal.left(sets)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (warning != null) {
             val hurt = data.risk(exercise) != Risk.OK
             Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", Modifier.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -200,7 +219,28 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
 }
 
 @Composable
-private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit) {
+private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, modifier: Modifier, onClose: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Close", onClick = onClose).padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val base = LocalTextStyle.current
+        // The largest letters that show every word. Scrolls only if even the smallest are too large.
+        val style = remember(ui.message, constraints, base) {
+            val styles = (20 downTo 14).map { base.copy(fontSize = it.sp, lineHeight = (it * 1.22f).sp, fontWeight = FontWeight.Bold) }
+            styles.firstOrNull { measurer.measure(ui.message, it, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height <= constraints.maxHeight } ?: styles.last()
+        }
+        Text(ui.message, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), style = style, color = if (ui.problem) Warm else Ink)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Tap to close", Modifier.weight(1f), fontSize = 15.sp, color = Muted)
+        ui.teach?.let { BigButton("TEACH THIS", { onTeach(it) }, height = 64.dp, fontSize = 16.sp, color = Accent) }
+    }
+}
+
+@Composable
+private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?) {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
@@ -210,13 +250,16 @@ private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Un
     val hint = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
     Row(
-        Modifier.fillMaxWidth().height(64.dp).then(if (hint) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier),
+        Modifier.fillMaxWidth().height(64.dp)
+            .then(if (hint) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier)
+            .then(if (onOpen != null && ui.phase == VoicePhase.IDLE) Modifier.clickable(onClickLabel = "Read all of it", onClick = onOpen) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text, Modifier.weight(1f), fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             color = if (ui.problem) Warm else if (hint) Muted else Ink,
             maxLines = if (teach != null) 3 else 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (ui.phase == VoicePhase.IDLE && it.hasVisualOverflow) onTooLong() },
         )
         if (teach != null) BigButton("TEACH THIS", { onTeach(teach) }, height = 64.dp, fontSize = 16.sp, color = Accent)
     }
@@ -240,6 +283,8 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Icon(if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, label, Modifier.size(92.dp).scale(pulse), tint = OnAccent)
         Text(label, fontSize = 26.sp, fontWeight = FontWeight.Black, color = OnAccent)
+        // The empty line keeps the microphone in place while it listens.
+        Text(if (ui.phase == VoicePhase.IDLE) "Ask \"What can I say?\" for help.." else "", Modifier.padding(horizontal = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OnAccent, textAlign = TextAlign.Center)
     }
 }
 

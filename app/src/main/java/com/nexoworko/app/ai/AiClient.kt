@@ -246,7 +246,7 @@ class AiClient(
                 if (!sane) return null
                 set
             }
-            val reply = r.reply?.trim()?.take(300)?.takeIf { it.isNotEmpty() }
+            val reply = r.reply?.trim()?.take(600)?.takeIf { it.isNotEmpty() }
             return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source)
         }
 
@@ -259,6 +259,7 @@ class AiClient(
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
             - weight_kg is in kilograms and distance_km in kilometers, so convert. A weight said without a unit is in ${Units.weight.spoken}. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
             - If no exercise is mentioned, use the current exercise.
+            - Goals, plans and wishes are not sets that were performed. Leave "sets" empty for them.
             - Never invent weights or reps. If something needed is missing or unclear, leave "sets" empty and set "reply" to null.
             - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, with weights in ${Units.weight.spoken}, at most
               two short sentences, using only the recent log. If the log does not hold the answer, say so.
