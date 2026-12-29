@@ -5,6 +5,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 ## What it does
 
 - **Voice logging** with the giant mic button or the volume-up key. Handles several sets, several exercises, warm-ups, pounds, "same again", "undo", "next exercise", "rest 90 seconds" and "finish workout".
+- **Hands-free**: when the rest is over the microphone opens by itself and keeps listening, for up to three minutes, until the set is logged. Speech it does not understand is ignored and never sent to the AI. Can be turned off in Settings.
 - **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
 - **Records** trigger a full-screen celebration with sound and vibration.

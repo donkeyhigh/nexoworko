@@ -29,6 +29,8 @@ data class Settings(
     val language: VoiceLanguage = VoiceLanguage.ENGLISH_US,
     val speak: Boolean = true,
     val volumeKeyMic: Boolean = true,
+    /** Open the microphone by itself when the rest is over. */
+    val handsFree: Boolean = true,
     val restSeconds: Int = 90,
     val barWeight: Double = 20.0,
     val celebrate: Boolean = true,
@@ -56,6 +58,7 @@ class Prefs(context: Context) {
             language = enum("language", d.language),
             speak = p.getBoolean("speak", d.speak),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
+            handsFree = p.getBoolean("handsFree", d.handsFree),
             restSeconds = p.getInt("restSeconds", d.restSeconds),
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
             celebrate = p.getBoolean("celebrate", d.celebrate),
@@ -74,6 +77,7 @@ class Prefs(context: Context) {
             .putString("language", s.language.name)
             .putBoolean("speak", s.speak)
             .putBoolean("volumeKeyMic", s.volumeKeyMic)
+            .putBoolean("handsFree", s.handsFree)
             .putInt("restSeconds", s.restSeconds)
             .putFloat("barWeight", s.barWeight.toFloat())
             .putBoolean("celebrate", s.celebrate)

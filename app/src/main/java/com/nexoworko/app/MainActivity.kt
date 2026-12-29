@@ -158,7 +158,8 @@ class MainActivity : ComponentActivity() {
         DisposableEffect(screen) {
             workoutVisible = screen == Screen.Workout
             if (workoutVisible) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else vm.endHandsFree()
+            if (!workoutVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { }
         }
         BackHandler(stack.size > 1) { back() }

@@ -5,7 +5,10 @@ import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParseContext
 import com.nexoworko.app.voice.ParsedSet
+import com.nexoworko.app.voice.endsHandsFree
+import com.nexoworko.app.voice.safeHandsFree
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -103,6 +106,14 @@ class CommandParserTest {
         assertEquals(Command.AskLast("deadlift"), parser.parse("What did I deadlift last time?"))
         assertEquals(Command.AskBest("bench-press"), parser.parse("what's my best bench press"))
         assertEquals(Command.Select("leg-press"), parser.parse("leg press"))
+    }
+
+    @Test fun `hands-free ignores chatter and never ends the workout`() {
+        fun safe(t: String) = parser.parse(t, bench).safeHandsFree
+        listOf("I'm done", "finish workout", "are you using this bench", "how was your weekend", "nice weather today").forEach { assertFalse(it, safe(it)) }
+        listOf("8 reps", "eight", "82.5 for 6", "same again", "undo", "next exercise").forEach { assertTrue(it, safe(it)) }
+        listOf("8 reps", "same again", "rest 60 seconds").forEach { assertTrue(it, parser.parse(it, bench).endsHandsFree) }
+        listOf("80 kilos", "undo", "next exercise", "squat").forEach { assertFalse(it, parser.parse(it, bench).endsHandsFree) }
     }
 
     @Test fun `refuses to guess`() {

@@ -1,6 +1,8 @@
 package com.nexoworko.app.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
@@ -37,8 +39,11 @@ import com.nexoworko.app.voice.ParseContext
 import com.nexoworko.app.voice.ParsedSet
 import com.nexoworko.app.voice.Speaker
 import com.nexoworko.app.voice.VoiceInput
+import com.nexoworko.app.voice.endsHandsFree
+import com.nexoworko.app.voice.safeHandsFree
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -93,6 +98,8 @@ data class WorkoutUi(
     val restEndsAt: Long? = null,
     val restTotal: Int = 0,
     val phase: VoicePhase = VoicePhase.IDLE,
+    /** The microphone opened by itself and keeps listening until a set is logged. */
+    val handsFree: Boolean = false,
     val heard: String = "",
     val message: String = "",
     val problem: Boolean = false,
@@ -109,6 +116,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val sfx = app.sfx
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private var thinking: Job? = null
+    private var handsFree: Job? = null
+    private var handsFreeUntil = 0L
     /** Every write goes through here, so two quick taps cannot open two sessions. */
     private val writes = Mutex()
     private val noteRetry = Mutex()
@@ -177,6 +186,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun setFasted(session: Session, on: Boolean) = viewModelScope.launch { dao.update(session.copy(fasted = on)) }
 
     fun finishWorkout() {
+        endHandsFree()
         voice.cancel()
         stopRest()
         thinking?.cancel()
@@ -290,6 +300,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun log(parsed: List<ParsedSet>) {
+        endHandsFree()
         val session = ensureSession()
         val d = data.value
         val ids = mutableListOf<Long>()
@@ -331,7 +342,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             sfx.bigRecord()
             feedback("✓ $summary")
             // Let the fanfare land before talking over it.
-            viewModelScope.launch { kotlinx.coroutines.delay(1700); say("New personal record! $line") }
+            viewModelScope.launch { delay(1700); say("New personal record! $line") }
         } else if (records.isNotEmpty()) {
             sfx.smallRecord()
             feedback("✓ $summary · Rep record!", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!")
@@ -372,6 +383,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRest(seconds: Int) {
         if (seconds <= 0) return
+        endHandsFree()
         val end = System.currentTimeMillis() + seconds * 1000L
         ui.update { it.copy(restEndsAt = end, restTotal = seconds) }
         Alarms.startRest(app, end)
@@ -388,14 +400,88 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** The countdown reached zero on screen. The alarm makes the noise. */
-    fun restElapsed() = ui.update { it.copy(restEndsAt = null) }
+    fun restElapsed() {
+        ui.update { it.copy(restEndsAt = null) }
+        startHandsFree(afterSignal = true)
+    }
+
+    fun skipRest() {
+        stopRest()
+        startHandsFree(afterSignal = false)
+    }
+
+    // ---- Hands-free ------------------------------------------------------------------------------------------------
+
+    /**
+     * Listens from the end of the rest until the set is logged. Android stops listening after a few silent seconds,
+     * so it is started again and again, for at most [HANDS_FREE_MS].
+     */
+    private fun startHandsFree(afterSignal: Boolean) {
+        val s = settings.value
+        val allowed = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        // Languages that need the AI would send every overheard word to it.
+        if (!s.handsFree || s.language.needsAi || !allowed || !app.visible || ui.value.phase != VoicePhase.IDLE) return
+        handsFreeUntil = System.currentTimeMillis() + HANDS_FREE_MS
+        ui.update { it.copy(handsFree = true, message = "Do your set, then say it", problem = false, heard = "") }
+        // The rest signal must not be the first thing the microphone hears.
+        listenAgain(if (afterSignal) 1200 else 300)
+    }
+
+    private fun listenAgain(wait: Long) {
+        handsFree?.cancel()
+        handsFree = viewModelScope.launch {
+            delay(wait)
+            while (speaker.speaking) delay(200)
+            if (System.currentTimeMillis() >= handsFreeUntil) {
+                endHandsFree()
+                feedback("Tap the mic or press volume up")
+                return@launch
+            }
+            if (!ui.value.handsFree) return@launch
+            ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "") }
+            voice.start(settings.value.language.tag, listener)
+        }
+    }
+
+    /** Safe to call at any time. Leaves a recording the user started alone. */
+    fun endHandsFree() {
+        if (!ui.value.handsFree) return
+        handsFree?.cancel()
+        val listening = ui.value.phase == VoicePhase.LISTENING
+        if (listening) voice.cancel()
+        ui.update { it.copy(handsFree = false, phase = if (listening) VoicePhase.IDLE else it.phase) }
+    }
+
+    private fun handleHandsFree(alternatives: List<String>) {
+        val ctx = parseContext()
+        ui.update { it.copy(phase = VoicePhase.THINKING, heard = alternatives.first()) }
+        thinking = viewModelScope.launch {
+            val command = withContext(Dispatchers.Default) {
+                alternatives.map { parser.value.parse(it, ctx) }.let { all ->
+                    all.firstOrNull { it is Command.Log } ?: all.firstOrNull { it.safeHandsFree }
+                }
+            }
+            if (command != null) {
+                if (command.endsHandsFree) endHandsFree()
+                run(command, alternatives.first())
+            }
+            if (ui.value.phase == VoicePhase.THINKING) ui.update { it.copy(phase = VoicePhase.IDLE, heard = "") }
+            if (ui.value.handsFree) listenAgain(400)
+        }
+    }
 
     // ---- Voice ---------------------------------------------------------------------------------------------------
 
     fun micPressed() {
         when (ui.value.phase) {
-            VoicePhase.LISTENING -> voice.finish()
+            VoicePhase.LISTENING -> {
+                // A tap makes it a normal recording: use what was said and do not start again.
+                handsFree?.cancel()
+                ui.update { it.copy(handsFree = false) }
+                voice.finish()
+            }
             VoicePhase.THINKING -> {
+                endHandsFree()
                 thinking?.cancel()
                 ui.update { it.copy(phase = VoicePhase.IDLE) }
             }
@@ -406,12 +492,17 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val listener = object : VoiceInput.Listener {
         override fun onPartial(text: String) { ui.update { it.copy(heard = text) } }
         override fun onHeard(alternatives: List<String>) = handle(alternatives)
-        override fun onProblem(message: String, retrying: Boolean) {
+        override fun onProblem(message: String, retrying: Boolean, silence: Boolean) {
+            if (ui.value.handsFree && !retrying) {
+                if (silence) return listenAgain(250)
+                endHandsFree()
+            }
             ui.update { it.copy(phase = if (retrying) VoicePhase.LISTENING else VoicePhase.IDLE, message = message, problem = !retrying) }
         }
     }
 
     private fun listen() {
+        endHandsFree()
         speaker.stop()
         dismissCelebration()
         ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", message = "", problem = false) }
@@ -419,23 +510,29 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopListening() {
+        endHandsFree()
         if (ui.value.phase != VoicePhase.LISTENING) return
         voice.cancel()
         ui.update { it.copy(phase = VoicePhase.IDLE) }
     }
 
-    /** Entry point for recognised speech and for typed text. */
-    fun handle(alternatives: List<String>) {
-        val text = alternatives.firstOrNull() ?: return
-        ui.update { it.copy(phase = VoicePhase.THINKING, heard = text, problem = false) }
+    private fun parseContext(): ParseContext {
         val u = ui.value
         val latest = data.value.active?.let { s -> data.value.setsBySession[s.id]?.lastOrNull { it.exerciseId == u.exerciseId } }
-        val ctx = when {
+        return when {
             u.draft != null -> ParseContext(u.draft.exerciseId, u.draft.weightKg, u.draft.reps)
             u.exerciseId == null -> ParseContext()
             // Without a set today, "8 reps" uses the weight on screen.
             else -> ParseContext(u.exerciseId, latest?.weightKg ?: u.weight, latest?.reps ?: u.reps)
         }
+    }
+
+    /** Entry point for recognised speech and for typed text. */
+    fun handle(alternatives: List<String>) {
+        val text = alternatives.firstOrNull() ?: return
+        if (ui.value.handsFree) return handleHandsFree(alternatives)
+        ui.update { it.copy(phase = VoicePhase.THINKING, heard = text, problem = false) }
+        val ctx = parseContext()
         thinking = viewModelScope.launch {
             val command = if (settings.value.language.needsAi) Command.Unclear else withContext(Dispatchers.Default) {
                 // Only trust a lower-ranked alternative when it is a complete set or a command.
@@ -635,6 +732,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
+        const val HANDS_FREE_MS = 3 * 60 * 1000L
         const val FORGOTTEN_MS = 4 * 60 * 60 * 1000L
         val HYPE = listOf(
             "You're the man!", "Absolute unit!", "Somebody stop this guy!", "The bar fears you!", "Built different!",

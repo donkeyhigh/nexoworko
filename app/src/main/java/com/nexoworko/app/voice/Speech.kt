@@ -20,8 +20,11 @@ class VoiceInput(private val context: Context) {
         fun onPartial(text: String)
         /** Alternatives, most likely first. */
         fun onHeard(alternatives: List<String>)
-        /** [retrying] is true when listening has already started again without network. */
-        fun onProblem(message: String, retrying: Boolean)
+        /**
+         * [retrying] is true when listening has already started again without network.
+         * [silence] is true when nothing usable was said, as opposed to a real failure.
+         */
+        fun onProblem(message: String, retrying: Boolean, silence: Boolean = false)
     }
 
     private var recognizer: SpeechRecognizer? = null
@@ -45,7 +48,7 @@ class VoiceInput(private val context: Context) {
                 if (!live) return
                 cancel()
                 val heard = texts(results)
-                if (heard.isEmpty()) listener.onProblem("I didn't catch that", false) else listener.onHeard(heard)
+                if (heard.isEmpty()) listener.onProblem("I didn't catch that", false, silence = true) else listener.onHeard(heard)
             }
 
             override fun onError(error: Int) {
@@ -66,6 +69,7 @@ class VoiceInput(private val context: Context) {
                         else -> if (offline) "Offline speech isn't downloaded. Use the buttons" else "Voice failed. Use the buttons"
                     },
                     false,
+                    silence = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
                 )
             }
 
@@ -130,6 +134,8 @@ class Speaker(context: Context) {
         audio.requestAudioFocus(focus)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nexoworko")
     }
+
+    val speaking get() = ready && tts.isSpeaking
 
     fun stop() { if (ready) tts.stop() }
 

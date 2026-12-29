@@ -30,6 +30,17 @@ sealed interface Command {
     data object Unclear : Command
 }
 
+/**
+ * What may be acted on when the microphone opened by itself. Unclear speech is probably somebody else, and
+ * "I'm done" after a set must not end the workout.
+ */
+val Command.safeHandsFree: Boolean
+    get() = this !is Command.Unclear && this !is Command.Finish
+
+/** Hands-free listening is over once the set is in or a new rest has started. */
+val Command.endsHandsFree: Boolean
+    get() = this is Command.Log || this is Command.Same || this is Command.Rest
+
 /** What "80 for 8" refers to when no exercise is named. */
 data class ParseContext(
     val exerciseId: String? = null,

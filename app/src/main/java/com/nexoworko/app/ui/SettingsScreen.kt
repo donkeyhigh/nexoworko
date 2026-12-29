@@ -71,6 +71,8 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
         ToggleTile("Talk back", s.speak, { on -> vm.changeSettings { it.copy(speak = on) } }, sub = "Reads your sets out loud")
         ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")
 
+        ToggleTile("Hands-free", s.handsFree, { on -> vm.changeSettings { it.copy(handsFree = on) } }, sub = if (s.language.needsAi) "Only in English and Norwegian" else "Mic opens when the rest is over")
+
         Heading("Workout")
         Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
         Panel { SmallStepper(s.barWeight.trim(), "kg barbell", { vm.changeSettings { it.copy(barWeight = (it.barWeight - 2.5).coerceAtLeast(0.0)) } }, { vm.changeSettings { it.copy(barWeight = (it.barWeight + 2.5).coerceAtMost(50.0)) } }) }

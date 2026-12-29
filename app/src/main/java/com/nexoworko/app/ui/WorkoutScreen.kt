@@ -201,12 +201,12 @@ private fun Feedback(ui: WorkoutUi) {
 @Composable
 fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
     val listening = ui.phase == VoicePhase.LISTENING
-    val color by animateColorAsState(if (listening) Danger else if (ui.phase == VoicePhase.THINKING) Warm else Accent, label = "mic")
+    val color by animateColorAsState(if (listening && ui.handsFree) Cool else if (listening) Danger else if (ui.phase == VoicePhase.THINKING) Warm else Accent, label = "mic")
     val pulse = if (listening) {
         rememberInfiniteTransition(label = "pulse").animateFloat(1f, 1.18f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "scale").value
     } else 1f
     val label = when (ui.phase) {
-        VoicePhase.LISTENING -> "LISTENING"
+        VoicePhase.LISTENING -> if (ui.handsFree) "HANDS-FREE" else "LISTENING"
         VoicePhase.THINKING -> "THINKING"
         VoicePhase.IDLE -> "TAP & TALK"
     }
@@ -234,7 +234,7 @@ private fun RestBar(ui: WorkoutUi, vm: GymViewModel) {
             Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = 24.sp, fontWeight = FontWeight.Black)
         }
         BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp)
-        BigButton("SKIP", vm::stopRest, Modifier.weight(0.9f), height = 64.dp)
+        BigButton("SKIP", vm::skipRest, Modifier.weight(0.9f), height = 64.dp)
     }
 }
 
