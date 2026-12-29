@@ -53,6 +53,7 @@ import com.nexoworko.app.data.BodyPlan
 import com.nexoworko.app.data.Change
 import com.nexoworko.app.data.Effort
 import com.nexoworko.app.data.Measure
+import com.nexoworko.app.data.Reading
 import com.nexoworko.app.data.trim
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -67,12 +68,12 @@ private fun Measure.text(v: Double?): String = v?.let { (round(shown(it) * 10) /
 
 /** Where the body is, where it should be, and how to get there: by effort or by a date. */
 @Composable
-fun BodyScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCalendar: () -> Unit, onKit: () -> Unit, onCoach: () -> Unit) {
+fun BodyScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCalendar: () -> Unit, onKit: () -> Unit, onMeasure: (Measure) -> Unit, onCoach: () -> Unit) {
     var changing by rememberSaveable { mutableStateOf(false) }
     val goal = data.bodyGoal
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Body goals", { if (changing) changing = false else onBack() })
-        if (goal == null || changing) Form(vm, data, goal, onKit) { changing = false } else Progress(vm, data, goal, { changing = true }, onCalendar, onCoach)
+        if (goal == null || changing) Form(vm, data, goal, onKit) { changing = false } else Progress(vm, data, goal, { changing = true }, onCalendar, onMeasure, onCoach)
         Text("Estimates, and bodies differ. Not for anyone under 18, pregnant, or with an eating disorder: talk to a doctor first.", Modifier.padding(vertical = 6.dp), fontSize = 15.sp, color = Muted)
     }
 }
@@ -199,7 +200,7 @@ private fun DateButton(day: LocalDate, today: LocalDate, onPick: (LocalDate) -> 
 }
 
 @Composable
-private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: () -> Unit, onCalendar: () -> Unit, onCoach: () -> Unit) {
+private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: () -> Unit, onCalendar: () -> Unit, onMeasure: (Measure) -> Unit, onCoach: () -> Unit) {
     var replacing by remember { mutableStateOf(false) }
     var measuring by remember { mutableStateOf<Measure?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -212,6 +213,7 @@ private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: 
         goal.list.forEach { c -> ChangeRow(data, c) { measuring = c.measure } }
         Text("Measure at the same time of day, once a week. Tap a line to write it down.", Modifier.padding(top = 4.dp), fontSize = 16.sp, color = Muted)
     }
+    BigButton("HISTORY AND GRAPHS", { onMeasure(goal.list.first().measure) }, Modifier.fillMaxWidth(), fontSize = 18.sp, sub = "see and correct your measurements")
     Work(goal.list, goal.level, start, end)
     // The equipment may have changed since the goal was made.
     val left = goal.list.mapNotNull { c -> (data.measured(c.measure) ?: c.from).takeUnless(c::reached)?.let { c.copy(from = it) } }
@@ -234,16 +236,7 @@ private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: 
         BigButton("DELETE", { deleting = true }, Modifier.weight(1f), color = Card, contentColor = Danger, fontSize = 17.sp)
     }
     if (deleting) Confirm("Delete the body goal?", "Your measurements stay.", "DELETE", onNo = { deleting = false }) { deleting = false; vm.deleteBodyGoal() }
-    measuring?.let { m ->
-        var text by remember { mutableStateOf(m.text(data.measured(m))) }
-        val v = number(text)?.let(m::stored)?.takeIf { it in m.range }
-        AlertDialog(
-            onDismissRequest = { measuring = null },
-            title = { Text("${m.label} today", fontSize = 24.sp, fontWeight = FontWeight.Black) },
-            text = { Row(verticalAlignment = Alignment.CenterVertically) { Field(text, "${m.label} today") { text = it }; Text(m.unit, Modifier.padding(start = 10.dp), fontSize = 20.sp) } },
-            confirmButton = { BigButton("SAVE", { v?.let { vm.measure(m, it) }; measuring = null }, Modifier.fillMaxWidth(), color = Accent, enabled = v != null) },
-        )
-    }
+    measuring?.let { m -> ReadingDialog(vm, data, m, Reading(0, data.measured(m) ?: 0.0, System.currentTimeMillis())) { measuring = null } }
 }
 
 private fun goalStatus(data: GymData, goal: BodyGoal, today: LocalDate): String {

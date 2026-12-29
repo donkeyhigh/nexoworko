@@ -61,7 +61,10 @@ import com.nexoworko.app.ui.CalendarScreen
 import com.nexoworko.app.ui.CelebrationOverlay
 import com.nexoworko.app.ui.CommandEditScreen
 import com.nexoworko.app.calendar.PhoneCalendar
+import com.nexoworko.app.data.Measure
+import com.nexoworko.app.ui.BodyLogScreen
 import com.nexoworko.app.ui.BodyScreen
+import com.nexoworko.app.ui.TrainingScreen
 import com.nexoworko.app.ui.CoachScreen
 import com.nexoworko.app.ui.CommandsScreen
 import com.nexoworko.app.ui.WeekScreen
@@ -107,6 +110,8 @@ sealed interface Screen {
     data object Kit : Screen
     data object Fasting : Screen
     data object Todo : Screen
+    data object Log : Screen
+    data class BodyLog(val measure: Measure) : Screen
     /** Edits [command]; one without an id is new. */
     data class CommandEditor(val command: CustomCommand) : Screen
     data class Detail(val id: String) : Screen
@@ -261,6 +266,8 @@ class MainActivity : ComponentActivity() {
                 Target.BODY -> Screen.Body
                 Target.KIT -> Screen.Kit
                 Target.FASTING -> Screen.Fasting
+                Target.LOG -> Screen.Log
+                Target.MEASUREMENTS -> Screen.BodyLog(Measure.WEIGHT)
             }
             if (stack.last() != to) go(to)
             vm.opened()
@@ -280,16 +287,18 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {
-                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) })
-                        Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }) { go(Screen.SessionView(it)) }
+                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) })
+                        Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }, { go(Screen.Log) }) { go(Screen.SessionView(it)) }
                         Screen.Fasting -> FastingScreen(vm, data, back)
+                        Screen.Log -> TrainingScreen(vm, data, back) { go(Screen.SessionView(it)) }
+                        is Screen.BodyLog -> BodyLogScreen(vm, data, screen.measure, back)
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }, { go(Screen.Kit) }) { go(Screen.Detail(it)) }
-                        Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }) { go(Screen.Detail(it)) }
+                        Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }, { go(Screen.BodyLog(Measure.WEIGHT)) }) { go(Screen.Detail(it)) }
                         Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(if (data.todos.isEmpty()) Screen.Picker else Screen.Todo) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
                         Screen.Picker -> PickScreen(vm, data, back, { go(Screen.Detail(it)) }) { stack.remove(Screen.Picker); if (Screen.Todo !in stack) go(Screen.Todo) }
                         Screen.Todo -> TodoScreen(vm, data, back, { go(Screen.Picker) }, { go(Screen.Detail(it)) }, back)
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
-                        Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }, { go(Screen.Kit) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
+                        Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }, { go(Screen.Kit) }, { go(Screen.BodyLog(it)) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
                         Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.Settings) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
                         Screen.Week -> WeekScreen(vm, data, back, { stack.remove(Screen.Coach); go(Screen.Coach) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(false, it.plan()); go(Screen.Workout) }
                         Screen.Injuries -> InjuriesScreen(vm, data, ui, back, { go(Screen.Coach) }) { old, new ->

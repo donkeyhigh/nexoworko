@@ -93,6 +93,10 @@ interface GymDao {
     @Insert suspend fun insert(m: Measurement): Long
     @Query("DELETE FROM measurements WHERE kind = :kind AND createdAt >= :from") suspend fun deleteMeasurementsFrom(kind: String, from: Long)
     @Query("DELETE FROM measurements") suspend fun clearMeasurements()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(m: Measurement): Long
+    @Query("DELETE FROM measurements WHERE id = :id") suspend fun deleteMeasurement(id: Long)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(w: BodyWeight): Long
+    @Query("DELETE FROM body_weights WHERE id = :id") suspend fun deleteBodyWeight(id: Long)
     @Query("SELECT * FROM body_goal") fun bodyGoal(): Flow<List<BodyGoal>>
     @Query("SELECT * FROM body_goal") suspend fun allBodyGoals(): List<BodyGoal>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(goal: BodyGoal)
@@ -207,6 +211,13 @@ interface GymDao {
         deleteSetsOf(id)
         deleteNotesOf(id)
         deleteSessionRow(id)
+    }
+
+    /** Moves a workout in time together with its sets. */
+    @Transaction
+    suspend fun move(session: Session, sets: List<SetEntry>) {
+        update(session)
+        sets.forEach { update(it) }
     }
 
     /** Swaps a stored note for the sets it turned out to mean, or does neither. */

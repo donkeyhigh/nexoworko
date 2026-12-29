@@ -18,6 +18,15 @@ data class Fast(@PrimaryKey(autoGenerate = true) val id: Long = 0, val startedAt
 }
 
 object Fasting {
+    /** A workout is fasted when it was opened during a fast, or when the fast began before the first set. */
+    fun during(f: Fast, start: Long, firstSet: Long?) = f.covers(start) || firstSet != null && f.startedAt >= start && f.covers(firstSet)
+
+    /** The workouts that change between fasted and not when [old] becomes [new]. [firstSet] is by workout. */
+    fun marked(old: Fast?, new: Fast?, sessions: List<Session>, firstSet: Map<Long, Long>): List<Session> = sessions.mapNotNull { s ->
+        val now = new != null && during(new, s.startedAt, firstSet[s.id])
+        s.copy(fasted = now).takeIf { (old != null && during(old, s.startedAt, firstSet[s.id])) != now }
+    }
+
     const val MINUTE = 60_000L
     const val HOUR = 60 * MINUTE
 
@@ -108,8 +117,8 @@ class FastLog(private val dao: GymDao) {
     }
 
     /** Only workouts that the change moves in or out, so what the user set by hand stays. */
-    private suspend fun mark(old: Fast?, new: Fast?) = dao.allSessions().forEach { s ->
-        val now = new?.covers(s.startedAt) == true
-        if ((old?.covers(s.startedAt) == true) != now) dao.update(s.copy(fasted = now))
+    private suspend fun mark(old: Fast?, new: Fast?) {
+        val first = dao.allSets().groupBy { it.sessionId }.mapValues { (_, l) -> l.minOf { it.createdAt } }
+        Fasting.marked(old, new, dao.allSessions(), first).forEach { dao.update(it) }
     }
 }

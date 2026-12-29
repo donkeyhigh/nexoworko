@@ -124,7 +124,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val fasted = session?.fasted == true
             BigButton(
-                if (fasted) "✓ FASTED" else "FASTED?", { session?.let { vm.setFasted(it, !fasted) } }, Modifier.weight(1f),
+                if (fasted) "FASTED: YES" else "FASTED: NO", { session?.let { vm.setFasted(it, !fasted) } }, Modifier.weight(1f),
                 color = if (fasted) Cool else CardHigh, contentColor = if (fasted) OnAccent else Ink, height = 64.dp, fontSize = 18.sp,
             )
             BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)

@@ -72,9 +72,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val dayName = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-private val monthName = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
-
 /** The time now, renewed every [every] ms while it is on screen. */
 @Composable
 private fun ticking(every: Long): Long {
@@ -197,8 +194,6 @@ private fun EarlierDialog(title: String, first: Long, yes: String, problem: (Lon
     if (other) PickDay(day, { other = false }) { day = it; other = false }
 }
 
-private enum class Span(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month") }
-
 /** All fasts by day, week or month. Tap one to change it. */
 @Composable
 fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
@@ -209,23 +204,15 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
     val clock = clockFormat()
     val today = LocalDate.now()
     val day = LocalDate.parse(shown)
-    val from = when (span) { Span.DAY -> day; Span.WEEK -> day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)); Span.MONTH -> day.withDayOfMonth(1) }
-    val until = when (span) { Span.DAY -> from.plusDays(1); Span.WEEK -> from.plusWeeks(1); Span.MONTH -> from.plusMonths(1) }
+    val period = Period(span, day)
+    val (from, until) = period.from to period.until
     fun open(d: LocalDate) { shown = d.toString(); span = Span.DAY }
     val range = Fasting.bounds(from, until)
     val list = Fasting.within(range, data.fasts, now)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Fasting", onBack)
         FastButton(vm, data, null)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Span.entries.forEach { s -> Choice(s.label, span == s, Modifier.weight(1f)) { span = s } } }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier", { shown = from.minusDays(1).toString() })
-            Text(
-                when (span) { Span.DAY -> day.pretty(); Span.WEEK -> "${from.format(dayName)} – ${until.minusDays(1).format(dayName)}"; Span.MONTH -> from.format(monthName) },
-                Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-            )
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later", { if (!until.isAfter(today)) shown = until.toString() }, tint = if (until.isAfter(today)) Muted else Ink)
-        }
+        PeriodBar(period) { span = it.span; shown = it.day.toString() }
         Panel {
             when (span) {
                 Span.DAY -> {
@@ -242,12 +229,15 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
                         Text(if (total == 0L) "–" else "${(total / Fasting.HOUR.toDouble()).roundToInt()} h", Modifier.width(52.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
                     }
                 }
-                Span.MONTH -> MonthGrid(from, today, data.fasts, now, ::open)
+                Span.MONTH -> MonthGrid(from, { d ->
+                    // Stronger from 16 hours, the usual goal.
+                    Fasting.hours(d, data.fasts, now).takeIf { it.isNotEmpty() }?.let { each -> each.sum().let { h -> DayMark(h, each.size, if (h >= 16) Cool else Cool.copy(alpha = 0.55f), h >= 16, "$h hours fasted" + if (each.size > 1) " in ${each.size} fasts" else "") } }
+                }, ::open)
             }
         }
         BigButton("ADD FAST", { editing = suggested(data.fasts, if (span == Span.DAY) day else today, now) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, sub = "one you forgot to start")
         Panel {
-            Text(when (span) { Span.DAY -> "This day"; Span.WEEK -> "Weekly totals"; Span.MONTH -> "Monthly totals" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+            Text(period.totals, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
             if (span == Span.DAY) Stat(Fasting.describe(Fasting.total(range, data.fasts, now)), "fasted", color = Cool)
             else {
                 val sum = Fasting.totals(from, until, data.fasts, now)
@@ -300,44 +290,6 @@ private fun DayBar(range: LongRange, fasts: List<Fast>, now: Long, height: Int) 
     }
 }
 
-@Composable
-private fun MonthGrid(first: LocalDate, today: LocalDate, fasts: List<Fast>, now: Long, onDay: (LocalDate) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-    Row { listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, Modifier.weight(1f), fontSize = 16.sp, color = Muted, textAlign = TextAlign.Center) } }
-    val offset = first.dayOfWeek.value - 1
-    repeat((offset + first.lengthOfMonth() + 6) / 7) { r ->
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            repeat(7) { c ->
-                val n = r * 7 + c - offset + 1
-                if (n !in 1..first.lengthOfMonth()) Box(Modifier.weight(1f).height(52.dp))
-                else {
-                    val d = first.withDayOfMonth(n)
-                    val each = Fasting.hours(d, fasts, now)
-                    val hours = each.sum()
-                    val later = d.isAfter(today)
-                    Column(
-                        Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(12.dp)).background(CardHigh.copy(alpha = 0.45f))
-                            .then(if (d == today) Modifier.border(2.dp, Ink, RoundedCornerShape(12.dp)) else Modifier)
-                            .clickable(enabled = !later) { onDay(d) }
-                            .semantics { contentDescription = "${d.format(dayName)}, $hours hours fasted" + if (each.size > 1) " in ${each.size} fasts" else "" },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("$n", fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = if (later) Muted else Ink)
-                            // More than one fast ended this day.
-                            if (each.size > 1) Text("×${each.size}", Modifier.padding(start = 3.dp), fontSize = 12.sp, lineHeight = 14.sp, color = Accent, fontWeight = FontWeight.Bold)
-                        }
-                        // Stronger from 16 hours, the usual goal.
-                        Text(
-                            if (hours > 0) "$hours" else "", Modifier.fillMaxWidth().padding(horizontal = 3.dp).clip(RoundedCornerShape(50)).background(if (hours == 0) Color.Transparent else if (hours >= 16) Cool else Cool.copy(alpha = 0.55f)).padding(vertical = 3.dp),
-                            fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Black, color = if (hours >= 16) OnAccent else Ink, textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun clockColors() = TimePickerDefaults.colors(
@@ -345,6 +297,17 @@ private fun clockColors() = TimePickerDefaults.colors(
     timeSelectorSelectedContainerColor = Accent, timeSelectorSelectedContentColor = OnAccent, timeSelectorUnselectedContainerColor = CardHigh, timeSelectorUnselectedContentColor = Ink,
     periodSelectorSelectedContainerColor = Accent, periodSelectorSelectedContentColor = OnAccent, periodSelectorUnselectedContainerColor = CardHigh, periodSelectorUnselectedContentColor = Ink,
 )
+
+/** A day and a time that open their own pickers. */
+@Composable
+internal fun MomentPicker(at: Long, what: String, onPick: (Long) -> Unit) {
+    var day by remember { mutableStateOf(false) }
+    var time by remember { mutableStateOf(false) }
+    val old = at.local()
+    Moment(at, clockFormat(), what, { day = true }) { time = true }
+    if (day) PickDay(old.toLocalDate(), { day = false }) { day = false; onPick(it.atTime(old.toLocalTime()).atZone(old.zone).toInstant().toEpochMilli()) }
+    if (time) PickTime(what, old.toLocalTime(), { time = false }) { time = false; onPick(old.toLocalDate().atTime(it).atZone(old.zone).toInstant().toEpochMilli()) }
+}
 
 private enum class Part { START_DAY, START_TIME, END_DAY, END_TIME }
 
@@ -408,7 +371,7 @@ private fun PickTime(title: String, first: LocalTime, onClose: () -> Unit, onPic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickDay(first: LocalDate, onClose: () -> Unit, onPick: (LocalDate) -> Unit) {
+internal fun PickDay(first: LocalDate, onClose: () -> Unit, onPick: (LocalDate) -> Unit) {
     val dayMs = 24 * Fasting.HOUR
     val today = LocalDate.now()
     // The picker counts in UTC days.

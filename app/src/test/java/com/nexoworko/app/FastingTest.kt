@@ -4,6 +4,7 @@ import com.nexoworko.app.data.Backup
 import com.nexoworko.app.data.Catalog
 import com.nexoworko.app.data.Fast
 import com.nexoworko.app.data.Fasting
+import com.nexoworko.app.data.Session
 import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import java.time.LocalDate
@@ -81,6 +82,20 @@ class FastingTest {
         assertEquals(Command.Fast(true), no.parse("start fasten")); assertEquals(Command.Fast(false), no.parse("stopp fasten")); assertEquals(Command.Fast(null), no.parse("hvor lenge har jeg fastet"))
         assertEquals("marks the workout as before", Command.Fasted(true), en.parse("I'm fasting"))
         assertEquals(Command.Fasted(false), no.parse("ikke fastende"))
+    }
+
+    @Test fun `a fast started back in time turns the workouts after it to fasted`() {
+        val s = Session(7, at(1, 10), at(1, 11))
+        val first = mapOf(7L to at(1, 10, 20))
+        fun marked(old: Fast?, new: Fast?, s: Session) = Fasting.marked(old, new, listOf(s), first).map { it.fasted }
+        assertEquals("before the workout", listOf(true), marked(null, Fast(1, at(1, 8)), s))
+        assertEquals("after it was opened, but before the first set", listOf(true), marked(null, Fast(1, at(1, 10, 10)), s))
+        assertEquals("after the first set", emptyList<Boolean>(), marked(null, Fast(1, at(1, 10, 30)), s))
+        assertEquals("moved to before it", listOf(true), marked(Fast(1, at(1, 12)), Fast(1, at(1, 9)), s))
+        assertEquals("moved to after it", listOf(false), marked(Fast(1, at(1, 9)), Fast(1, at(1, 12)), s.copy(fasted = true)))
+        assertEquals("removed", listOf(false), marked(Fast(1, at(1, 9)), null, s.copy(fasted = true)))
+        assertEquals("a no by hand stays when the fast still covers it", emptyList<Boolean>(), marked(Fast(1, at(1, 9)), Fast(1, at(1, 8)), s))
+        assertEquals("ending it later changes nothing", emptyList<Boolean>(), marked(Fast(1, at(1, 9)), Fast(1, at(1, 9), at(1, 10, 5)), s.copy(fasted = true)))
     }
 
     @Test fun `fasts survive a backup and old backups have none`() {

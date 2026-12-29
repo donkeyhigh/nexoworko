@@ -44,6 +44,9 @@ import com.nexoworko.app.data.MyKit
 import com.nexoworko.app.data.Fast
 import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.OwnedKit
+import com.nexoworko.app.data.Reading
+import com.nexoworko.app.data.Readings
+import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.Week
 import com.nexoworko.app.data.WeekDay
 import com.nexoworko.app.ai.Coach
@@ -210,6 +213,9 @@ data class GymData(
 
     /** The latest reading, in kilos or centimeters. */
     fun measured(m: Measure): Double? = if (m == Measure.WEIGHT) bodyWeights.lastOrNull()?.kg else measurements.lastOrNull { it.kind == m.name }?.value
+
+    /** Oldest first. */
+    fun readings(m: Measure): List<Reading> = if (m == Measure.WEIGHT) bodyWeights.map { Reading(it.id, it.kg, it.createdAt) } else measurements.filter { it.kind == m.name }.map { Reading(it.id, it.value, it.createdAt) }
 
     fun daySets(day: WeekDay, today: LocalDate = LocalDate.now()) = Week.sets(day, week, sets, sessionById, today)
     fun today(): WeekDay? = PlanMaker.on(LocalDate.now(), week, bodyGoal)
@@ -523,6 +529,38 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         dao.deleteSession(id)
     }
 
+    // ---- The training log -----------------------------------------------------------------------------------------------
+
+    private fun fastedAt(at: Long, firstSet: Long? = null) = data.value.fasts.any { Fasting.during(it, at, firstSet) }
+
+    /** Adds a workout that is over. Its exercises come afterwards. */
+    fun addWorkout(start: Long, end: Long, name: String, onAdded: (Long) -> kotlin.Unit) = viewModelScope.launch {
+        val id = dao.insert(Session(startedAt = start, endedAt = end, name = name, fasted = fastedAt(start)))
+        data.first { id in it.sessionById }
+        onAdded(id)
+    }
+
+    /** [end] is null while it is still going on. The sets move along, or they would count in the wrong week. */
+    fun changeWorkout(s: Session, start: Long, end: Long?, name: String) = viewModelScope.launch {
+        val sets = dao.allSets().filter { it.sessionId == s.id }
+        val first = sets.minOfOrNull { it.createdAt }
+        val fasted = fastedAt(start, first?.let { it + start - s.startedAt }).let { if (it != fastedAt(s.startedAt, first)) it else s.fasted }
+        dao.move(
+            s.copy(startedAt = start, endedAt = end, name = name, fasted = fasted),
+            if (start == s.startedAt && end == s.endedAt) emptyList() else if (end == null) sets.map { it.copy(createdAt = it.createdAt.coerceAtLeast(start)) } else WorkoutLog.moved(sets, s.startedAt, start, end),
+        )
+    }
+
+    /** Adds sets to a workout that may be over. They count as done right after the ones before them. */
+    fun addSets(sessionId: Long, t: Todo) = viewModelScope.launch {
+        val s = data.value.sessionById[sessionId] ?: return@launch
+        var at = if (s.endedAt == null) System.currentTimeMillis() else (dao.allSets().lastOrNull { it.sessionId == sessionId }?.createdAt ?: s.startedAt)
+        repeat(t.sets) { dao.insert(SetEntry(0, sessionId, t.exerciseId, t.weightKg, t.reps, t.seconds, t.distanceKm, createdAt = ++at)) }
+    }
+
+    /** Gives sets that were logged for the wrong exercise to [to]. */
+    fun moveSets(sets: List<SetEntry>, to: String) = viewModelScope.launch { sets.forEach { dao.update(it.copy(exerciseId = to)) } }
+
     fun savePlan(name: String, exerciseIds: List<String>) = viewModelScope.launch {
         dao.put(CustomPlan("plan-${System.currentTimeMillis()}", name.trim().ifEmpty { "My plan" }, exerciseIds.joinToString(",")))
     }
@@ -717,6 +755,18 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun setBodyWeight(kg: Double) = measure(Measure.WEIGHT, kg)
 
     fun measure(m: Measure, value: Double) { viewModelScope.launch { store(m, value) } }
+
+    /** Writes down or corrects a reading. There is one a day, so another from the same day goes. */
+    fun saveReading(m: Measure, r: Reading) {
+        viewModelScope.launch {
+            if (r.id == 0L && r.at.toDate() == LocalDate.now()) return@launch store(m, r.value)
+            Readings.sameDay(data.value.readings(m), r.at, r.id)?.let { remove(m, it.id) }
+            if (m == Measure.WEIGHT) dao.put(BodyWeight(r.id, r.value, r.at)) else dao.put(Measurement(r.id, m.name, r.value, r.at))
+        }
+    }
+
+    fun deleteReading(m: Measure, id: Long) { viewModelScope.launch { remove(m, id) } }
+    private suspend fun remove(m: Measure, id: Long) = if (m == Measure.WEIGHT) dao.deleteBodyWeight(id) else dao.deleteMeasurement(id)
 
     private suspend fun store(m: Measure, value: Double) {
         val change = data.value.bodyGoal?.list?.firstOrNull { it.measure == m }
