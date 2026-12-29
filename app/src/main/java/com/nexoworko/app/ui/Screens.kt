@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -81,6 +82,9 @@ import com.nexoworko.app.data.Goal
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.Plan
+import com.nexoworko.app.data.PlanMaker
+import com.nexoworko.app.data.WeekDay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Settings
@@ -116,7 +120,7 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit) {
     var fasted by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Plan?>(null) }
     val active = data.active
@@ -131,6 +135,10 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
                 sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } },
             )
         }
+        data.today()?.let { day -> item { TodayCard(vm, data, day, onWeek, if (active != null) null else ({ vm.startWorkout(fasted, day.plan()); onWorkout() })) } }
+        // The plan ends with the goal, so ask for a new one.
+        if (data.week.isNotEmpty() && data.bodyGoal.let { it != null && it.endDay < LocalDate.now().toEpochDay() }) item { BodyGoalCard(data, onBody) }
+        item { BigButton("AI COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, sub = if (data.week.isEmpty()) "get a week plan, or ask for advice" else "change your week, or ask for advice") }
         if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
         // Right after a workout is when it is fun to show it.
         val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
@@ -486,7 +494,7 @@ private fun LineChart(points: List<Pair<LocalDate, Double>>) {
 // ---- Calendar --------------------------------------------------------------------------------------------------------
 
 @Composable
-fun CalendarScreen(data: GymData, settings: Settings, onSession: (Long) -> Unit) {
+fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: () -> Unit, onWeek: () -> Unit, onStart: (WeekDay) -> Unit, onSession: (Long) -> Unit) {
     val today = LocalDate.now()
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
@@ -514,16 +522,20 @@ fun CalendarScreen(data: GymData, settings: Settings, onSession: (Long) -> Unit)
                             else {
                                 val day = ym.atDay(n)
                                 val done = byDay[day]
-                                val planned = settings.remindersOn && done == null && !day.isBefore(today) && day.dayOfWeek.value in settings.trainingDays
+                                val planned = done == null && !day.isBefore(today) &&
+                                    if (data.week.isEmpty()) settings.remindersOn && day.dayOfWeek.value in settings.trainingDays
+                                    else PlanMaker.on(day, data.week, data.bodyGoal)?.list?.isNotEmpty() == true
+                                val goalDay = data.bodyGoal?.endDay == day.toEpochDay()
                                 Box(
                                     Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(14.dp))
                                         .background(when { done == null -> CardHigh.copy(alpha = 0.45f); done.any { it.fasted } -> Cool; else -> Accent })
                                         .then(if (day == chosen) Modifier.border(3.dp, Ink, RoundedCornerShape(14.dp)) else Modifier)
                                         .clickable { selected = day.toString() }
-                                        .semantics { contentDescription = "${day.format(dayFormat)}${if (done != null) ", trained" else if (planned) ", planned" else ""}" },
+                                        .semantics { contentDescription = "${day.format(dayFormat)}${if (done != null) ", trained" else if (planned) ", planned" else ""}${if (goalDay) ", goal day" else ""}" },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text("$n", fontSize = 19.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium, color = if (done != null) OnAccent else Ink)
+                                    if (goalDay) Icon(Icons.Filled.Flag, null, Modifier.align(Alignment.TopEnd).padding(3.dp).size(15.dp), tint = if (done != null) OnAccent else Accent)
                                     if (planned) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(7.dp).clip(CircleShape).background(Warm))
                                 }
                             }
@@ -535,14 +547,44 @@ fun CalendarScreen(data: GymData, settings: Settings, onSession: (Long) -> Unit)
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Legend(Accent, "Trained"); Legend(Cool, "Fasted")
-                if (settings.remindersOn) Legend(Warm, "Planned")
+                if (settings.remindersOn || data.week.isNotEmpty()) Legend(Warm, "Planned")
             }
         }
         item { Heading(chosen.pretty()) }
         val sessions = byDay[chosen].orEmpty()
-        if (sessions.isEmpty()) item { Text(if (chosen.isAfter(today)) "Nothing yet" else "Rest day", fontSize = 20.sp) }
+        val plan = if (chosen.isBefore(today)) null else PlanMaker.on(chosen, data.week, data.bodyGoal)
+        if (sessions.isEmpty() && plan == null) item { Text(if (chosen.isAfter(today)) "Nothing yet" else "Rest day", fontSize = 20.sp) }
         items(sessions, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
+        if (plan != null) item { DayPlan(data, plan, chosen, onWeek, if (chosen == today && data.active == null && plan.list.isNotEmpty()) ({ onStart(plan) }) else null) }
+        item {
+            val problem by vm.calendarProblem.collectAsStateWithLifecycle()
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToggleTile("Show in the phone's calendar", settings.calendarSync, { if (it) onSync() else vm.setCalendarSync(false) }, Modifier.fillMaxWidth(), sub = "Your workouts and plan, kept up to date")
+                if (problem.isNotEmpty()) Text(problem, fontSize = 16.sp, color = Warm)
+            }
+        }
     }
+}
+
+/** What to do on a day that is not over yet. */
+@Composable
+private fun DayPlan(data: GymData, plan: WeekDay, date: LocalDate, onWeek: () -> Unit, onStart: (() -> Unit)?) = Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Change the week plan", onClick = onWeek)) {
+    Row {
+        Text("Planned", Modifier.weight(1f), fontSize = 17.sp, color = Muted)
+        Text("Change ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+    }
+    Text(plan.title, fontSize = 22.sp, fontWeight = FontWeight.Black)
+    if (plan.goal.isNotEmpty()) Text(plan.goal, fontSize = 18.sp)
+    plan.list.forEach { i -> data.exerciseById[i.id]?.let { Text("${it.name} ${i.describe()}", fontSize = 17.sp, color = Muted) } }
+    data.bodyGoal?.let { g ->
+        val week = PlanMaker.measuring(date, g)
+        val last = date.toEpochDay() == g.endDay
+        if (week != null || last) Text(
+            (if (last) "Goal day: " else "Measure after week $week. Aim for ") + PlanMaker.aim(date, g).joinToString(", ") { (m, v) -> "${m.label.lowercase()} ${m.describe(v)}" },
+            Modifier.padding(top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent,
+        )
+    }
+    if (onStart != null) BigButton("START", onStart, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 64.dp)
 }
 
 @Composable
@@ -677,12 +719,13 @@ fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Uni
 // ---- Stats -----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
+fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onExercise: (String) -> Unit) {
     val today = LocalDate.now()
     val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 8) }
     Page {
         item { Title("Progress") }
         item { BodyWeightPanel(vm, data) }
+        item { BodyGoalCard(data, onBody) }
         if (data.sets.isEmpty()) {
             item { Panel { Icon(Icons.Filled.FitnessCenter, null, Modifier.size(48.dp), tint = Accent); Text("Log a workout to see your progress", fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
             return@Page

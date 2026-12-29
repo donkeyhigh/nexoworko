@@ -47,6 +47,8 @@ data class Settings(
     val lockScreen: Boolean = true,
     /** The app itself on top of the lock screen while a workout runs. */
     val overLock: Boolean = false,
+    /** Copy the app's calendar to one of its own among the calendars on the phone. */
+    val calendarSync: Boolean = false,
     val backupUri: String? = null,
     val backupProvider: BackupProvider = BackupProvider.GROQ,
 )
@@ -82,6 +84,7 @@ class Prefs(context: Context) {
             weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
             lockScreen = p.getBoolean("lockScreen", d.lockScreen),
             overLock = p.getBoolean("overLock", d.overLock),
+            calendarSync = p.getBoolean("calendarSync", d.calendarSync),
             backupUri = p.getString("backupUri", null),
             backupProvider = enum("backupProvider", d.backupProvider),
         )
@@ -106,6 +109,7 @@ class Prefs(context: Context) {
             .putBoolean("weeklyReport", s.weeklyReport)
             .putBoolean("lockScreen", s.lockScreen)
             .putBoolean("overLock", s.overLock)
+            .putBoolean("calendarSync", s.calendarSync)
             .putString("backupUri", s.backupUri)
             .putString("backupProvider", s.backupProvider.name)
             .apply()

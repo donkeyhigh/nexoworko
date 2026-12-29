@@ -33,6 +33,8 @@ object Guide {
             Line("end superset", "avslutt supersett", "Back to one exercise"),
             Line("what can I say", "hva kan jeg si", "Opens this list"),
             Line("my commands", "mine kommandoer", "Opens your own commands"),
+            Line("my week", "ukeplanen min", "Opens your week plan"),
+            Line("body goals", "kroppsmål", "Opens weight, waist and other measurements"),
             Line("finish workout", "avslutt økten", "Saves the workout"),
         )),
         Group("Rest", listOf(
@@ -55,6 +57,12 @@ object Guide {
             Line("I weigh 82.5 kilos", "jeg veier 82,5 kilo", "Saves your body weight"),
             Line("my left shoulder hurts", "jeg har vondt i venstre skulder", "Shows what to swap"),
             Line("my shoulder is better", "skulderen min er bedre", "Removes the warning"),
+        )),
+        Group("AI coach", needsAi = true, lines = listOf(
+            Line("help me set up a workout routine for a beginner", "lag en treningsplan for en nybegynner", "Builds a week with a goal for every day"),
+            Line("I want to lose weight", "jeg vil gå ned i vekt", "Advice and exercises"),
+            Line("my back hurts, what should I do", "jeg har vondt i ryggen, hva bør jeg gjøre", "Advice. Just saying that it hurts notes it"),
+            Line("my back hurts and I'm overweight", "jeg har vondt i ryggen og jeg er overvektig", "Gentle advice around what hurts"),
         )),
         Group("With an AI key", needsAi = true, lines = listOf(
             Line("I did the same as Monday but 5 kilos more", "samme som på mandag, men 5 kilo mer", "Works it out from your log"),

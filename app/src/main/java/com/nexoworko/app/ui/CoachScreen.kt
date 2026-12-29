@@ -1,0 +1,261 @@
+package com.nexoworko.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexoworko.app.data.PlanItem
+import com.nexoworko.app.data.Risk
+import com.nexoworko.app.data.Week
+import com.nexoworko.app.data.WeekDay
+import java.time.LocalDate
+
+private val ideas = listOf(
+    "Make me a week plan" to "Set up a workout routine throughout the week for a beginner. I want to get stronger all over.",
+    "Core, back and weight loss" to "Set up a workout routine throughout the week. I mainly want to strengthen my core, stomach and back, and also lose some weight.",
+    "My back hurts" to "My back hurts. Which exercises are gentle, and what should I leave out?",
+    "I want to lose weight" to "I want to lose weight. How should I train?",
+)
+
+/** A talk with the AI: advice, and a week plan with choices along the way. */
+@Composable
+fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Unit, onSettings: () -> Unit, onExercise: (String) -> Unit, onWeek: () -> Unit, withMic: (() -> Unit) -> Unit) {
+    val coach by vm.coach.collectAsStateWithLifecycle()
+    var text by rememberSaveable { mutableStateOf("") }
+    var problem by remember { mutableStateOf("") }
+    var replacing by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val choice = Week.choice(coach.draft)
+    val listening = ui.phase == VoicePhase.LISTENING
+    val size = coach.turns.size + (if (coach.draft.isNotEmpty()) 1 else 0) + (if (coach.busy) 1 else 0)
+    // With a new plan, start at what the coach says about it.
+    LaunchedEffect(size) { if (size > 0) list.animateScrollToItem(if (coach.draft.isNotEmpty() && !coach.busy) coach.turns.size else size) }
+    DisposableEffect(Unit) { onDispose { vm.stopListening() } }
+
+    fun use() { if (data.week.isEmpty()) { vm.useDraft(); onWeek() } else replacing = true }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Title("AI coach", onBack) { if (coach.turns.isNotEmpty()) IconTile(Icons.Filled.Delete, "Clear the talk", vm::clearCoach) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                if (!vm.hasAi) Panel {
+                    Text("The coach needs an AI key", fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("A free Gemini key is enough. Paste it in Settings.", fontSize = 17.sp, color = Muted)
+                    BigButton("OPEN SETTINGS", onSettings, Modifier.fillMaxWidth(), color = Accent)
+                } else if (coach.turns.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Ask for a week plan or for advice. Say it your own way, or start with one of these.", fontSize = 18.sp)
+                    ideas.forEach { (label, full) -> BigButton(label, { vm.askCoach(full) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp) }
+                    Text("The AI gets what you write, a short recent log, your week plan and what hurts.", fontSize = 15.sp, color = Muted)
+                }
+            }
+            itemsIndexed(coach.turns) { i, t ->
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = if (t.mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        t.text,
+                        Modifier.padding(start = if (t.mine) 40.dp else 0.dp, end = if (t.mine) 0.dp else 24.dp).clip(RoundedCornerShape(22.dp))
+                            .background(if (t.mine) Cool else Card).padding(horizontal = 16.dp, vertical = 12.dp),
+                        fontSize = 18.sp, lineHeight = 24.sp, color = if (t.mine) OnAccent else if (t.problem) Warm else Ink,
+                    )
+                    t.exercises.mapNotNull(data.exerciseById::get).forEach { e ->
+                        BigButton(e.name, { onExercise(e.id) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 18.sp, sub = e.muscle.label + if (data.risk(e) == Risk.CAREFUL) " · go light" else "")
+                    }
+                    if (t.problem && i == coach.turns.lastIndex && coach.retry != null) BigButton("TRY AGAIN", vm::retryCoach, color = Accent, height = 60.dp)
+                }
+            }
+            if (coach.busy) item { Text("Thinking… a whole week can take half a minute.", Modifier.padding(8.dp), fontSize = 17.sp, color = Warm) }
+            if (coach.draft.isNotEmpty()) item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (choice != null) ChoicePanel(data, choice, coach.asked - Week.choices(coach.draft) + 1, coach.asked, { vm.choose(choice.first.day, choice.second, it) }, vm::settleChoices)
+                    else BigButton("USE THIS PLAN", ::use, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, color = Accent)
+                    Panel {
+                        Text("Your week", fontSize = 22.sp, fontWeight = FontWeight.Black)
+                        coach.draft.forEach { d ->
+                            Text("${d.name} · ${d.title}", Modifier.padding(top = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (d.list.isEmpty()) Muted else Accent)
+                            if (d.goal.isNotEmpty()) Text(d.goal, fontSize = 16.sp)
+                            if (d.list.isNotEmpty()) Text(d.list.joinToString("\n") { i -> "${data.exerciseById[i.id]?.name} ${i.describe()}" + data.exerciseById[i.or]?.let { " (or ${it.name})" }.orEmpty() }, fontSize = 16.sp, color = Muted)
+                        }
+                        Text("Want something else? Just say it, like \"make Friday shorter\".", Modifier.padding(top = 8.dp), fontSize = 16.sp, color = Muted)
+                    }
+                    BigButton("NO THANKS", vm::dropDraft, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+                }
+            }
+            item { if (coach.turns.any { !it.mine }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
+        }
+        if (listening || problem.isNotEmpty()) Text(if (listening) ui.heard.ifEmpty { "Listening…" } else problem, Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (listening) Ink else Warm)
+        if (vm.hasAi) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                text, { text = it.take(1500) }, Modifier.weight(1f), textStyle = TextStyle(fontSize = 19.sp, color = Ink), maxLines = 4,
+                placeholder = { Text(if (choice != null) "Say or write your pick" else "Ask the coach", fontSize = 18.sp, color = Muted) },
+            )
+            if (text.isNotBlank()) IconTile(Icons.AutoMirrored.Filled.Send, "Send", { if (!coach.busy) { vm.askCoach(text); text = "" } }, color = Accent, tint = OnAccent)
+            else IconTile(
+                if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, if (listening) "Stop listening" else "Talk to the coach",
+                { if (!coach.busy) { problem = ""; withMic { vm.listenOnce({ vm.askCoach(it, aloud = true) }) { problem = it } } } },
+                color = if (listening) Danger else Accent, tint = OnAccent,
+            )
+        }
+    }
+    if (replacing) Confirm("Replace your week plan?", "The plan you have now is removed. What you have logged stays.", "REPLACE", danger = false, onNo = { replacing = false }) { replacing = false; vm.useDraft(); onWeek() }
+}
+
+@Composable
+private fun ChoicePanel(data: GymData, choice: Pair<WeekDay, PlanItem>, number: Int, count: Int, onPick: (String) -> Unit, onRest: () -> Unit) {
+    val (day, item) = choice
+    Panel {
+        Text("Choice $number of $count", fontSize = 16.sp, color = Muted)
+        Text("${day.name}: which one do you want?", fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black)
+        listOf(item.id, item.or).mapNotNull(data.exerciseById::get).forEach { e ->
+            BigButton(e.name, { onPick(e.id) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 20.sp, sub = "${item.swapped(e).describe()} · ${e.equipment.label.lowercase()}")
+        }
+        BigButton("PICK THE REST FOR ME", onRest, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+    }
+}
+
+@Composable
+private fun Bar(done: Int, all: Int) = Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(CardHigh)) {
+    if (all > 0) Box(Modifier.fillMaxWidth(done.toFloat() / all).height(12.dp).clip(RoundedCornerShape(6.dp)).background(if (done == all) Accent else Cool))
+}
+
+/** The goal of the day on the start page. [onStart] is null while a workout is running. */
+@Composable
+fun TodayCard(vm: GymViewModel, data: GymData, day: WeekDay, onWeek: () -> Unit, onStart: (() -> Unit)?) {
+    val today = LocalDate.now()
+    val (done, all) = remember(data, today) { Week.progress(day, data.daySets(day, today)) }
+    Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Show the week", onClick = onWeek)) {
+        Row {
+            Text("Today's goal", Modifier.weight(1f), fontSize = 17.sp, color = Muted)
+            Text("My week ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+        }
+        Text(day.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+        if (day.goal.isNotEmpty()) Text(day.goal, fontSize = 18.sp)
+        if (all > 0) {
+            Bar(done, all)
+            Text(if (done == all) "✓ Done" else "$done of $all sets", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (done == all) Accent else Muted)
+            if (onStart != null && done < all) BigButton("START TODAY'S PLAN", onStart, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, fontSize = 20.sp)
+        } else RestTick(vm, day, today)
+    }
+}
+
+@Composable
+private fun RestTick(vm: GymViewModel, day: WeekDay, today: LocalDate) {
+    val on = Week.rested(day, today)
+    BigButton(if (on) "✓ DONE" else "MARK AS DONE", { vm.tickDay(day, !on) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp, contentColor = if (on) Accent else Ink)
+}
+
+/** The seven days with their goals and what is done this week. */
+@Composable
+fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () -> Unit, onExercise: (String) -> Unit, onStart: (WeekDay) -> Unit) {
+    var deleting by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<WeekDay, PlanItem>?>(null) }
+    val today = LocalDate.now()
+    val list = rememberLazyListState(if (data.week.isEmpty()) 0 else today.dayOfWeek.value.let { if (it > 1) it else 0 })
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Title("My week", onBack) }
+        if (data.week.isEmpty()) {
+            item {
+                Panel {
+                    Text("No week plan yet", fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("Tell the coach what you want, and get a plan with a goal for every day.", fontSize = 18.sp)
+                    BigButton("ASK THE COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, color = Accent)
+                }
+            }
+            return@LazyColumn
+        }
+        items(data.week, key = { it.day }) { d ->
+            val now = d.day == today.dayOfWeek.value
+            val logged = remember(data, d, today) { data.daySets(d, today) }
+            val (done, all) = Week.progress(d, logged)
+            Panel {
+                Text(d.name + if (now) " · today" else "", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (now) Accent else Muted)
+                Text(d.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+                if (d.goal.isNotEmpty()) Text(d.goal, fontSize = 18.sp)
+                d.list.forEach { i ->
+                    val e = data.exerciseById[i.id] ?: return@forEach
+                    val n = i.done(logged)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Show exercise") { onExercise(e.id) }.padding(vertical = 8.dp)) {
+                            Text((if (n == i.sets) "✓ " else "") + e.name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (n == i.sets) Accent else Ink)
+                            Text(i.describe() + if (n in 1 until i.sets) " · $n done" else "", fontSize = 16.sp, color = Muted)
+                            data.warning(e)?.let { Text("⚠ $it", fontSize = 15.sp, color = Warm) }
+                        }
+                        IconTile(Icons.Filled.Edit, "Change ${e.name}", { editing = d to i })
+                    }
+                }
+                if (all > 0) {
+                    Bar(done, all)
+                    if (data.active == null && done < all) BigButton("START", { onStart(d) }, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = if (now) Accent else CardHigh, height = 64.dp)
+                } else if (now || Week.rested(d, today)) RestTick(vm, d, today)
+            }
+        }
+        item { BigButton("CHANGE IT WITH THE COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, fontSize = 18.sp) }
+        item { BigButton("DELETE THE WEEK PLAN", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger, fontSize = 18.sp) }
+    }
+    if (deleting) Confirm("Delete the week plan?", "What you have logged stays.", "DELETE", onNo = { deleting = false }) { deleting = false; vm.deleteWeek() }
+    editing?.let { (d, i) ->
+        var sets by remember { mutableIntStateOf(i.sets) }
+        var amount by remember { mutableIntStateOf(if (i.seconds > 0) i.seconds else i.reps) }
+        val step = if (i.seconds >= 300) 300 else if (i.seconds > 0) 5 else 1
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("${data.exerciseById[i.id]?.name} on ${d.name}", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SmallStepper("$sets", if (sets == 1) "set" else "sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(10) })
+                    // Long efforts stay long and short ones short, since they are counted in different ways.
+                    SmallStepper(
+                        if (step == 300) "${amount / 60}" else "$amount", if (step == 300) "minutes" else if (step == 5) "seconds" else "reps",
+                        { amount = (amount - step).coerceAtLeast(step) }, { amount = (amount + step).coerceAtMost(if (step == 300) 7200 else if (step == 5) 295 else 50) },
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton("REMOVE", { vm.saveDay(d.with(d.list - i)); editing = null }, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
+                    BigButton("SAVE", { vm.saveDay(d.with(d.list.map { x -> if (x == i) (if (i.seconds > 0) x.copy(sets = sets, seconds = amount) else x.copy(sets = sets, reps = amount)) else x })); editing = null }, Modifier.weight(1f), color = Accent)
+                }
+            },
+        )
+    }
+}

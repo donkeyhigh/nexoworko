@@ -30,7 +30,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String)
+/** [coach] means it was a wish for a plan or advice, which [AiClient.coach] answers. */
+data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String, val coach: Boolean = false)
 
 sealed interface AiResult {
     data class Ok(val answer: AiAnswer) : AiResult
@@ -41,7 +42,7 @@ sealed interface AiResult {
 }
 
 @Serializable
-internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null)
+internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null, val coach: Boolean = false)
 
 @Serializable
 internal data class AiSet(
@@ -67,6 +68,8 @@ class AiClient(
         .callTimeout(14, TimeUnit.SECONDS)
         .build(),
 ) {
+    /** A whole week takes the AI far longer to write than one set. */
+    private val patient = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()
     private val jsonType = "application/json".toMediaType()
 
     private class HttpError(val code: Int, message: String) : IOException(message)
@@ -94,6 +97,17 @@ class AiClient(
         } ?: return AiResult.Unavailable(errors.lastOrNull() ?: "The AI took too long")
         val answer = parseReply(raw.first, exercises.map { it.id }.toSet(), raw.second)
         return if (answer == null) AiResult.NotUnderstood else AiResult.Ok(answer)
+    }
+
+    /** The answer, or null with the reason there is none. */
+    suspend fun coach(text: String, exercises: List<Exercise>, facts: CoachFacts, unsafe: (Exercise) -> Boolean, instead: (Exercise) -> List<Exercise>): Pair<CoachReply?, String> {
+        if (!configured) return null to "No AI key in Settings"
+        val system = Coach.prompt(exercises, facts)
+        val errors = mutableListOf<String>()
+        val raw = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(COACH_TIMEOUT_MS) { askGemini(system, text, errors, patient) ?: askBackup(system, text, errors, patient) }
+        } ?: return null to (errors.lastOrNull() ?: "The AI took too long")
+        return Coach.parse(raw.first, exercises.associateBy { it.id }, unsafe, instead) to "The answer made no sense"
     }
 
     /** One line per provider for the Settings screen. */
@@ -131,7 +145,7 @@ class AiClient(
         backupModels = null
     }
 
-    private fun askGemini(system: String, text: String, errors: MutableList<String>): Pair<String, String>? {
+    private fun askGemini(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http): Pair<String, String>? {
         val key = geminiKey() ?: return null
         fun ask(model: String): String {
             val body = buildJsonObject {
@@ -147,7 +161,7 @@ class AiClient(
                     put("responseMimeType", "application/json")
                 }
             }
-            val root = call("$GEMINI/models/$model:generateContent", "x-goog-api-key" to key, body)
+            val root = call("$GEMINI/models/$model:generateContent", "x-goog-api-key" to key, body, http)
             return root["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
                 .joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
         }
@@ -158,7 +172,7 @@ class AiClient(
         return firstWorking(order, "Gemini", errors, ::ask).also { geminiModel = it?.second }
     }
 
-    private fun askBackup(system: String, text: String, errors: MutableList<String>): Pair<String, String>? {
+    private fun askBackup(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http): Pair<String, String>? {
         val provider = backupProvider()
         val key = backupKey(provider) ?: return null
         val auth = "Authorization" to "Bearer $key"
@@ -173,7 +187,7 @@ class AiClient(
                     add(buildJsonObject { put("role", "user"); put("content", text) })
                 }
             }
-            call("${provider.baseUrl}/chat/completions", auth, body)["choices"]!!.jsonArray[0].jsonObject["message"]!!
+            call("${provider.baseUrl}/chat/completions", auth, body, http)["choices"]!!.jsonArray[0].jsonObject["message"]!!
                 .jsonObject["content"]!!.jsonPrimitive.content
         }
     }
@@ -214,7 +228,7 @@ class AiClient(
     private fun ids(root: JsonObject, list: String, field: String): List<String> =
         root[list]!!.jsonArray.mapNotNull { it.jsonObject[field]?.jsonPrimitive?.contentOrNull }
 
-    private fun call(url: String, header: Pair<String, String>, body: JsonObject? = null): JsonObject {
+    private fun call(url: String, header: Pair<String, String>, body: JsonObject? = null, http: OkHttpClient = this.http): JsonObject {
         val request = Request.Builder().url(url).header(header.first, header.second)
             .apply { if (body != null) post(body.toString().toRequestBody(jsonType)) }.build()
         http.newCall(request).execute().use { r ->
@@ -226,6 +240,7 @@ class AiClient(
     companion object {
         private const val GEMINI = "https://generativelanguage.googleapis.com/v1beta"
         private const val TOTAL_TIMEOUT_MS = 30_000L
+        private const val COACH_TIMEOUT_MS = 100_000L
         private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
         /** Checks everything the AI says against the catalog and sane limits. Null means unusable. */
@@ -234,6 +249,7 @@ class AiClient(
             val end = raw.lastIndexOf('}')
             if (start < 0 || end <= start) return null
             val r = runCatching { json.decodeFromString<AiReply>(raw.substring(start, end + 1)) }.getOrNull() ?: return null
+            if (r.coach) return AiAnswer(emptyList(), null, source, coach = true)
             if (r.sets.size > 40) return null
             val sets = r.sets.map { s ->
                 val set = ParsedSet(
@@ -253,7 +269,7 @@ class AiClient(
         internal fun prompt(exercises: List<Exercise>, current: String?, recent: String) = """
             You turn speech from someone working out into gym log entries. The text comes from speech recognition and may be
             misheard, and it may be in any language. Answer with one JSON object and nothing else:
-            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null}
+            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false}
             Rules:
             - One object in "sets" for each set performed. "3 sets of 8" is three objects.
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
@@ -261,6 +277,7 @@ class AiClient(
             - If no exercise is mentioned, use the current exercise.
             - Goals, plans and wishes are not sets that were performed. Leave "sets" empty for them.
             - Never invent weights or reps. If something needed is missing or unclear, leave "sets" empty and set "reply" to null.
+            - If the user wants a workout plan or routine, or advice about pain, weight or what to train, set "coach" to true and leave the rest empty.
             - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, with weights in ${Units.weight.spoken}, at most
               two short sentences, using only the recent log. If the log does not hold the answer, say so.
             Current exercise: ${current ?: "none"}

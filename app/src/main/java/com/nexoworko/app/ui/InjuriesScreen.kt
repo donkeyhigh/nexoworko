@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +33,7 @@ import com.nexoworko.app.data.toDate
 
 /** What hurts, which exercises that affects and what to do instead. */
 @Composable
-fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Unit, onSwap: (String, String) -> Unit) {
+fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Unit, onCoach: () -> Unit, onSwap: (String, String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     // The exercises this person really does; without history, the ones in the built-in plans.
     val mine = remember(data, ui.plan, ui.exerciseId) {
@@ -63,6 +64,7 @@ fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () ->
         BigButton(if (data.injuries.isEmpty()) "SOMETHING HURTS" else "ADD ANOTHER", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = if (data.injuries.isEmpty()) Accent else CardHigh)
 
         if (data.injuries.isNotEmpty()) {
+            BigButton("ASK THE COACH", { onCoach(); vm.askCoach("What can I do about my sore ${data.injuries.joinToString(" and ") { it.title.lowercase() }}?") }, Modifier.fillMaxWidth(), sub = "advice and gentle exercises")
             Text(
                 "Rules of thumb, not a diagnosis. Stop if it hurts. See a doctor or physio about sharp pain, swelling, numbness, or pain that lasts.",
                 fontSize = 16.sp, color = Muted,
@@ -120,3 +122,18 @@ private fun AddInjuryDialog(onClose: () -> Unit, onAdd: (BodyPart, String) -> Un
         },
     )
 }
+
+/** Asked right after something is noted. The injury is saved whatever the answer is. */
+@Composable
+fun SoreQuestion(where: String, listening: Boolean, onMic: () -> Unit, onAnswer: (Boolean?) -> Unit) = AlertDialog(
+    onDismissRequest = { onAnswer(null) },
+    title = { Text("Your $where hurts", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+    text = { Text("It is noted. Do you want help to get better, or just avoid exercises that load it?", fontSize = 18.sp) },
+    confirmButton = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("HELP ME GET BETTER", { onAnswer(true) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 19.sp, sub = "asks the AI coach")
+            BigButton("JUST AVOID IT", { onAnswer(false) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 19.sp, sub = "swaps exercises in your plan")
+            BigButton(if (listening) "LISTENING…" else "ANSWER BY VOICE", onMic, Modifier.fillMaxWidth(), icon = Icons.Filled.Mic, fontSize = 17.sp)
+        }
+    },
+)

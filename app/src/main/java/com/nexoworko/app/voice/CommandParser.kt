@@ -1,5 +1,6 @@
 package com.nexoworko.app.voice
 
+import com.nexoworko.app.ai.Coach
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Kind
@@ -36,6 +37,8 @@ sealed interface Command {
     data class SetGoal(val target: ParsedSet) : Command
     data class AskGoal(val exerciseId: String) : Command
     data class DropGoal(val exerciseId: String) : Command
+    /** A wish for a plan or advice. The words go to the AI coach. */
+    data object Coach : Command
     data object Same : Command
     data object Undo : Command
     data object Next : Command
@@ -55,7 +58,7 @@ sealed interface Command {
  * "I'm done" after a set must not end the workout.
  */
 val Command.safeHandsFree: Boolean
-    get() = this !is Command.Unclear && this !is Command.Finish
+    get() = this !is Command.Unclear && this !is Command.Coach && this !is Command.Finish
 
 /** Hands-free listening is over once the set is in or a new rest has started. */
 val Command.endsHandsFree: Boolean
@@ -81,11 +84,17 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         .distinctBy { it.first }
         .sortedByDescending { it.first.size }
 
-    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = parse(read(text), ctx)
+    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = coached(text) ?: parse(read(text), ctx)
+
+    private fun coached(text: String): Command? =
+        if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.wanted(text)) Command.Coach else null
+
+    /** Something that hurts, said in a few words. */
+    fun pain(text: String): Command.Pain? = Coach.statements(text).firstNotNullOfOrNull { control(read(it), ParseContext()) as? Command.Pain }
 
     /** For a sentence the user has written: in the voice language, or in English as everywhere else in the app. */
     fun parseWritten(text: String, ctx: ParseContext = ParseContext()): Command =
-        parse(normalize(text), ctx).takeIf { it != Command.Unclear } ?: parse(text, ctx)
+        coached(text) ?: parse(normalize(text), ctx).takeIf { it != Command.Unclear } ?: parse(text, ctx)
 
     private fun parse(words: List<String>, ctx: ParseContext): Command {
         if (words.isEmpty()) return Command.Unclear

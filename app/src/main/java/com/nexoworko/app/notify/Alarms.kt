@@ -19,6 +19,8 @@ import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.data.PlanMaker
+import com.nexoworko.app.data.WeekDay
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.ui.GymViewModel
@@ -156,10 +158,11 @@ object Alarms {
     }
 
     /** What to say today, or null to stay quiet. */
-    fun reminderText(today: LocalDate, lastSession: LocalDate?, trainingDays: Set<Int>, inactivityDays: Int): Pair<String, String>? {
+    fun reminderText(today: LocalDate, lastSession: LocalDate?, trainingDays: Set<Int>, inactivityDays: Int, plan: WeekDay? = null): Pair<String, String>? {
         if (lastSession == today) return null
         val away = lastSession?.let { ChronoUnit.DAYS.between(it, today).toInt() }
         return when {
+            today.dayOfWeek.value in trainingDays && plan?.list?.isNotEmpty() == true -> "Today: ${plan.title}" to plan.goal.ifEmpty { "Let's go." }
             today.dayOfWeek.value in trainingDays -> "Training day" to
                 if (away == null) "Time for your first session." else "Last session was $away day${if (away == 1) "" else "s"} ago. Let's go."
             inactivityDays > 0 && away != null && away >= inactivityDays -> "The gym misses you" to "It has been $away days. A short session counts."
@@ -231,7 +234,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val s = app.prefs.settings.value
-                        Alarms.reminderText(LocalDate.now(), app.dao.lastSessionStart()?.toDate(), s.trainingDays, s.inactivityDays)
+                        Alarms.reminderText(LocalDate.now(), app.dao.lastSessionStart()?.toDate(), s.trainingDays, s.inactivityDays, PlanMaker.on(LocalDate.now(), app.dao.allWeek(), app.dao.allBodyGoals().firstOrNull()))
                             ?.let { Alarms.notify(context, Alarms.DAILY, it.first, it.second) }
                         Alarms.scheduleDaily(context)
                     } finally {

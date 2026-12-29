@@ -88,6 +88,27 @@ data class ExerciseRest(@PrimaryKey val exerciseId: String, val seconds: Int)
 
 @Dao
 interface GymDao {
+    @Query("SELECT * FROM measurements ORDER BY createdAt, id") fun measurements(): Flow<List<Measurement>>
+    @Query("SELECT * FROM measurements ORDER BY createdAt, id") suspend fun allMeasurements(): List<Measurement>
+    @Insert suspend fun insert(m: Measurement): Long
+    @Query("DELETE FROM measurements WHERE kind = :kind AND createdAt >= :from") suspend fun deleteMeasurementsFrom(kind: String, from: Long)
+    @Query("DELETE FROM measurements") suspend fun clearMeasurements()
+    @Query("SELECT * FROM body_goal") fun bodyGoal(): Flow<List<BodyGoal>>
+    @Query("SELECT * FROM body_goal") suspend fun allBodyGoals(): List<BodyGoal>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(goal: BodyGoal)
+    @Query("DELETE FROM body_goal") suspend fun clearBodyGoal()
+
+    @Query("SELECT * FROM week_days ORDER BY day") fun week(): Flow<List<WeekDay>>
+    @Query("SELECT * FROM week_days ORDER BY day") suspend fun allWeek(): List<WeekDay>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(day: WeekDay)
+    @Query("DELETE FROM week_days") suspend fun clearWeek()
+
+    @Transaction
+    suspend fun replaceWeek(week: List<WeekDay>) {
+        clearWeek()
+        week.forEach { put(it) }
+    }
+
     @Query("SELECT * FROM goals ORDER BY createdAt DESC") fun goals(): Flow<List<Goal>>
     @Query("SELECT * FROM goals") suspend fun allGoals(): List<Goal>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(goal: Goal)
@@ -176,7 +197,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -188,6 +209,9 @@ interface GymDao {
         b.rests.forEach { put(it) }
         b.commands.forEach { put(it) }
         b.goals.forEach { put(it) }
+        b.week.forEach { put(it) }
+        b.measurements.forEach { insert(it) }
+        b.bodyGoal.forEach { put(it) }
     }
 }
 
@@ -208,11 +232,14 @@ data class Backup(
     val injuries: List<Injury> = emptyList(),
     val commands: List<CustomCommand> = emptyList(),
     val goals: List<Goal> = emptyList(),
+    val week: List<WeekDay> = emptyList(),
+    val measurements: List<Measurement> = emptyList(),
+    val bodyGoal: List<BodyGoal> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class],
-    version = 5,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class],
+    version = 6,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -232,6 +259,15 @@ abstract class GymDatabase : RoomDatabase() {
         val FROM_2_TO_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
+        /** Adds the week plan, body measurements and the goal for them. */
+        val FROM_5_TO_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS week_days (day INTEGER NOT NULL, title TEXT NOT NULL, goal TEXT NOT NULL, items TEXT NOT NULL, doneOn INTEGER NOT NULL, PRIMARY KEY(day))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS measurements (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT NOT NULL, value REAL NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS body_goal (changes TEXT NOT NULL, effort TEXT NOT NULL, startDay INTEGER NOT NULL, endDay INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY(id))")
             }
         }
 

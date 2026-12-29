@@ -27,6 +27,17 @@ import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.ExerciseRest
 import com.nexoworko.app.data.Goal
 import com.nexoworko.app.data.GymDao
+import com.nexoworko.app.data.BodyGoal
+import com.nexoworko.app.data.Measure
+import com.nexoworko.app.data.Measurement
+import com.nexoworko.app.calendar.Agenda
+import com.nexoworko.app.calendar.PhoneCalendar
+import com.nexoworko.app.data.PlanItem
+import com.nexoworko.app.data.PlanMaker
+import com.nexoworko.app.data.Week
+import com.nexoworko.app.data.WeekDay
+import com.nexoworko.app.ai.Coach
+import com.nexoworko.app.ai.CoachFacts
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.PainNote
@@ -67,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -99,7 +111,24 @@ data class GymData(
     val injuries: List<Injury> = emptyList(),
     val commands: List<CustomCommand> = emptyList(),
     val goals: Map<String, Goal> = emptyMap(),
+    /** The seven days of the week plan, or nothing. */
+    val week: List<WeekDay> = emptyList(),
+    /** Oldest first. */
+    val measurements: List<Measurement> = emptyList(),
+    val bodyGoal: BodyGoal? = null,
 ) {
+    /** The latest reading, in kilos or centimeters. */
+    fun measured(m: Measure): Double? = if (m == Measure.WEIGHT) bodyWeights.lastOrNull()?.kg else measurements.lastOrNull { it.kind == m.name }?.value
+
+    fun daySets(day: WeekDay, today: LocalDate = LocalDate.now()) = Week.sets(day, week, sets, sessionById, today)
+    fun today(): WeekDay? = PlanMaker.on(LocalDate.now(), week, bodyGoal)
+
+    /** What the plan asks for in this exercise: from the day being trained, otherwise from today. */
+    fun target(id: String): Pair<WeekDay, PlanItem>? {
+        val day = week.firstOrNull { it.session == active?.name } ?: today() ?: return null
+        return day.list.firstOrNull { it.id == id }?.let { day to it }
+    }
+
     val exerciseById = exercises.associateBy { it.id }
     val sessionById = sessions.associateBy { it.id }
     val setsBySession = sets.groupBy { it.sessionId }
@@ -148,18 +177,18 @@ private fun toExercise(c: CustomExercise): Exercise? {
 
 private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
 
-private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList())
+private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId },
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(),
 )
 
 /** The same view of the database for the widgets, read once. */
 suspend fun GymDao.snapshot() =
     gymData(
         allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(),
-        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals()),
+        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals(), allWeek(), allMeasurements(), allBodyGoals()),
     )
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
@@ -189,6 +218,8 @@ data class WorkoutUi(
     val celebration: Celebration? = null,
     /** An injury was just reported, so its overview should open. */
     val showInjuries: Boolean = false,
+    /** What was just said to hurt, while the app asks whether to help with it or only avoid it. */
+    val sore: String? = null,
     /** A screen the user asked for with one of their own commands. */
     val open: Target? = null,
     /** An own command that ends or removes something waits here for a yes. */
@@ -197,6 +228,20 @@ data class WorkoutUi(
     val teach: String? = null,
     /** Undo steps, newest last. */
     val batches: List<List<Long>> = emptyList(),
+)
+
+data class CoachTurn(val mine: Boolean, val text: String, val exercises: List<String> = emptyList(), val problem: Boolean = false)
+
+/** The talk with the coach. It lives as long as the app does. */
+data class CoachUi(
+    val turns: List<CoachTurn> = emptyList(),
+    val busy: Boolean = false,
+    /** A proposed week, with the choices still open. Empty when there is none. */
+    val draft: List<WeekDay> = emptyList(),
+    /** How many choices the proposal came with. */
+    val asked: Int = 0,
+    /** What to send again after a failure. */
+    val retry: String? = null,
 )
 
 class GymViewModel(application: Application) : AndroidViewModel(application) {
@@ -220,8 +265,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     val data: StateFlow<GymData> = combine(
         dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(),
-        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals()) { x, c, g ->
-            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g)
+        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal()) { m, b -> m to b }) { x, c, g, w, (m, b) ->
+            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b)
         },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
@@ -239,7 +284,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             closeForgottenSessions()
             val d = data.first { it.loaded }
             // Pick the plan up again after Android has closed the app mid-workout.
-            d.active?.let { s -> ui.update { it.copy(plan = d.plans.firstOrNull { p -> p.name == s.name }) } }
+            d.active?.let { s -> ui.update { it.copy(plan = d.week.firstOrNull { w -> w.session == s.name }?.plan() ?: d.plans.firstOrNull { p -> p.name == s.name }) } }
             d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
             restored.complete(kotlin.Unit)
             retryNotes()
@@ -254,6 +299,35 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 if (notice == null) Alarms.hideWorkout(app) else Alarms.showWorkout(app, notice)
             }
         }
+    }
+
+    private val calendar = PhoneCalendar(app)
+    /** Why the phone's calendar is not up to date, or empty. */
+    val calendarProblem = MutableStateFlow("")
+
+    init {
+        viewModelScope.launch {
+            combine(data, settings) { d, s -> if (d.loaded && s.calendarSync) Agenda.entries(d, s.reminderMinute, LocalDate.now()) else null }
+                .flowOn(Dispatchers.Default).filterNotNull().distinctUntilChanged().collectLatest { entries ->
+                    // Several changes in a row are written once.
+                    delay(700)
+                    writeCalendar { write(entries) }
+                }
+        }
+    }
+
+    private suspend fun writeCalendar(work: PhoneCalendar.() -> kotlin.Unit) {
+        val problem = withContext(Dispatchers.IO) {
+            if (!calendar.allowed) "The app has no access to the calendar"
+            else runCatching { calendar.work() }.exceptionOrNull()?.let { "The calendar on this phone said no" }
+        }
+        calendarProblem.value = problem.orEmpty()
+    }
+
+    fun setCalendarSync(on: Boolean) {
+        changeSettings { it.copy(calendarSync = on) }
+        calendarProblem.value = ""
+        if (!on && calendar.allowed) viewModelScope.launch { writeCalendar { remove() } }
     }
 
     /** The app is on screen again. A workout nobody finished yesterday should not go on today. */
@@ -355,7 +429,53 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun injuriesShown() = ui.update { it.copy(showInjuries = false) }
     fun deleteInjury(id: Long) { viewModelScope.launch { dao.deleteInjury(id) } }
-    fun addInjury(part: BodyPart, side: String) { viewModelScope.launch { saveInjury(part, side, "") } }
+    fun addInjury(part: BodyPart, side: String) {
+        viewModelScope.launch {
+            saveInjury(part, side, "")
+            ui.update { it.copy(sore = "$side ${part.label.lowercase()}".trim()) }
+        }
+    }
+
+    /** Listens for the answer once the question has been read aloud. The buttons work all the time. */
+    private fun hearSore() {
+        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        viewModelScope.launch {
+            // Speech needs a moment to start.
+            delay(600)
+            while (speaker.speaking) delay(200)
+            if (ui.value.sore != null && app.visible && ui.value.phase == VoicePhase.IDLE) listenSore()
+        }
+    }
+    fun listenSore() = listenOnce({ said ->
+        if (ui.value.sore != null) Coach.wantsHelp(said)?.let(::answerSore) ?: feedback("Say \"help\" or \"avoid\"", problem = true)
+    }) { }
+
+    /** [help] asks the coach, false plans around it, and null only closes the question. The injury is noted either way. */
+    fun answerSore(help: Boolean?) {
+        val where = ui.value.sore ?: return
+        stopListening()
+        speaker.stop()
+        ui.update { it.copy(sore = null) }
+        if (help == true) {
+            ui.update { it.copy(open = Target.COACH) }
+            askCoach("My $where hurts. What can I do to get better?", aloud = true)
+        } else if (help == false) viewModelScope.launch {
+            val d = data.value
+            val week = PlanMaker.around(d.week, d.exerciseById, { d.risk(it) == Risk.AVOID }, d::alternatives)
+            val changed = week.zip(d.week).sumOf { (new, old) -> old.list.count { o -> new.list.none { it.id == o.id } } }
+            if (changed > 0) storeWeek(week)
+            val current = ui.value.exerciseId?.let(d.exerciseById::get)?.takeIf { d.active != null && d.risk(it) == Risk.AVOID }
+            val other = current?.let { d.alternatives(it).firstOrNull() }
+            feedback(
+                when {
+                    current == null -> "Avoiding what loads your $where"
+                    other == null -> "Skip ${current.name}"
+                    else -> "Swap ${current.name} for ${other.name}"
+                } + if (changed > 0) ". Changed $changed in your week plan" else "", speak = true, problem = true,
+            )
+            ui.update { it.copy(showInjuries = true) }
+        }
+    }
 
     /** One entry per place; reporting it again renews it. */
     private suspend fun saveInjury(part: BodyPart, side: String, exerciseId: String) {
@@ -367,18 +487,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun reportPain(c: Command.Pain) {
         val found = Injuries.detect(c.text)
         found.forEach { (part, side) -> saveInjury(part, side, c.exerciseId.orEmpty()) }
-        val d = data.value
-        val where = found.joinToString(" and ") { (part, side) -> "$side ${part.label.lowercase()}".trim() }.replaceFirstChar(Char::uppercase)
-        val current = ui.value.exerciseId?.let(d.exerciseById::get)?.takeIf { d.risk(it) == Risk.AVOID }
-        val other = current?.let { d.alternatives(it).firstOrNull() }
-        feedback(
-            "$where noted" + when {
-                current == null -> ""
-                other == null -> ". Skip ${current.name}"
-                else -> ". Swap ${current.name} for ${other.name}"
-            }, speak = true, problem = true,
-        )
-        ui.update { it.copy(showInjuries = true) }
+        val where = found.joinToString(" and ") { (part, side) -> "$side ${part.label.lowercase()}".trim() }
+        endHandsFree()
+        ui.update { it.copy(sore = where) }
+        feedback("${where.replaceFirstChar(Char::uppercase)} noted", speak = true, problem = true, spoken = "Noted. Do you want help to get your $where better, or just avoid exercises that load it?")
+        hearSore()
     }
 
     private suspend fun painGone(text: String) {
@@ -407,12 +520,53 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePain(id: Long) { viewModelScope.launch { dao.deletePain(id) } }
 
     /** One weight a day; a new one replaces it. */
-    fun setBodyWeight(kg: Double) {
-        viewModelScope.launch {
-            dao.deleteBodyWeightsFrom(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
-            dao.insert(BodyWeight(0, kg, System.currentTimeMillis()))
+    fun setBodyWeight(kg: Double) = measure(Measure.WEIGHT, kg)
+
+    fun measure(m: Measure, value: Double) { viewModelScope.launch { store(m, value) } }
+
+    private suspend fun store(m: Measure, value: Double) {
+        val change = data.value.bodyGoal?.list?.firstOrNull { it.measure == m }
+        val first = change != null && change.reached(value) && !change.reached(data.value.measured(m) ?: change.from)
+        val today = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (m == Measure.WEIGHT) {
+            dao.deleteBodyWeightsFrom(today)
+            dao.insert(BodyWeight(0, value, System.currentTimeMillis()))
+        } else {
+            dao.deleteMeasurementsFrom(m.name, today)
+            dao.insert(Measurement(0, m.name, value, System.currentTimeMillis()))
+        }
+        if (first && settings.value.celebrate) {
+            ui.update { it.copy(celebration = Celebration(m.label, emptyList(), m.describe(value), "You said it. You did it.", Quotes.forRecords.random(), "GOAL REACHED")) }
+            sfx.bigRecord()
         }
     }
+
+    /** Saves the goal together with the readings it starts from. */
+    fun saveBodyGoal(goal: BodyGoal, now: Map<Measure, Double>) {
+        viewModelScope.launch {
+            // The old goal goes first, or a new reading could celebrate it.
+            dao.clearBodyGoal()
+            data.first { it.bodyGoal == null }
+            now.forEach { (m, v) -> if (v != data.value.measured(m) && v in m.range) store(m, v) }
+            dao.put(goal)
+            data.first { it.bodyGoal == goal }
+            if (data.value.week.isEmpty()) planFromGoal()
+        }
+    }
+
+    /** Fills the week with what the goal asks for, around what hurts. */
+    fun planFromGoal() {
+        val d = data.value
+        val goal = d.bodyGoal ?: return
+        val week = PlanMaker.week(goal, d.exerciseById, { d.risk(it) == Risk.AVOID }, d::alternatives)
+        viewModelScope.launch { storeWeek(week) }
+    }
+
+    private suspend fun storeWeek(week: List<WeekDay>) {
+        dao.replaceWeek(week)
+        changeSettings { it.copy(trainingDays = week.filter { d -> d.list.isNotEmpty() }.map { d -> d.day }.toSet()) }
+    }
+    fun deleteBodyGoal() { viewModelScope.launch { dao.clearBodyGoal() } }
 
     // ---- Exercise and inputs ---------------------------------------------------------------------------------------
 
@@ -427,12 +581,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val warning = if (d.risk(e) == Risk.OK) d.painOf(exerciseId)?.takeIf { it.createdAt < (d.active?.startedAt ?: 0) }?.let { "Careful: ${it.text}" }
         else d.warning(e) + d.alternatives(e).firstOrNull()?.takeIf { d.risk(e) == Risk.AVOID }?.let { ". Try ${it.name}" }.orEmpty()
         val last = today ?: history.firstOrNull()?.sets?.let { l -> l.firstOrNull { !it.warmup } ?: l.first() }
+        val target = if (today == null) d.target(exerciseId)?.second else null
         ui.update {
             it.copy(
                 exerciseId = exerciseId,
                 weight = last?.weightKg ?: if (e.kind == Kind.WEIGHT) (if (Units.weight == WeightUnit.LB) Units.kg(45.0) else 20.0) else 0.0,
-                reps = last?.reps?.takeIf { r -> r > 0 } ?: 8,
-                seconds = last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
+                reps = target?.reps?.takeIf { r -> r > 0 } ?: last?.reps?.takeIf { r -> r > 0 } ?: 8,
+                seconds = target?.seconds?.takeIf { s -> s > 0 } ?: last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
                 distance = last?.distanceKm ?: 0.0,
                 draft = null, warmup = false, message = warning.orEmpty(), heard = "", problem = warning != null, teach = null,
             )
@@ -529,6 +684,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         sfx.tick()
+        val sessions = d.sessionById + (session.id to session)
+        val now = LocalDate.now()
+        val finished = d.week.firstOrNull { w ->
+            fun full(sets: List<SetEntry>) = Week.progress(w, Week.sets(w, d.week, sets, sessions, now)).let { (done, all) -> all > 0 && done == all }
+            full(known) && !full(known.filter { it.id !in ids })
+        }
+        val planned = if (finished == null) "" else " · ${finished.name}'s plan is done!"
         val big = records.lastOrNull { r -> r.third.any { it.big } }
         val reached = goalSet
         if (reached != null) {
@@ -540,21 +702,26 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 sfx.bigRecord()
                 viewModelScope.launch { delay(1700); say("Goal reached! ${goalExercise.name}. You said it, you did it.") }
             }
-            feedback("✓ $summary · Goal reached!", speak = !settings.value.celebrate)
+            feedback("✓ $summary · Goal reached!$planned", speak = !settings.value.celebrate)
         } else if (big != null && settings.value.celebrate) {
             val line = HYPE.random()
             ui.update {
                 it.copy(celebration = Celebration(big.first.name, big.third.filter { t -> t.big }, big.second.describe(big.first.kind), line, Quotes.forRecords.random()))
             }
             sfx.bigRecord()
-            feedback("✓ $summary")
+            feedback("✓ $summary$planned")
             // Let the fanfare land before talking over it.
             viewModelScope.launch { delay(1700); say("New personal record! $line") }
+        } else if (finished != null && settings.value.celebrate) {
+            ui.update { it.copy(celebration = Celebration(finished.title, emptyList(), "Everything done", "That is ${finished.name} in the bag.", Quotes.forRecords.random(), "DAILY GOAL REACHED")) }
+            sfx.bigRecord()
+            feedback("✓ $summary$planned")
+            viewModelScope.launch { delay(1700); say("That was everything on the plan. Well done!") }
         } else if (records.isNotEmpty()) {
             sfx.smallRecord()
-            feedback("✓ $summary · Rep record!", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!")
+            feedback("✓ $summary · Rep record!$planned", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!")
         } else {
-            feedback("✓ $summary", speak = true, spoken = spoken(last, e, parsed.size))
+            feedback("✓ $summary$planned", speak = true, spoken = spoken(last, e, parsed.size))
         }
         val pair = d.superset
         val partner = d.partner(e.id)
@@ -758,6 +925,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun handle(alternatives: List<String>) {
         val text = alternatives.firstOrNull() ?: return
         if (ui.value.handsFree) return handleHandsFree(alternatives)
+        if (ui.value.sore != null) {
+            Coach.wantsHelp(text)?.let { return answerSore(it) }
+            answerSore(null)
+        }
         ui.update { it.copy(phase = VoicePhase.THINKING, heard = text, problem = false) }
         val ctx = parseContext()
         val own = ownCommand(alternatives, ctx)
@@ -918,6 +1089,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             is Command.Pain -> reportPain(c)
             is Command.PainGone -> painGone(c.text)
             is Command.BodyWeight -> { setBodyWeight(c.kg); "Body weight ${Units.mass(c.kg)}".let { feedback(it, speak = true, spoken = Units.aloud(it)) } }
+            Command.Coach -> { ui.update { it.copy(open = Target.COACH) }; askCoach(text, aloud = true) }
             Command.Same -> logSame()
             Command.Undo -> undo()
             Command.Next -> nextExercise()
@@ -952,7 +1124,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val d = data.value
         when (val r = app.ai.interpret(text, d.exercises, ui.value.exerciseId, recentLog(d))) {
             is AiResult.Ok -> {
-                if (r.answer.sets.isNotEmpty()) log(r.answer.sets) else feedback(r.answer.reply.orEmpty(), speak = true)
+                if (r.answer.coach) { ui.update { it.copy(open = Target.COACH) }; askCoach(heard, aloud = true) }
+                else if (r.answer.sets.isNotEmpty()) log(r.answer.sets) else feedback(r.answer.reply.orEmpty(), speak = true)
                 viewModelScope.launch { retryNotes() }
             }
             AiResult.NotUnderstood -> feedback("Didn't get that. Try \"bench press ${Units.example}\"", problem = true, speak = true, spoken = "Didn't get that. Say it again", teach = heard)
@@ -995,6 +1168,97 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private fun say(text: String) {
         if (settings.value.speak && ui.value.phase != VoicePhase.LISTENING) speaker.say(text)
     }
+
+    // ---- Coach and week plan ---------------------------------------------------------------------------------------
+
+    val coach = MutableStateFlow(CoachUi())
+    private var coaching: Job? = null
+
+    private fun coachSays(text: String, exercises: List<String> = emptyList(), problem: Boolean = false) =
+        coach.update { it.copy(turns = (it.turns + CoachTurn(false, text, exercises, problem)).takeLast(40)) }
+
+    /** Sends [said] to the coach, unless it answers the choice on screen. */
+    fun askCoach(said: String, aloud: Boolean = false) {
+        val text = said.trim().take(1500)
+        if (text.isEmpty() || coach.value.busy) return
+        coach.update { it.copy(turns = (it.turns + CoachTurn(true, text)).takeLast(40), retry = null) }
+        val d = data.value
+        Week.choice(coach.value.draft)?.let { (day, item) ->
+            if (Coach.leaves(text)) return settleChoices()
+            val a = d.exerciseById[item.id]
+            val b = d.exerciseById[item.or]
+            if (a != null && b != null) Coach.choose(text, a, b, parser.value.findExercise(text))?.let { return choose(day.day, item, it) }
+        }
+        coach.update { it.copy(busy = true) }
+        coaching = viewModelScope.launch {
+            try {
+                ask(text, aloud)
+            } finally {
+                coach.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private suspend fun ask(text: String, aloud: Boolean) {
+        // Said with other things, it should still count when exercises are picked.
+        val sore = parser.value.pain(text)?.let { Injuries.detect(it.text) }.orEmpty().filter { (p, s) -> data.value.injuries.none { it.part == p.name && it.side == s } }
+        sore.forEach { (part, side) -> saveInjury(part, side, "") }
+        if (sore.isNotEmpty()) coachSays("Noted under Injuries: ${sore.joinToString(", ") { (p, s) -> "$s ${p.label.lowercase()}".trim() }}. Exercises that load it are left out.")
+        val d = data.value
+        val before = coach.value
+        val facts = CoachFacts(
+            injuries = d.injuries.joinToString(", ") { it.title },
+            avoid = d.exercises.filter { d.risk(it) == Risk.AVOID }.map { it.id },
+            week = before.draft.ifEmpty { d.week }.joinToString("\n") { w -> "${w.day} | ${w.title} | ${w.goal} | " + w.list.joinToString(", ") { "${it.id} ${it.describe()}" } },
+            talk = before.turns.dropLast(1).filter { !it.problem }.takeLast(8).joinToString("\n") { (if (it.mine) "User: " else "You: ") + it.text },
+            recent = recentLog(d),
+        )
+        val (reply, reason) = app.ai.coach(text, d.exercises, facts, { d.risk(it) == Risk.AVOID }, d::alternatives)
+        if (reply == null) {
+            coachSays("I could not answer. $reason.", problem = true)
+            coach.update { it.copy(retry = text) }
+            if (aloud) say("I could not answer that")
+            return
+        }
+        coachSays(reply.text, reply.exercises)
+        if (reply.week != null) coach.update { it.copy(draft = reply.week, asked = Week.choices(reply.week)) }
+        if (aloud) say(reply.text.split(Regex("(?<=[.!?])\\s+")).take(3).joinToString(" "))
+    }
+
+    fun retryCoach() {
+        val text = coach.value.retry ?: return
+        coach.update { it.copy(turns = it.turns.dropLastWhile { t -> t.text != text || !t.mine }.dropLast(1)) }
+        askCoach(text)
+    }
+
+    fun choose(day: Int, item: PlanItem, picked: String) {
+        val e = data.value.exerciseById[picked] ?: return
+        coach.update { it.copy(draft = Week.pick(it.draft, day, item, e)) }
+    }
+    fun settleChoices() = coach.update { it.copy(draft = Week.settle(it.draft)) }
+    fun dropDraft() = coach.update { it.copy(draft = emptyList(), asked = 0) }
+    fun clearCoach() { coaching?.cancel(); coach.value = CoachUi() }
+
+    /** Makes the proposal the week plan. Reminders and the calendar follow its training days. */
+    fun useDraft() {
+        val week = Week.settle(coach.value.draft)
+        if (week.isEmpty()) return
+        viewModelScope.launch {
+            storeWeek(week)
+            dropDraft()
+            coachSays("Your week is saved. You find it on the Train page.")
+        }
+    }
+
+    fun saveDay(day: WeekDay) {
+        viewModelScope.launch {
+            dao.put(day)
+            val now = dao.allWeek()
+            changeSettings { it.copy(trainingDays = now.filter { d -> d.list.isNotEmpty() }.map { d -> d.day }.toSet()) }
+        }
+    }
+    fun tickDay(day: WeekDay, on: Boolean) { viewModelScope.launch { dao.put(day.copy(doneOn = if (on) LocalDate.now().toEpochDay() else 0)) } }
+    fun deleteWeek() { viewModelScope.launch { dao.clearWeek() } }
 
     // ---- App updates -----------------------------------------------------------------------------------------------
 
@@ -1057,7 +1321,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         createdAt = System.currentTimeMillis(), sessions = dao.allSessions(), sets = dao.allSets(),
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
-        commands = dao.allCommands(), goals = dao.allGoals(),
+        commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

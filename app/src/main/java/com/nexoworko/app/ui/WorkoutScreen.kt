@@ -202,8 +202,13 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
             if (heavier != null) Text("Ready for ${Units.mass(heavier)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        val target = data.target(exercise.id)?.takeIf { data.superset.isEmpty() }
+        if (target != null) {
+            val (day, item) = target
+            Text("Plan ${item.describe()} · ${item.done(data.daySets(day))} of ${item.sets} done", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         val goal = data.goals[exercise.id]
-        if (goal != null && warning == null && data.superset.isEmpty()) {
+        if (goal != null && target == null && warning == null && data.superset.isEmpty()) {
             val sets = data.setsByExercise[exercise.id].orEmpty()
             Text("Goal ${goal.describe()} · ${goal.left(sets)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

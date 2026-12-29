@@ -59,7 +59,11 @@ import com.nexoworko.app.ui.Backdrop
 import com.nexoworko.app.ui.CalendarScreen
 import com.nexoworko.app.ui.CelebrationOverlay
 import com.nexoworko.app.ui.CommandEditScreen
+import com.nexoworko.app.calendar.PhoneCalendar
+import com.nexoworko.app.ui.BodyScreen
+import com.nexoworko.app.ui.CoachScreen
 import com.nexoworko.app.ui.CommandsScreen
+import com.nexoworko.app.ui.WeekScreen
 import com.nexoworko.app.ui.Confirm
 import com.nexoworko.app.ui.GuideScreen
 import com.nexoworko.app.ui.ExerciseDetailScreen
@@ -74,6 +78,7 @@ import com.nexoworko.app.ui.Muted
 import com.nexoworko.app.ui.NexoTheme
 import com.nexoworko.app.ui.SessionScreen
 import com.nexoworko.app.ui.SettingsScreen
+import com.nexoworko.app.ui.SoreQuestion
 import com.nexoworko.app.ui.StatsScreen
 import com.nexoworko.app.ui.VoicePhase
 import com.nexoworko.app.ui.WorkoutScreen
@@ -91,6 +96,9 @@ sealed interface Screen {
     data object Injuries : Screen
     data object Commands : Screen
     data object Guide : Screen
+    data object Coach : Screen
+    data object Week : Screen
+    data object Body : Screen
     /** Edits [command]; one without an id is new. */
     data class CommandEditor(val command: CustomCommand) : Screen
     data class Detail(val id: String) : Screen
@@ -132,6 +140,16 @@ class MainActivity : ComponentActivity() {
         afterMic = action
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) action()
         else askMic.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private val askCalendar = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) vm.setCalendarSync(true) else vm.calendarProblem.value = "Allow the calendar in Android's app settings to use this"
+    }
+
+    /** Turns the calendar sync on, once the user has allowed it. */
+    private fun withCalendar() {
+        if (PhoneCalendar.PERMISSIONS.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) vm.setCalendarSync(true)
+        else askCalendar.launch(PhoneCalendar.PERMISSIONS)
     }
 
     private fun notifications() {
@@ -229,6 +247,9 @@ class MainActivity : ComponentActivity() {
                 Target.SETTINGS -> Screen.Settings
                 Target.COMMANDS -> Screen.Commands
                 Target.GUIDE -> Screen.Guide
+                Target.COACH -> Screen.Coach
+                Target.WEEK -> Screen.Week
+                Target.BODY -> Screen.Body
             }
             if (stack.last() != to) go(to)
             vm.opened()
@@ -240,14 +261,17 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) when (screen) {
-                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) })
-                        Screen.Calendar -> CalendarScreen(data, settings) { go(Screen.SessionView(it)) }
+                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) })
+                        Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }) { go(Screen.SessionView(it)) }
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }) { go(Screen.Detail(it)) }
-                        Screen.Progress -> StatsScreen(vm, data) { go(Screen.Detail(it)) }
+                        Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }) { go(Screen.Detail(it)) }
                         Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
                         Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
-                        Screen.Injuries -> InjuriesScreen(vm, data, ui, back) { old, new ->
+                        Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
+                        Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.Settings) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
+                        Screen.Week -> WeekScreen(vm, data, back, { stack.remove(Screen.Coach); go(Screen.Coach) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(false, it.plan()); go(Screen.Workout) }
+                        Screen.Injuries -> InjuriesScreen(vm, data, ui, back, { go(Screen.Coach) }) { old, new ->
                             if (data.active == null) go(Screen.Detail(new))
                             else { vm.swap(old, new); stack.clear(); stack.addAll(listOf(Screen.Home, Screen.Workout)) }
                         }
@@ -259,7 +283,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
                     }
                 }
-                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
+                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
             // Never in the middle of a workout; the start screen keeps the button.
             if (data.loaded) UpdatePrompt(vm, busy = data.active != null)
@@ -267,6 +291,7 @@ class MainActivity : ComponentActivity() {
                 if (c == Command.Finish) Confirm("Finish workout?", "Your own command asked for this.", "FINISH", danger = false, onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
                 else Confirm("Undo the last set?", "It is removed from the log.", "UNDO", onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
             }
+            ui.sore?.let { SoreQuestion(it, ui.phase == VoicePhase.LISTENING, { withMic(vm::listenSore) }, vm::answerSore) }
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }
     }
