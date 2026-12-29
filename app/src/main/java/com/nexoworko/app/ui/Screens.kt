@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -128,9 +129,8 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit) {
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit) {
     val fasted = data.fast != null
-    var removing by remember { mutableStateOf<Plan?>(null) }
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
     Page {
@@ -190,27 +190,12 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
-            val custom = data.plans.filter { it.custom }
-            if (custom.isNotEmpty()) item {
-                Text("Delete a saved plan", Modifier.clip(RoundedCornerShape(12.dp)).clickable { removing = custom.first() }.padding(14.dp), fontSize = 17.sp, color = Muted)
-            }
+            item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Edit, sub = "make, change and copy plans") }
         }
         val recent = data.sessions.filter { it.endedAt != null }.take(3)
         if (recent.isNotEmpty()) item { Heading("Recent") }
         items(recent, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
     }
-    if (removing != null) AlertDialog(
-        onDismissRequest = { removing = null },
-        title = { Text("Delete which plan?", fontSize = 24.sp, fontWeight = FontWeight.Black) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                data.plans.filter { it.custom }.forEach { p ->
-                    BigButton(p.name, { vm.deletePlan(p.id); removing = null }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete)
-                }
-            }
-        },
-        confirmButton = { BigButton("CANCEL", { removing = null }, Modifier.fillMaxWidth()) },
-    )
 }
 
 /** Below the start button on purpose: quotes vary in length and must not move it. */
@@ -252,16 +237,18 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     var equipment by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var home by rememberSaveable { mutableStateOf(false) }
-    val filtered = muscle != null || equipment != null || home
+    var own by rememberSaveable { mutableStateOf(false) }
+    val mine = remember(data.exercises) { data.exercises.filter { it.id.startsWith("custom-") } }
+    val filtered = muscle != null || equipment != null || home || own
     val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get).filter(data.kit::has).take(3) }
-    val clear = { muscle = null; equipment = null; home = false; searching = false; query = "" }
+    val clear = { muscle = null; equipment = null; home = false; own = false; searching = false; query = "" }
 
     // The ones there is no equipment for can still be found.
     var all by rememberSaveable { mutableStateOf(false) }
-    val found = remember(data.exercises, query, muscle, equipment, home) {
+    val found = remember(data.exercises, query, muscle, equipment, home, own) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         data.exercises.filter { e ->
-            (!home || e.id in Moves.home) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
+            (!home || e.id in Moves.home) && (!own || e.id.startsWith("custom-")) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
                 words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
         }.sortedBy { it.name }
     }
@@ -270,7 +257,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     androidx.activity.compose.BackHandler(filtered || searching) { clear() }
     Page {
         item {
-            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (home) "At home" else if (picking) "Pick exercise" else "Exercises"
+            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (home) "At home" else if (own) "My own" else if (picking) "Pick exercise" else "Exercises"
             Title(title, if (filtered || searching) ({ clear() }) else onBack) {
                 if (!searching) IconTile(Icons.Filled.Search, "Search", { searching = true })
             }
@@ -297,6 +284,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
         } else {
             if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
             if (!picking) item { BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), icon = Icons.Filled.FitnessCenter, sub = if (data.kit.on) "${data.usable.size} exercises fit" else "show only what you can do") }
+            if (mine.isNotEmpty()) item { BigButton("MY OWN", { own = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Edit, sub = if (mine.size == 1) "the exercise you made" else "the ${mine.size} exercises you made") }
             item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment needed") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
@@ -319,7 +307,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         }
     }
-    if (adding) AddExerciseDialog(query, muscle, { adding = false }) { name, m, e -> adding = false; vm.addExercise(name, m, e, onExercise) }
+    if (adding) AddExerciseDialog(query, muscle, onClose = { adding = false }) { name, m, e -> adding = false; vm.addExercise(name, m, e, onExercise) }
 }
 
 @Composable
@@ -337,16 +325,18 @@ private fun ExerciseRow(data: GymData, e: Exercise, onHow: ((String) -> Unit)? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddExerciseDialog(initial: String, initialMuscle: String?, onClose: () -> Unit, onAdd: (String, Muscle, Equipment) -> Unit) {
+private fun AddExerciseDialog(initial: String, initialMuscle: String?, old: Exercise? = null, problem: (String, Muscle, Equipment) -> String? = { _, _, _ -> null }, onClose: () -> Unit, onAdd: (String, Muscle, Equipment) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     var muscle by remember { mutableStateOf(initialMuscle?.let(Muscle::valueOf) ?: Muscle.CHEST) }
-    var equipment by remember { mutableStateOf(Equipment.MACHINE) }
+    var equipment by remember { mutableStateOf(old?.equipment ?: Equipment.MACHINE) }
+    val wrong = problem(name, muscle, equipment)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("New exercise", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        title = { Text(if (old == null) "New exercise" else "Change the exercise", fontSize = 24.sp, fontWeight = FontWeight.Black) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, textStyle = TextStyle(fontSize = 20.sp, color = Ink))
+                if (wrong != null) Text(wrong, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Warm)
                 Heading("Muscle")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Muscle.entries.forEach { m -> Choice(m.label, m == muscle) { muscle = m; if (m == Muscle.CARDIO) equipment = Equipment.CARDIO } }
@@ -360,7 +350,7 @@ private fun AddExerciseDialog(initial: String, initialMuscle: String?, onClose: 
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("CANCEL", onClose, Modifier.weight(1f), fontSize = 17.sp)
-                BigButton("ADD", { onAdd(name, muscle, equipment) }, Modifier.weight(1f), color = Accent, enabled = name.isNotBlank())
+                BigButton(if (old == null) "ADD" else "SAVE", { onAdd(name, muscle, equipment) }, Modifier.weight(1f), color = Accent, enabled = name.isNotBlank() && wrong == null)
             }
         },
     )
@@ -379,9 +369,28 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
     val sets = data.setsByExercise[id].orEmpty()
     val weeks = remember(data, id) { Stats.weekly(sets, data::factor, LocalDate.now(), 8) }
     val timed = e.kind == Kind.TIMED || e.kind == Kind.CARDIO
+    val own = id.startsWith("custom-")
+    var changing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var reach by rememberSaveable { mutableStateOf(Reach.HALF) }
+    if (changing) AddExerciseDialog(e.name, e.muscle.name, e, { n, m, q -> vm.exerciseProblem(id, n, m, q) }, { changing = false }) { n, m, q -> changing = false; vm.changeExercise(id, n, m, q) }
+    if (moving) ExerciseDialog(data, "Which one instead?", { it.kind == e.kind && it.id != id }, { moving = false }) { moving = false; onBack(); vm.deleteExercise(id, it) }
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text("Delete ${e.name}?", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = { Text((if (sets.isEmpty()) "Nothing is logged for it." else "${sets.size} ${if (sets.size == 1) "set is" else "sets are"} logged for it.") + " It also leaves your plans and your week.", fontSize = 18.sp) },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (sets.isNotEmpty()) BigButton("KEEP THE SETS", { deleting = false; moving = true }, Modifier.fillMaxWidth(), color = Accent, sub = "move them to another exercise")
+                BigButton(if (sets.isEmpty()) "DELETE" else "DELETE IT ALL", { deleting = false; onBack(); vm.deleteExercise(id, null) }, Modifier.fillMaxWidth(), color = Danger)
+                BigButton("CANCEL", { deleting = false }, Modifier.fillMaxWidth())
+            }
+        },
+    )
     Page {
-        item { Title(e.name, onBack) }
-        item { Text(e.about + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
+        item { Title(e.name, onBack) { if (own) IconTile(Icons.Filled.Edit, "Change the exercise", { changing = true }) } }
+        item { Text((if (own) "Your own · " else "") + e.about + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
         item { HowToPanel(e) }
         item {
             var resting by remember { mutableStateOf(false) }
@@ -430,6 +439,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                 )
             }
         }
+        if (own) item { BigButton("DELETE THE EXERCISE", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger, fontSize = 18.sp) }
         if (history.isEmpty()) {
             item { Panel { Text("Nothing logged yet", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Your records, weekly averages and progress show up here.", fontSize = 17.sp, color = Muted) } }
             return@Page
@@ -450,8 +460,19 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                 it.weightKg > 0 -> Units.shown(it.weightKg)
                 else -> it.reps.toDouble()
             } }
-        }.takeLast(20)
-        if (points.size > 1) item { Panel { Text("Best set per workout", fontSize = 17.sp, color = Muted); LineChart(points) } }
+        }
+        val today = LocalDate.now()
+        val since = when (reach) { Reach.WEEKS -> today.minusWeeks(8); Reach.HALF -> today.minusMonths(6); Reach.YEAR -> today.minusYears(1); Reach.ALL -> points.firstOrNull()?.first ?: today }
+        val seen = points.filter { it.first >= since }
+        if (points.size > 1) item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Reaches(reach) { reach = it }
+                Panel {
+                    Text("Best set per workout", fontSize = 17.sp, color = Muted)
+                    if (seen.size > 1) LineChart(seen) else Text("The graph needs two workouts in this time.", fontSize = 17.sp)
+                }
+            }
+        }
         if (!timed) item {
             Panel {
                 Text("Weekly average", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
@@ -504,11 +525,11 @@ private fun DeltaText(d: com.nexoworko.app.data.Delta, kind: Kind) {
     }
 }
 
-/** [goal] is drawn as a line across. */
+/** [goal] is drawn as a line across. Without a [range] the scale follows the points. */
 @Composable
-internal fun LineChart(points: List<Pair<LocalDate, Double>>, goal: Double? = null) {
-    val lo = minOf(points.minOf { it.second }, goal ?: Double.MAX_VALUE)
-    val hi = maxOf(points.maxOf { it.second }, goal ?: -Double.MAX_VALUE)
+internal fun LineChart(points: List<Pair<LocalDate, Double>>, goal: Double? = null, range: ClosedFloatingPointRange<Double>? = null) {
+    val lo = range?.start ?: minOf(points.minOf { it.second }, goal ?: Double.MAX_VALUE)
+    val hi = range?.endInclusive ?: maxOf(points.maxOf { it.second }, goal ?: -Double.MAX_VALUE)
     val firstDay = points.first().first.toEpochDay()
     val days = points.last().first.toEpochDay() - firstDay
     val span = (hi - lo).takeIf { it > 0 } ?: 1.0
@@ -655,7 +676,7 @@ private fun Legend(color: Color, text: String) = Row(verticalAlignment = Alignme
 }
 
 /** "Chest · Barbell", and only "Cardio" when both are the same. */
-private val Exercise.about get() = listOf(muscle.label, equipment.label).distinct().joinToString(" · ")
+internal val Exercise.about get() = listOf(muscle.label, equipment.label).distinct().joinToString(" · ")
 
 /** Makes a picture of the workout and hands it to the app the user picks. */
 @Composable
@@ -812,9 +833,9 @@ fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Uni
 // ---- Stats -----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: () -> Unit, onExercise: (String) -> Unit) {
+fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: () -> Unit, onRecords: () -> Unit, onExercise: (String) -> Unit) {
     val today = LocalDate.now()
-    val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 8) }
+    val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 2) }
     Page {
         item { Title("Progress") }
         item { BodyWeightPanel(vm, data, onMeasure) }
@@ -841,41 +862,9 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: 
                 if (forgotten.isNotEmpty()) Text("Not trained yet: ${forgotten.joinToString(", ") { it.label.lowercase() }}", fontSize = 16.sp, color = Warm)
             }
         }
-        item {
-            Panel {
-                Text("Weight lifted per week", fontSize = 17.sp, color = Muted)
-                val max = weeks.maxOf { it.volume }.coerceAtLeast(1.0)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    weeks.forEach { w ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "${w.week.format(shortDay)}: ${Units.total(w.volume)}" }) {
-                                val h = (size.height * (w.volume / max)).toFloat().coerceAtLeast(5f)
-                                drawRoundRect(if (w === weeks.last()) Accent else Accent.copy(alpha = 0.4f), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(12f))
-                            }
-                            Text(w.week.format(shortDay).replace(" ", "\n"), fontSize = 13.sp, lineHeight = 15.sp, color = Muted, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-                val trained = weeks.filter { it.sessions > 0 }
-                if (trained.isNotEmpty()) Text("Average ${Units.total(trained.sumOf { it.volume } / trained.size)} in the weeks you trained", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        item {
-            val counts = data.sets.filter { !it.warmup && it.createdAt.toDate().weekStart() == today.weekStart() }
-                .groupingBy { data.exerciseById[it.exerciseId]?.muscle }.eachCount().filterKeys { it != null }.toList().sortedByDescending { it.second }
-            Panel {
-                Text("Sets per muscle this week", fontSize = 17.sp, color = Muted)
-                if (counts.isEmpty()) Text("Nothing yet", fontSize = 20.sp)
-                val top = counts.maxOfOrNull { it.second } ?: 1
-                counts.forEach { (m, n) ->
-                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m!!.label, Modifier.weight(0.9f), fontSize = 17.sp)
-                        Box(Modifier.weight(1f).height(18.dp)) { Box(Modifier.fillMaxWidth(n.toFloat() / top).height(18.dp).clip(RoundedCornerShape(6.dp)).background(Accent)) }
-                        Text("$n", Modifier.width(44.dp), fontSize = 18.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.End)
-                    }
-                }
-            }
-        }
+        item { BigButton("RECORDS", onRecords, Modifier.fillMaxWidth(), icon = Icons.Filled.EmojiEvents, sub = "newest, and best of each") }
+        item { ReachPanels(data) }
+        item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { MonthPanel(data) } }
         item { Heading("Your lifts") }
         items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
     }

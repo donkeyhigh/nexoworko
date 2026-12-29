@@ -16,6 +16,7 @@ import com.nexoworko.app.data.BodyPart
 import com.nexoworko.app.data.BodyWeight
 import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Injury
+import com.nexoworko.app.data.InjuryNote
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.BuiltInPlans
 import com.nexoworko.app.data.Catalog
@@ -123,7 +124,12 @@ data class GymData(
     val bodyWeights: List<BodyWeight> = emptyList(),
     val pain: List<PainNote> = emptyList(),
     val rests: Map<String, Int> = emptyMap(),
+    /** What hurts now. */
     val injuries: List<Injury> = emptyList(),
+    /** Over and done with, the latest first. */
+    val healed: List<Injury> = emptyList(),
+    /** By injury, oldest first. */
+    val injuryNotes: Map<Long, List<InjuryNote>> = emptyMap(),
     val commands: List<CustomCommand> = emptyList(),
     val goals: Map<String, Goal> = emptyMap(),
     /** The seven days of the week plan, or nothing. */
@@ -285,7 +291,7 @@ data class GymData(
     }
 }
 
-private fun toExercise(c: CustomExercise): Exercise? {
+internal fun toExercise(c: CustomExercise): Exercise? {
     val muscle = Muscle.entries.firstOrNull { it.name == c.muscle } ?: return null
     val equipment = Equipment.entries.firstOrNull { it.name == c.equipment } ?: return null
     return Catalog.custom(c.id, c.name, muscle, equipment)
@@ -296,11 +302,12 @@ private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").
 /** How many weights to suggest at least. */
 private const val HINTS = 8
 
-private data class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList(), val fasts: List<Fast> = emptyList())
+private data class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList(), val fasts: List<Fast> = emptyList(), val injuryNotes: List<InjuryNote> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos, x.fasts,
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null && it.healedAt == null },
+    x.injuries.filter { it.bodyPart != null && it.healedAt != null }.sortedByDescending { it.healedAt }, x.injuryNotes.groupBy { it.injuryId }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos, x.fasts,
 )
 
 /** The same view of the database for the widgets, read once. */
@@ -394,7 +401,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal(), dao.kit(), settings.map { it.onlyMine to it.barWeight }.distinctUntilChanged(), dao.todos()) { m, b, k, (on, bar), t -> Triple(m, b, MyKit(on, k, bar)) to t }) { x, c, g, w, (mbk, t) ->
             val (m, b, k) = mbk
             Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b, k, t)
-        }.combine(dao.fasts()) { x, f -> x.copy(fasts = f) },
+        }.combine(dao.fasts()) { x, f -> x.copy(fasts = f) }.combine(dao.injuryNotes()) { x, n -> x.copy(injuryNotes = n) },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
@@ -565,6 +572,17 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         dao.put(CustomPlan("plan-${System.currentTimeMillis()}", name.trim().ifEmpty { "My plan" }, exerciseIds.joinToString(",")))
     }
 
+    /** Saves a new plan and hands over its id once the screens know it. */
+    fun newPlan(name: String, exerciseIds: List<String>, onAdded: (String) -> kotlin.Unit) = viewModelScope.launch {
+        val id = "plan-${System.currentTimeMillis()}"
+        dao.put(CustomPlan(id, name.take(30), exerciseIds.joinToString(",")))
+        data.first { d -> d.plans.any { it.id == id } }
+        onAdded(id)
+    }
+
+    fun changePlan(p: Plan) { viewModelScope.launch { dao.put(CustomPlan(p.id, p.name, p.exerciseIds.joinToString(","))) } }
+    fun changeWeek(week: List<WeekDay>) { viewModelScope.launch { storeWeek(week) } }
+
     fun deletePlan(id: String) = viewModelScope.launch { dao.deletePlan(id) }
 
     // ---- Superset, rest per exercise, pain and body weight ------------------------------------------------------------
@@ -599,7 +617,17 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun howShown() = ui.update { it.copy(how = null) }
     fun injuriesShown() = ui.update { it.copy(showInjuries = false) }
-    fun deleteInjury(id: Long) { viewModelScope.launch { dao.deleteInjury(id) } }
+    fun deleteInjury(id: Long) { viewModelScope.launch { dao.deleteInjury(id); dao.deleteNotesOfInjury(id) } }
+    fun changeInjury(i: Injury) { viewModelScope.launch { dao.update(i) } }
+    fun heal(i: Injury, healed: Boolean) = changeInjury(i.copy(healedAt = if (healed) System.currentTimeMillis() else null))
+    fun saveInjuryNote(n: InjuryNote) {
+        viewModelScope.launch {
+            dao.put(n)
+            // The pain cannot be older than the injury.
+            data.value.injuries.firstOrNull { it.id == n.injuryId && it.createdAt > n.createdAt }?.let { dao.update(it.copy(createdAt = n.createdAt)) }
+        }
+    }
+    fun deleteInjuryNote(id: Long) { viewModelScope.launch { dao.deleteInjuryNote(id) } }
     fun addInjury(part: BodyPart, side: String) {
         viewModelScope.launch {
             saveInjury(part, side, "")
@@ -649,15 +677,18 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** One entry per place; reporting it again renews it. */
-    private suspend fun saveInjury(part: BodyPart, side: String, exerciseId: String) {
-        dao.allInjuries().filter { it.part == part.name && it.side == side }.forEach { dao.deleteInjury(it.id) }
-        val id = dao.insert(Injury(0, part.name, side, exerciseId, System.currentTimeMillis()))
+    private suspend fun saveInjury(part: BodyPart, side: String, exerciseId: String, level: Int? = null) {
+        val now = System.currentTimeMillis()
+        // Already known: it keeps its start and history.
+        val old = dao.allInjuries().firstOrNull { it.part == part.name && it.side == side && it.healedAt == null }
+        val id = old?.id ?: dao.insert(Injury(0, part.name, side, exerciseId, now))
+        if (level != null) dao.put(InjuryNote(0, id, level, createdAt = now))
         data.first { d -> d.injuries.any { it.id == id } }
     }
 
     private suspend fun reportPain(c: Command.Pain) {
         val found = Injuries.detect(c.text)
-        found.forEach { (part, side) -> saveInjury(part, side, c.exerciseId.orEmpty()) }
+        found.forEach { (part, side) -> saveInjury(part, side, c.exerciseId.orEmpty(), c.level) }
         val where = found.joinToString(" and ") { (part, side) -> "$side ${part.label.lowercase()}".trim() }
         endHandsFree()
         ui.update { it.copy(sore = where) }
@@ -670,7 +701,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         fun matches(part: BodyPart?, side: String) = found.any { (p, s) -> p == part && (s.isEmpty() || side.isEmpty() || s == side) }
         val healed = data.value.injuries.filter { matches(it.bodyPart, it.side) }
         val notes = data.value.pain.filter { n -> Injuries.detect(n.text).any { (p, s) -> matches(p, s) } }
-        healed.forEach { dao.deleteInjury(it.id) }
+        healed.forEach { dao.update(it.copy(healedAt = System.currentTimeMillis())) }
         notes.forEach { dao.deletePain(it.id) }
         feedback(if (healed.isEmpty() && notes.isEmpty()) "Nothing was noted there" else "Good! Take it easy the first time back", speak = true)
     }
@@ -885,6 +916,25 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             data.first { id in it.exerciseById }
             onAdded(id)
         }
+    }
+
+    /** Why an own exercise cannot be changed to this, or null. */
+    fun exerciseProblem(id: String, name: String, muscle: Muscle, equipment: Equipment): String? {
+        val d = data.value
+        if (d.exercises.any { it.id != id && it.name.equals(name.trim(), ignoreCase = true) }) return "There is already one with that name"
+        val kind = toExercise(CustomExercise(id, name, muscle.name, equipment.name))?.kind
+        return if (d.setsByExercise[id].orEmpty().isNotEmpty() && kind != d.exerciseById[id]?.kind) "It has sets that are counted in another way" else null
+    }
+
+    fun changeExercise(id: String, name: String, muscle: Muscle, equipment: Equipment) {
+        val clean = name.trim().take(60)
+        if (clean.isNotEmpty() && exerciseProblem(id, clean, muscle, equipment) == null) viewModelScope.launch { dao.put(CustomExercise(id, clean, muscle.name, equipment.name)) }
+    }
+
+    /** Its sets go to [to], or are deleted too. */
+    fun deleteExercise(id: String, to: Exercise?) {
+        ui.update { if (it.exerciseId == id) it.copy(exerciseId = to?.id) else it }
+        viewModelScope.launch { dao.deleteExercise(id, to) }
     }
 
     fun nextExercise() {
@@ -1643,7 +1693,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val d = data.value
         val before = coach.value
         val facts = CoachFacts(
-            injuries = d.injuries.joinToString(", ") { it.title },
+            injuries = d.injuries.joinToString(", ") { i -> i.title + d.injuryNotes[i.id]?.lastOrNull()?.let { " (pain ${it.level} of 10)" }.orEmpty() },
             avoid = d.exercises.filter { d.risk(it) == Risk.AVOID }.map { it.id },
             week = before.draft.ifEmpty { d.week }.joinToString("\n") { w -> "${w.day} | ${w.title} | ${w.goal} | " + w.list.joinToString(", ") { "${it.id} ${it.describe()}" } },
             talk = before.turns.dropLast(1).filter { !it.problem }.takeLast(14).joinToString("\n") { (if (it.mine) "User: " else "You: ") + it.text },
@@ -1760,7 +1810,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
         commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
-        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(), injuryNotes = dao.allInjuryNotes(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

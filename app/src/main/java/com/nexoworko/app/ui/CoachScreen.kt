@@ -15,15 +15,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -50,7 +54,10 @@ import com.nexoworko.app.data.PlanItem
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.Week
 import com.nexoworko.app.data.WeekDay
+import com.nexoworko.app.data.moved
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 private val ideas = listOf(
     "Make me a week plan" to "Set up a workout routine throughout the week for a beginner. I want to get stronger all over.",
@@ -196,7 +203,9 @@ private fun RestTick(vm: GymViewModel, day: WeekDay, today: LocalDate) {
 @Composable
 fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () -> Unit, onExercise: (String) -> Unit, onStart: (WeekDay) -> Unit) {
     var deleting by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Pair<WeekDay, PlanItem>?>(null) }
+    var editing by remember { mutableStateOf<Pair<Int, PlanItem>?>(null) }
+    var changing by remember { mutableStateOf<Int?>(null) }
+    var adding by remember { mutableStateOf<Int?>(null) }
     val today = LocalDate.now()
     val list = rememberLazyListState(if (data.week.isEmpty()) 0 else today.dayOfWeek.value.let { if (it > 1) it else 0 })
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -207,6 +216,7 @@ fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () 
                     Text("No week plan yet", fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text("Tell the coach what you want, and get a plan with a goal for every day.", fontSize = 18.sp)
                     BigButton("ASK THE COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, color = Accent)
+                    BigButton("MAKE IT MYSELF", { vm.changeWeek(Week.empty) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Edit, sub = "start with seven empty days")
                 }
             }
             return@LazyColumn
@@ -216,8 +226,13 @@ fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () 
             val logged = remember(data, d, today) { data.daySets(d, today) }
             val (done, all) = Week.progress(d, logged)
             Panel {
-                Text(d.name + if (now) " · today" else "", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (now) Accent else Muted)
-                Text(d.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name + if (now) " · today" else "", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (now) Accent else Muted)
+                        Text(d.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+                    }
+                    IconTile(Icons.Filled.MoreVert, "Change ${d.name}", { changing = d.day })
+                }
                 if (d.goal.isNotEmpty()) Text(d.goal, fontSize = 18.sp)
                 d.list.forEach { i ->
                     val e = data.exerciseById[i.id] ?: return@forEach
@@ -228,9 +243,10 @@ fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () 
                             Text(i.describe() + if (n in 1 until i.sets) " · $n done" else "", fontSize = 16.sp, color = Muted)
                             data.warning(e)?.let { Text("⚠ $it", fontSize = 15.sp, color = Warm) }
                         }
-                        IconTile(Icons.Filled.Edit, "Change ${e.name}", { editing = d to i })
+                        IconTile(Icons.Filled.Edit, "Change ${e.name}", { editing = d.day to i })
                     }
                 }
+                BigButton("ADD EXERCISE", { adding = d.day }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, height = 60.dp, fontSize = 17.sp)
                 if (all > 0) {
                     Bar(done, all)
                     if (data.active == null && done < all) BigButton("START", { onStart(d) }, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = if (now) Accent else CardHigh, height = 64.dp)
@@ -241,7 +257,23 @@ fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () 
         item { BigButton("DELETE THE WEEK PLAN", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger, fontSize = 18.sp) }
     }
     if (deleting) Confirm("Delete the week plan?", "What you have logged stays.", "DELETE", onNo = { deleting = false }) { deleting = false; vm.deleteWeek() }
-    editing?.let { (d, i) ->
+    changing?.let { n -> data.week.firstOrNull { it.day == n }?.let { d -> DayDialog(data.week, d, { changing = null }) { changing = null; vm.changeWeek(it) } } }
+    adding?.let { n ->
+        val d = data.week.firstOrNull { it.day == n } ?: return@let
+        ExerciseDialog(data, "Add to ${d.name}", { e -> d.list.none { it.id == e.id } }, { adding = null }) { e ->
+            val t = data.newTodo(e)
+            val item = PlanItem(e.id, t.sets, t.reps, t.seconds)
+            adding = null
+            vm.changeWeek(Week.add(data.week, n, item))
+            editing = n to item
+        }
+    }
+    editing?.let { (n, i) ->
+        val d = data.week.firstOrNull { it.day == n }
+        val at = d?.list?.indexOf(i) ?: -1
+        // Just added, and not saved yet.
+        if (d == null || at < 0) return@let
+        var swapping by remember { mutableStateOf(false) }
         var sets by remember { mutableIntStateOf(i.sets) }
         var amount by remember { mutableIntStateOf(if (i.seconds > 0) i.seconds else i.reps) }
         val step = if (i.seconds >= 300) 300 else if (i.seconds > 0) 5 else 1
@@ -249,21 +281,66 @@ fun WeekScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCoach: () 
             onDismissRequest = { editing = null },
             title = { Text("${data.exerciseById[i.id]?.name} on ${d.name}", fontSize = 24.sp, fontWeight = FontWeight.Black) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SmallStepper("$sets", if (sets == 1) "set" else "sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(10) })
                     // Long efforts stay long and short ones short, since they are counted in different ways.
                     SmallStepper(
                         if (step == 300) "${amount / 60}" else "$amount", if (step == 300) "minutes" else if (step == 5) "seconds" else "reps",
                         { amount = (amount - step).coerceAtLeast(step) }, { amount = (amount + step).coerceAtMost(if (step == 300) 7200 else if (step == 5) 295 else 50) },
                     )
+                    BigButton("SWAP FOR ANOTHER", { swapping = true }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+                    if (d.list.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Number ${at + 1} of ${d.list.size}", Modifier.weight(1f), fontSize = 18.sp)
+                        OrderButtons(data.exerciseById[i.id]?.name.orEmpty(), at, d.list.size) { vm.saveDay(d.with(d.list.moved(at, it))) }
+                    }
+                    Text("Move to", fontSize = 18.sp, color = Muted)
+                    DayRow(d.day) { to -> vm.changeWeek(Week.add(Week.remove(data.week, d.day, i), to, edited(i, sets, amount))); editing = null }
                 }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("REMOVE", { vm.saveDay(d.with(d.list - i)); editing = null }, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
-                    BigButton("SAVE", { vm.saveDay(d.with(d.list.map { x -> if (x == i) (if (i.seconds > 0) x.copy(sets = sets, seconds = amount) else x.copy(sets = sets, reps = amount)) else x })); editing = null }, Modifier.weight(1f), color = Accent)
+                    BigButton("SAVE", { vm.saveDay(d.with(d.list.map { x -> if (x == i) edited(i, sets, amount) else x })); editing = null }, Modifier.weight(1f), color = Accent)
                 }
             },
         )
+        if (swapping) ExerciseDialog(data, "What instead?", { e -> d.list.none { it.id == e.id } }, { swapping = false }) { e -> vm.saveDay(d.with(d.list.map { if (it == i) edited(i, sets, amount).swapped(e) else it })); editing = null }
     }
+}
+
+private fun edited(i: PlanItem, sets: Int, amount: Int) = if (i.seconds > 0) i.copy(sets = sets, seconds = amount) else i.copy(sets = sets, reps = amount)
+
+/** The six other days. */
+@Composable
+private fun DayRow(but: Int, onPick: (Int) -> Unit) = (1..7).filter { it != but }.chunked(3).forEach { row ->
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { n -> BigButton(DayOfWeek.of(n).getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH), { onPick(n) }, Modifier.weight(1f), height = 60.dp, fontSize = 17.sp) }
+    }
+}
+
+/** What a day is called, what it is for, and its place in the week. */
+@Composable
+private fun DayDialog(week: List<WeekDay>, d: WeekDay, onClose: () -> Unit, onSave: (List<WeekDay>) -> Unit) {
+    var title by remember { mutableStateOf(d.title) }
+    var goal by remember { mutableStateOf(d.goal) }
+    fun changed(list: List<PlanItem> = d.list) = week.map { if (it.day == d.day) d.copy(title = title.trim().ifEmpty { d.title }, goal = goal.trim()).with(list) else it }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(d.name, fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(title, { title = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, textStyle = TextStyle(fontSize = 20.sp, color = Ink))
+                OutlinedTextField(goal, { goal = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Goal for the day") }, textStyle = TextStyle(fontSize = 18.sp, color = Ink))
+                Text("Trade places with", fontSize = 18.sp, color = Muted)
+                DayRow(d.day) { onSave(Week.swap(changed(), d.day, it)) }
+                if (d.list.isNotEmpty()) BigButton("MAKE IT A REST DAY", { onSave(changed(emptyList()).map { if (it.day == d.day) it.copy(title = Week.REST, goal = "") else it }) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp, contentColor = Danger, sub = "removes the exercises")
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("CANCEL", onClose, Modifier.weight(1f), fontSize = 17.sp)
+                BigButton("SAVE", { onSave(changed()) }, Modifier.weight(1f), color = Accent)
+            }
+        },
+    )
 }

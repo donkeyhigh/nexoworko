@@ -1,10 +1,12 @@
 package com.nexoworko.app
 
 import com.nexoworko.app.data.Fasting
+import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Reading
 import com.nexoworko.app.data.Readings
 import com.nexoworko.app.data.Session
 import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.toDate
 import java.time.LocalDate
@@ -62,5 +64,25 @@ class WorkoutLogTest {
         assertEquals(-3.0, Readings.change(all, 365, now)!!, 0.001)
         assertNull("only one in the last week", Readings.change(all, 7, now))
         assertNull(Readings.change(emptyList(), 7, now))
+    }
+
+    private fun set(id: Long, session: Long, e: String, kg: Double, reps: Int, d: Long, seconds: Int = 0, km: Double = 0.0, warmup: Boolean = false) = SetEntry(id, session, e, kg, reps, seconds, km, warmup, at(d, 10) + id)
+
+    @Test fun `every record is listed once per workout, against the best before it`() {
+        val sets = listOf(
+            set(1, 1, "squat", 100.0, 5, 0), set(2, 1, "squat", 110.0, 5, 0), set(3, 2, "squat", 115.0, 5, 1), set(4, 2, "squat", 120.0, 3, 1), set(5, 2, "squat", 200.0, 1, 1, warmup = true),
+            set(6, 3, "squat", 120.0, 8, 2), set(7, 3, "push-up", 0.0, 10, 2), set(8, 4, "push-up", 0.0, 12, 3), set(9, 4, "plank", 0.0, 0, 3, 60), set(10, 5, "plank", 0.0, 0, 4, 50), set(11, 6, "plank", 0.0, 0, 5, 70),
+            set(12, 6, "gone", 10.0, 1, 5),
+        )
+        val kinds = mapOf("squat" to Kind.WEIGHT, "push-up" to Kind.BODYWEIGHT, "plank" to Kind.TIMED)
+        val found = Stats.allRecords(sets) { kinds[it] }
+        assertEquals(listOf(4L to 2L, 8L to 7L, 11L to 9L), found.map { it.set.id to it.before.id })
+    }
+
+    @Test fun `months are summed like weeks`() {
+        val sets = listOf(set(1, 1, "squat", 100.0, 5, -40), set(2, 2, "squat", 100.0, 5, 0), set(3, 3, "squat", 50.0, 10, 1))
+        val m = Stats.monthly(sets, { 1 }, day, 3)
+        assertEquals(listOf(1, 2, 3), m.map { it.week.monthValue }); assertEquals(listOf(1, 0, 2), m.map { it.sessions }); assertEquals(1000.0, m.last().volume, 0.01)
+        assertEquals(3, Stats.months(sets, day)); assertEquals(1, Stats.months(emptyList(), day))
     }
 }

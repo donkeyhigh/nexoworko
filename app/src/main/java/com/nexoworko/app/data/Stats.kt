@@ -57,6 +57,9 @@ data class SessionSummary(
     val volume: Double,
 )
 
+/** A set that beat [before], the best until then. */
+data class Record(val set: SetEntry, val before: SetEntry)
+
 data class Delta(val weight: Double, val reps: Int, val volume: Double, val seconds: Int, val distanceKm: Double)
 
 object Stats {
@@ -134,18 +137,61 @@ object Stats {
         val byWeek = sets.filter { !it.warmup }.groupBy { it.createdAt.toDate(zone).weekStart() }
         return (count - 1 downTo 0).map { back ->
             val week = today.weekStart().minusWeeks(back.toLong())
-            val list = byWeek[week].orEmpty()
-            val loaded = list.filter { it.weightKg > 0 && it.reps > 0 }
-            WeekStat(
-                week = week,
-                sessions = list.distinctBy { it.sessionId }.size,
-                sets = list.size,
-                volume = list.sumOf { it.weightKg * it.reps * factorOf(it.exerciseId) },
-                averageWeight = if (loaded.isEmpty()) 0.0 else loaded.sumOf { it.weightKg } / loaded.size,
-                bestWeight = loaded.maxOfOrNull { it.weightKg } ?: 0.0,
-                averageReps = if (loaded.isEmpty()) 0.0 else loaded.sumOf { it.reps }.toDouble() / loaded.size,
-            )
+            stat(week, byWeek[week].orEmpty(), factorOf)
         }
+    }
+
+    private fun stat(from: LocalDate, list: List<SetEntry>, factorOf: (String) -> Int): WeekStat {
+        val loaded = list.filter { it.weightKg > 0 && it.reps > 0 }
+        return WeekStat(
+            week = from,
+            sessions = list.distinctBy { it.sessionId }.size,
+            sets = list.size,
+            volume = list.sumOf { it.weightKg * it.reps * factorOf(it.exerciseId) },
+            averageWeight = if (loaded.isEmpty()) 0.0 else loaded.sumOf { it.weightKg } / loaded.size,
+            bestWeight = loaded.maxOfOrNull { it.weightKg } ?: 0.0,
+            averageReps = if (loaded.isEmpty()) 0.0 else loaded.sumOf { it.reps }.toDouble() / loaded.size,
+        )
+    }
+
+    /** The same for the [count] months ending with this one. The day in it is the first of the month. */
+    fun monthly(sets: List<SetEntry>, factorOf: (String) -> Int, today: LocalDate, count: Int, zone: ZoneId = ZoneId.systemDefault()): List<WeekStat> {
+        val byMonth = sets.filter { !it.warmup }.groupBy { it.createdAt.toDate(zone).withDayOfMonth(1) }
+        return (count - 1 downTo 0).map { back -> today.withDayOfMonth(1).minusMonths(back.toLong()).let { stat(it, byMonth[it].orEmpty(), factorOf) } }
+    }
+
+    /** How many months there are from the first set until today, both counted. [sets] must be oldest first. */
+    fun months(sets: List<SetEntry>, today: LocalDate): Int {
+        val first = sets.firstOrNull()?.createdAt?.toDate() ?: return 1
+        return ((today.year - first.year) * 12 + today.monthValue - first.monthValue + 1).coerceAtLeast(1)
+    }
+
+    /**
+     * Every record there has been, oldest first: heavier, or without weight more reps, longer or farther than all before it.
+     * Several in a row in one workout count as one, against the best from before it. [sets] must be oldest first.
+     */
+    fun allRecords(sets: List<SetEntry>, kindOf: (String) -> Kind?): List<Record> {
+        val best = mutableMapOf<String, SetEntry>()
+        val found = linkedMapOf<Pair<String, Long>, Record>()
+        for (s in sets) {
+            val kind = kindOf(s.exerciseId) ?: continue
+            if (s.warmup) continue
+            val old = best[s.exerciseId]
+            if (old != null && !beats(s, old, kind)) continue
+            best[s.exerciseId] = s
+            if (old == null) continue
+            val key = s.exerciseId to s.sessionId
+            val earlier = found.remove(key)
+            // The first workout sets the mark.
+            if (earlier != null || old.sessionId != s.sessionId) found[key] = Record(s, earlier?.before ?: old)
+        }
+        return found.values.toList()
+    }
+
+    private fun beats(new: SetEntry, old: SetEntry, kind: Kind): Boolean = when (kind) {
+        Kind.TIMED -> new.seconds > old.seconds
+        Kind.CARDIO -> if (old.distanceKm > 0) new.distanceKm > old.distanceKm else new.distanceKm > 0 || new.seconds > old.seconds
+        else -> new.reps > 0 && (new.weightKg > old.weightKg || new.weightKg == 0.0 && old.weightKg == 0.0 && new.reps > old.reps)
     }
 
     /** Weeks in a row with training. This week only counts once it has a workout, but does not break the streak. */

@@ -151,6 +151,13 @@ interface GymDao {
     @Query("SELECT * FROM injuries ORDER BY createdAt DESC") fun injuries(): Flow<List<Injury>>
     @Query("SELECT * FROM injuries ORDER BY createdAt DESC") suspend fun allInjuries(): List<Injury>
     @Insert suspend fun insert(injury: Injury): Long
+    @Update suspend fun update(injury: Injury)
+    @Query("SELECT * FROM injury_notes ORDER BY createdAt, id") fun injuryNotes(): Flow<List<InjuryNote>>
+    @Query("SELECT * FROM injury_notes ORDER BY createdAt, id") suspend fun allInjuryNotes(): List<InjuryNote>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(note: InjuryNote): Long
+    @Query("DELETE FROM injury_notes WHERE id = :id") suspend fun deleteInjuryNote(id: Long)
+    @Query("DELETE FROM injury_notes WHERE injuryId = :id") suspend fun deleteNotesOfInjury(id: Long)
+    @Query("DELETE FROM injury_notes") suspend fun clearInjuryNotes()
     @Query("DELETE FROM injuries WHERE id = :id") suspend fun deleteInjury(id: Long)
     @Query("DELETE FROM injuries") suspend fun clearInjuries()
 
@@ -213,6 +220,26 @@ interface GymDao {
         deleteSessionRow(id)
     }
 
+    @Query("UPDATE sets SET exerciseId = :to WHERE exerciseId = :from") suspend fun moveSets(from: String, to: String)
+    @Query("DELETE FROM sets WHERE exerciseId = :id") suspend fun deleteSetsOfExercise(id: String)
+    @Query("DELETE FROM pain_notes WHERE exerciseId = :id") suspend fun deletePainOf(id: String)
+    @Query("DELETE FROM custom_exercises WHERE id = :id") suspend fun deleteExerciseRow(id: String)
+
+    /** Removes an own exercise everywhere. Its sets, plans and days go to [to], or are removed too when that is null. */
+    @Transaction
+    suspend fun deleteExercise(id: String, to: Exercise?) {
+        if (to != null) moveSets(id, to.id) else deleteSetsOfExercise(id)
+        allCustomPlans().forEach { p ->
+            val ids = p.exerciseIds.split(",")
+            if (id in ids) put(p.copy(exerciseIds = ids.mapNotNull { if (it == id) to?.id else it }.distinct().joinToString(",")))
+        }
+        allWeek().forEach { d ->
+            if (d.list.any { it.id == id || it.or == id }) put(d.with(d.list.mapNotNull { i -> if (i.id == id) to?.let(i::swapped) else if (i.or == id) i.copy(or = "") else i }.distinctBy { it.id }))
+        }
+        deleteTodo(id); deleteGoal(id); deleteRest(id); deletePainOf(id)
+        deleteExerciseRow(id)
+    }
+
     /** Moves a workout in time together with its sets. */
     @Transaction
     suspend fun move(session: Session, sets: List<SetEntry>) {
@@ -231,7 +258,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts(); clearInjuryNotes()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -249,6 +276,7 @@ interface GymDao {
         b.kit.forEach { put(it) }
         b.todos.forEach { put(it) }
         b.fasts.forEach { put(it) }
+        b.injuryNotes.forEach { put(it) }
     }
 }
 
@@ -275,11 +303,12 @@ data class Backup(
     val kit: List<OwnedKit> = emptyList(),
     val todos: List<Todo> = emptyList(),
     val fasts: List<Fast> = emptyList(),
+    val injuryNotes: List<InjuryNote> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class],
-    version = 9,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class],
+    version = 10,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -299,6 +328,14 @@ abstract class GymDatabase : RoomDatabase() {
         val FROM_2_TO_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
+        /** Adds pain over time, and injuries that have healed. */
+        val FROM_9_TO_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE injuries ADD COLUMN healedAt INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS injury_notes (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, injuryId INTEGER NOT NULL, level INTEGER NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL)")
             }
         }
 

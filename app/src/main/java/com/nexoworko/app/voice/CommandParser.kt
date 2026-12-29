@@ -54,8 +54,8 @@ sealed interface Command {
     data class RestAlways(val seconds: Int) : Command
     data class Superset(val first: String, val second: String) : Command
     data object EndSuperset : Command
-    /** Something hurts. [exerciseId] is the exercise that was blamed, if any. */
-    data class Pain(val text: String, val exerciseId: String? = null) : Command
+    /** Something hurts. [exerciseId] is the exercise that was blamed, if any, and [level] how much from 0 to 10. */
+    data class Pain(val text: String, val exerciseId: String? = null, val level: Int? = null) : Command
     data class PainGone(val text: String) : Command
     data class BodyWeight(val kg: Double) : Command
     /** [target] holds the numbers to reach; reps are 1 when only a weight was said. */
@@ -279,9 +279,12 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             else listOf(first, second).let { if (second.second.first < first.second.first) it.reversed() else it }.map { it.first.id }
             return if (pair.size == 2 && pair[0] != pair[1]) Command.Superset(pair[0], pair[1]) else Command.Unclear
         }
-        if (w.size <= 10 && w.any { it in PAIN || it in PAIN_OVER } && w.any { it in Injuries.words } && w.none { it.toDoubleOrNull() != null }) {
-            return if (w.any { it in PAIN_GONE || it in PAIN_OVER }) Command.PainGone(s)
-            else Command.Pain(w.dropWhile { it in setOf("my", "the", "i", "have", "got", "a") }.joinToString(" ").replaceFirstChar(Char::uppercase), matchExercise(stemAll(w))?.first?.id)
+        // "6 out of 10" says how much it hurts. Any other number means a set.
+        val level = Injuries.level(s)
+        val sore = if (level == null) w else Injuries.withoutLevel(s).split(" ").filter { it.isNotEmpty() }
+        if (sore.size <= 10 && sore.any { it in PAIN || it in PAIN_OVER } && sore.any { it in Injuries.words } && sore.none { it.toDoubleOrNull() != null }) {
+            return if (sore.any { it in PAIN_GONE || it in PAIN_OVER }) Command.PainGone(sore.joinToString(" "))
+            else Command.Pain(sore.dropWhile { it in setOf("my", "the", "i", "have", "got", "a") }.joinToString(" ").replaceFirstChar(Char::uppercase), matchExercise(stemAll(sore))?.first?.id, level)
         }
         Regex("(?:(?:my )?bodyweight|my weight|i weigh(?: in at)?)(?: is| today| now| at)* (\\d+(?:\\.\\d+)?)(?: (kg|lb))?(?: today| now)?").matchEntire(s)?.let {
             val kg = it.groupValues[1].toDouble() * if (it.groupValues[2] == "lb" || (it.groupValues[2].isEmpty() && pounds)) LB else 1.0
@@ -598,6 +601,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                 .replace(Regex("(\\d)\\s*[x×*]\\s*(?=\\d)"), "$1 x ")
                 .replace(Regex("(\\d)([a-z])"), "$1 $2")
                 .replace(Regex("\\btimes (?=\\d|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen)"), "x ")
+                .replace(Regex("(\\d)\\s*/\\s*10\\b"), "$1 of 10")
                 .replace(Regex("[^a-z0-9.×]+"), " ")
                 .replace(Regex("(?<!\\d)\\.|\\.(?!\\d)"), " ")
             val tokens = spaced.split(" ").filter { it.isNotEmpty() }.map { SYNONYMS[it] ?: it }

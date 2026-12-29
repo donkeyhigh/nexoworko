@@ -59,7 +59,27 @@ data class WeekDay(
     fun plan() = Plan("week-$day", session, list.map { it.id })
 }
 
+/** The list with the one at [from] put at [to]. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = if (from !in indices || to !in indices) this else toMutableList().apply { add(to, removeAt(from)) }
+
 object Week {
+    const val REST = "Rest day"
+    val empty: List<WeekDay> get() = (1..7).map { WeekDay(it, REST, "") }
+
+    /** Puts [item] last on [day], in the place of the same exercise if it is there. A rest day becomes a training day. */
+    fun add(week: List<WeekDay>, day: Int, item: PlanItem): List<WeekDay> = week.map { d ->
+        if (d.day != day) d else d.with(d.list.filter { it.id != item.id } + item).let { if (d.list.isEmpty() && d.title == REST) it.copy(title = "Training") else it }
+    }
+
+    fun remove(week: List<WeekDay>, day: Int, item: PlanItem): List<WeekDay> = week.map { if (it.day == day) it.with(it.list - item) else it }
+
+    /** The two days trade everything but their place in the week. */
+    fun swap(week: List<WeekDay>, a: Int, b: Int): List<WeekDay> {
+        val x = week.firstOrNull { it.day == a } ?: return week
+        val y = week.firstOrNull { it.day == b } ?: return week
+        return week.map { when (it.day) { a -> y.copy(day = a, doneOn = 0); b -> x.copy(day = b, doneOn = 0); else -> it } }
+    }
+
     /** The sets of this week that belong to [day]: from a workout started from it, otherwise from its date. */
     fun sets(day: WeekDay, week: List<WeekDay>, sets: List<SetEntry>, sessions: Map<Long, Session>, today: LocalDate): List<SetEntry> {
         val start = today.weekStart()

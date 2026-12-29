@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -22,18 +25,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexoworko.app.data.BodyPart
 import com.nexoworko.app.data.BuiltInPlans
 import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Injuries
+import com.nexoworko.app.data.Injury
+import com.nexoworko.app.data.Readings
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.toDate
+import java.time.LocalDate
 
 /** What hurts, which exercises that affects and what to do instead. */
 @Composable
-fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Unit, onCoach: () -> Unit, onSwap: (String, String) -> Unit) {
+fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Unit, onCoach: () -> Unit, onOpen: (Long) -> Unit, onSwap: (String, String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     // The exercises this person really does; without history, the ones in the built-in plans.
     val mine = remember(data, ui.plan, ui.exerciseId) {
@@ -51,17 +59,31 @@ fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () ->
         Title("Injuries", onBack)
         if (data.injuries.isEmpty()) Text("Nothing hurts. Say \"my left shoulder hurts\" during a workout, or add it here.", fontSize = 18.sp)
         data.injuries.forEach { i ->
-            Panel {
+            val notes = data.injuryNotes[i.id].orEmpty()
+            Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Show how it goes") { onOpen(i.id) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black, color = Warm)
                         Text("since ${i.createdAt.toDate().pretty().replaceFirst("Today", "today").replaceFirst("Yesterday", "yesterday")}", fontSize = 16.sp, color = Muted)
+                        val last = notes.lastOrNull()
+                        Text(if (last == null) "How much does it hurt? ›" else "Pain ${last.level} of 10" + Injuries.course(notes)?.let { ", ${course(it)}" }.orEmpty() + " ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (last == null) Cool else painColor(last.level))
                     }
-                    BigButton("BETTER", { vm.deleteInjury(i.id) }, height = 64.dp, fontSize = 17.sp)
+                    BigButton("HEALED", { vm.heal(i, true) }, height = 64.dp, fontSize = 17.sp)
                 }
             }
         }
         BigButton(if (data.injuries.isEmpty()) "SOMETHING HURTS" else "ADD ANOTHER", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = if (data.injuries.isEmpty()) Accent else CardHigh)
+
+        if (data.healed.isNotEmpty()) Heading("Healed")
+        data.healed.forEach { i ->
+            RowCard({ onOpen(i.id) }) {
+                Column(Modifier.weight(1f)) {
+                    Text(i.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("${i.createdAt.toDate().pretty()} – ${i.healedAt!!.toDate().pretty()}", fontSize = 16.sp, color = Muted)
+                }
+                Text("✓", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Accent)
+            }
+        }
 
         if (data.injuries.isNotEmpty()) {
             BigButton("ASK THE COACH", { onCoach(); vm.askCoach("What can I do about my sore ${data.injuries.joinToString(" and ") { it.title.lowercase() }}?") }, Modifier.fillMaxWidth(), sub = "advice and gentle exercises")
@@ -84,7 +106,7 @@ fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () ->
             }
         }
     }
-    if (adding) AddInjuryDialog({ adding = false }) { part, side -> adding = false; vm.addInjury(part, side) }
+    if (adding) InjuryDialog(null, { adding = false }) { part, side, _ -> adding = false; vm.addInjury(part, side) }
 }
 
 @Composable
@@ -98,9 +120,11 @@ private fun SwapCard(data: GymData, e: Exercise, today: Boolean, onPick: (String
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddInjuryDialog(onClose: () -> Unit, onAdd: (BodyPart, String) -> Unit) {
-    var part by remember { mutableStateOf<BodyPart?>(null) }
-    var side by remember { mutableStateOf("") }
+internal fun InjuryDialog(old: Injury?, onClose: () -> Unit, onAdd: (BodyPart, String, Long) -> Unit) {
+    var part by remember { mutableStateOf(old?.bodyPart) }
+    var side by remember { mutableStateOf(old?.side.orEmpty()) }
+    var day by remember { mutableStateOf(old?.createdAt?.toDate() ?: LocalDate.now()) }
+    var picking by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("What hurts?", fontSize = 24.sp, fontWeight = FontWeight.Black) },
@@ -112,15 +136,17 @@ private fun AddInjuryDialog(onClose: () -> Unit, onAdd: (BodyPart, String) -> Un
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BodyPart.entries.forEach { p -> Choice(p.label, p == part) { part = p } }
                 }
+                if (old != null) BigButton("Since ${day.pretty()}", { picking = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.CalendarMonth, fontSize = 18.sp)
             }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("CANCEL", onClose, Modifier.weight(1f), fontSize = 17.sp)
-                BigButton("SAVE", { part?.let { onAdd(it, if (it.sided) side else "") } }, Modifier.weight(1f), color = Accent, enabled = part != null)
+                BigButton("SAVE", { part?.let { onAdd(it, if (it.sided) side else "", if (day == old?.createdAt?.toDate()) old.createdAt else Readings.time(day, System.currentTimeMillis())) } }, Modifier.weight(1f), color = Accent, enabled = part != null)
             }
         },
     )
+    if (picking) PickDay(day, { picking = false }) { day = it; picking = false }
 }
 
 /** Asked right after something is noted. The injury is saved whatever the answer is. */

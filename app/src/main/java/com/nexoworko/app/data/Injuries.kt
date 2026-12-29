@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
 
-/** Something that hurts right now. It counts for every exercise until the user says it is better. */
+/** Something that hurts. It counts for every exercise until the user says it has healed. */
 @Serializable
 @Entity(tableName = "injuries")
 data class Injury(
@@ -15,10 +15,17 @@ data class Injury(
     /** An exercise the user blamed for it, or empty. */
     val exerciseId: String = "",
     val createdAt: Long,
+    /** When it was over. Healed injuries only count as history. */
+    val healedAt: Long? = null,
 ) {
     val bodyPart: BodyPart? get() = BodyPart.entries.firstOrNull { it.name == part }
     val title: String get() = "$side ${bodyPart?.label?.lowercase().orEmpty()}".trim().replaceFirstChar(Char::uppercase)
 }
+
+/** How much an injury hurt at one moment, from 0 to 10. */
+@Serializable
+@Entity(tableName = "injury_notes")
+data class InjuryNote(@PrimaryKey(autoGenerate = true) val id: Long = 0, val injuryId: Long, val level: Int, val text: String = "", val createdAt: Long)
 
 enum class Risk { OK, CAREFUL, AVOID }
 
@@ -34,6 +41,19 @@ enum class BodyPart(val label: String, val sided: Boolean = true) {
  * not medical advice: the screen that shows them says so.
  */
 object Injuries {
+    private val outOfTen = Regex("\\b(\\d+)\\s*(?:/|of|out of|av)\\s*(?:10|ten|ti)\\b", RegexOption.IGNORE_CASE)
+
+    /** "Left knee hurts 6 out of 10" is 6. */
+    fun level(text: String): Int? = outOfTen.find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..10 }
+
+    fun withoutLevel(text: String): String = outOfTen.replace(text, " ").trim()
+
+    /** How much the pain changed over the last week, or since the first note when there is less. [notes] are oldest first. */
+    fun course(notes: List<InjuryNote>): Int? {
+        val last = notes.lastOrNull() ?: return null
+        val before = notes.lastOrNull { it.createdAt <= last.createdAt - 7 * 24 * Fasting.HOUR } ?: notes.first()
+        return (last.level - before.level).takeIf { before.id != last.id }
+    }
 
     /** Spoken words for each part. "Back" is refined by the word before it. */
     val words: Map<String, BodyPart> = buildMap {
