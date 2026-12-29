@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as App).visible = true
+        vm.autoCheckForUpdate()
     }
 
     override fun onStop() {

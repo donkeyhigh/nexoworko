@@ -25,13 +25,15 @@ Speech recognition falls back to Android's offline mode when there is no network
 
 ## Install
 
-Copy `nexoworko-<version>.apk` to the phone, open it, and allow installs from that source. Requires Android 9 or newer.
+Download the APK from [Releases](https://github.com/donkeyhigh/nexoworko/releases/latest) on the phone, open it, and allow installs from that source. Requires Android 9 or newer.
+
+Later versions install from inside the app: a blue **Update** button shows on the start screen, and Settings has **Check for update**. Version 1.0.0 lacks this, so replace it by hand once.
 
 AI is optional: copy a key from Google AI Studio (or the backup provider), then tap **Paste Gemini key** in Settings. Keys are encrypted on the phone and left out of Android's cloud backup.
 
 ## Privacy
 
-Workouts are stored on the phone. They leave it through backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
+The app asks GitHub for new versions up to twice a day; nothing about you is sent. Workouts are stored on the phone. They leave it through backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
 
 ## Build
 
@@ -49,6 +51,15 @@ Debug builds accept a phrase from adb, which is handy because emulators have no 
 adb shell "am start -n com.nexoworko.app.debug/com.nexoworko.app.MainActivity --es say 'bench press 80 for 8'"
 ```
 
+## Release
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then build as above.
+2. Name the APK `nexoworko-<version>.apk` and publish it with the tag `v<version>`. The app compares that tag with its own version:
+
+```powershell
+gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "What changed"
+```
+
 ## Code map
 
 | Path (`app/src/main/java/com/nexoworko/app/`) | Contents |
@@ -57,4 +68,5 @@ adb shell "am start -n com.nexoworko.app.debug/com.nexoworko.app.MainActivity --
 | `voice/` | Phrase parser, Norwegian translation, speech in and out, sound effects |
 | `ai/` | AI client with failover and model ranking |
 | `notify/` | Rest timer and reminders |
+| `update/` | In-app update from GitHub Releases |
 | `ui/` | View model and screens |

@@ -21,8 +21,9 @@ android {
         applicationId = "com.nexoworko.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        // Overridable so an "older" build can be made to test the in-app update.
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 2
+        versionName = findProperty("testVersionName") as String? ?: "1.1.0"
     }
 
     signingConfigs {

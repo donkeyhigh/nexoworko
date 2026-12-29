@@ -110,7 +110,9 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
             BigButton("IMPORT", { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, Modifier.weight(1f), icon = Icons.Filled.Download, fontSize = 17.sp)
         }
         if (note.isNotEmpty()) Text(note, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("nexoworko ${BuildConfig.VERSION_NAME}", Modifier.padding(vertical = 16.dp), fontSize = 15.sp, color = Muted)
+        Heading("App version ${BuildConfig.VERSION_NAME}")
+        UpdateCard(vm, always = true)
+        Text("Updates come from github.com/donkeyhigh/nexoworko", Modifier.padding(bottom = 16.dp), fontSize = 15.sp, color = Muted)
     }
     importing?.let { uri ->
         Confirm("Replace everything?", "The backup replaces all workouts on this phone.", "REPLACE", onNo = { importing = null }) { importing = null; vm.import(uri) { note = it } }

@@ -29,6 +29,8 @@ import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.trim
 import com.nexoworko.app.notify.Alarms
+import com.nexoworko.app.update.Release
+import com.nexoworko.app.update.UpdateState
 import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParseContext
@@ -112,6 +114,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val noteRetry = Mutex()
 
     val settings: StateFlow<Settings> = app.prefs.settings
+    val updater = app.updater
     val ui = MutableStateFlow(WorkoutUi())
 
     val data: StateFlow<GymData> = combine(
@@ -545,6 +548,23 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun say(text: String) {
         if (settings.value.speak && ui.value.phase != VoicePhase.LISTENING) speaker.say(text)
+    }
+
+    // ---- App updates -----------------------------------------------------------------------------------------------
+
+    fun checkForUpdate() { viewModelScope.launch { updater.check() } }
+    fun autoCheckForUpdate() { viewModelScope.launch { updater.autoCheck() } }
+
+    fun downloadUpdate(release: Release) {
+        viewModelScope.launch {
+            updater.download(release)
+            (updater.state.value as? UpdateState.Ready)?.let(::installUpdate)
+        }
+    }
+
+    /** The first time, Android wants the user to allow installs from this app. The button stays for when they come back. */
+    fun installUpdate(ready: UpdateState.Ready) {
+        if (updater.canInstall()) updater.install(ready) else updater.openInstallPermission()
     }
 
     // ---- Settings and backup -------------------------------------------------------------------------------------

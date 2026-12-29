@@ -112,6 +112,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
     Page {
         item { Title("nexoworko") { IconTile(Icons.Filled.Settings, "Settings", onSettings) } }
+        item { UpdateCard(vm, always = false) }
         item {
             BigButton(
                 if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
