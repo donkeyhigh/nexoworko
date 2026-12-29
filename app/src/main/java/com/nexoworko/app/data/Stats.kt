@@ -165,6 +165,14 @@ object Stats {
         return latest
     }
 
+    /** Exercises where the heaviest weight of this session beat everything before it. [sets] must be oldest first. */
+    fun sessionRecords(sets: List<SetEntry>, sessionId: Long): Set<String> =
+        sets.filter { !it.warmup && it.weightKg > 0 && it.reps > 0 }.groupBy { it.exerciseId }.filterValues { list ->
+            val now = list.filter { it.sessionId == sessionId }
+            val before = now.firstOrNull()?.let { first -> list.filter { it.sessionId != sessionId && it.createdAt < first.createdAt } }.orEmpty()
+            before.isNotEmpty() && now.maxOf { it.weightKg } > before.maxOf { it.weightKg }
+        }.keys
+
     /** Every set heavier than all earlier ones of its exercise, from [from] on. One per exercise, the heaviest. */
     fun recordsSince(sets: List<SetEntry>, from: LocalDate): List<SetEntry> {
         val best = mutableMapOf<String, Double>()

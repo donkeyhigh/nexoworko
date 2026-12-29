@@ -88,6 +88,12 @@ data class ExerciseRest(@PrimaryKey val exerciseId: String, val seconds: Int)
 
 @Dao
 interface GymDao {
+    @Query("SELECT * FROM goals ORDER BY createdAt DESC") fun goals(): Flow<List<Goal>>
+    @Query("SELECT * FROM goals") suspend fun allGoals(): List<Goal>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(goal: Goal)
+    @Query("DELETE FROM goals WHERE exerciseId = :id") suspend fun deleteGoal(id: String)
+    @Query("DELETE FROM goals") suspend fun clearGoals()
+
     @Query("SELECT * FROM custom_commands ORDER BY createdAt DESC, id DESC") fun commands(): Flow<List<CustomCommand>>
     @Query("SELECT * FROM custom_commands") suspend fun allCommands(): List<CustomCommand>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(command: CustomCommand): Long
@@ -170,7 +176,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -181,6 +187,7 @@ interface GymDao {
         b.injuries.forEach { insert(it) }
         b.rests.forEach { put(it) }
         b.commands.forEach { put(it) }
+        b.goals.forEach { put(it) }
     }
 }
 
@@ -200,11 +207,12 @@ data class Backup(
     val widgets: List<Setup> = emptyList(),
     val injuries: List<Injury> = emptyList(),
     val commands: List<CustomCommand> = emptyList(),
+    val goals: List<Goal> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class],
-    version = 4,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class],
+    version = 5,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -224,6 +232,13 @@ abstract class GymDatabase : RoomDatabase() {
         val FROM_2_TO_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
+        /** Adds one goal per exercise. */
+        val FROM_4_TO_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS goals (exerciseId TEXT NOT NULL, weightKg REAL NOT NULL, reps INTEGER NOT NULL, seconds INTEGER NOT NULL, distanceKm REAL NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(exerciseId))")
             }
         }
 

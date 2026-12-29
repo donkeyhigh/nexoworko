@@ -84,10 +84,10 @@ fun CelebrationOverlay(c: Celebration, onDone: () -> Unit) {
         }
         Column(Modifier.padding(20.dp).scale(pop.value), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.EmojiEvents, null, Modifier.size(150.dp).rotate(sin(time * 5) * 7), tint = Accent)
-            Text("NEW RECORD", fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, color = Accent, textAlign = TextAlign.Center)
+            Text(c.headline, fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, color = Accent, textAlign = TextAlign.Center)
             Text(c.exercise, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(c.value, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-            Text(c.types.joinToString(" · ") { it.headline }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Cool, textAlign = TextAlign.Center)
+            if (c.types.isNotEmpty()) Text(c.types.joinToString(" · ") { it.headline }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Cool, textAlign = TextAlign.Center)
             Text(c.line, Modifier.padding(top = 14.dp), fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, color = Warm, textAlign = TextAlign.Center)
             Text("“${c.quote.text}”", fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(c.quote.credit, fontSize = 16.sp, color = Accent, textAlign = TextAlign.Center)

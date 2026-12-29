@@ -25,6 +25,7 @@ import com.nexoworko.app.data.CustomPlan
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.ExerciseRest
+import com.nexoworko.app.data.Goal
 import com.nexoworko.app.data.GymDao
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
@@ -97,6 +98,7 @@ data class GymData(
     val rests: Map<String, Int> = emptyMap(),
     val injuries: List<Injury> = emptyList(),
     val commands: List<CustomCommand> = emptyList(),
+    val goals: Map<String, Goal> = emptyMap(),
 ) {
     val exerciseById = exercises.associateBy { it.id }
     val sessionById = sessions.associateBy { it.id }
@@ -146,23 +148,23 @@ private fun toExercise(c: CustomExercise): Exercise? {
 
 private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
 
-private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList())
+private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands,
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId },
 )
 
 /** The same view of the database for the widgets, read once. */
 suspend fun GymDao.snapshot() =
     gymData(
         allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(),
-        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands()),
+        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals()),
     )
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
 
-data class Celebration(val exercise: String, val types: List<PrType>, val value: String, val line: String, val quote: Quote)
+data class Celebration(val exercise: String, val types: List<PrType>, val value: String, val line: String, val quote: Quote, val headline: String = "NEW RECORD")
 
 data class WorkoutUi(
     val exerciseId: String? = null,
@@ -218,8 +220,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     val data: StateFlow<GymData> = combine(
         dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(),
-        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands()) { x, c ->
-            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c)
+        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals()) { x, c, g ->
+            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g)
         },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
@@ -399,6 +401,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         feedback("${names[old]?.name} is now ${names[new]?.name}")
     }
 
+    fun setGoal(g: Goal) { viewModelScope.launch { dao.put(g) } }
+    fun deleteGoal(exerciseId: String) { viewModelScope.launch { dao.deleteGoal(exerciseId) } }
+
     fun deletePain(id: Long) { viewModelScope.launch { dao.deletePain(id) } }
 
     /** One weight a day; a new one replaces it. */
@@ -494,6 +499,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val d = data.value
         val ids = mutableListOf<Long>()
         val records = mutableListOf<Triple<Exercise, SetEntry, Set<PrType>>>()
+        var goalSet: Pair<Exercise, SetEntry>? = null
         // Read the history straight from the database; the screen state may lag behind a quick second tap.
         val known = dao.allSets().toMutableList()
         var at = System.currentTimeMillis()
@@ -502,6 +508,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             val entry = SetEntry(0, session.id, p.exerciseId, p.weightKg, p.reps, p.seconds, p.distanceKm, p.warmup, at++)
             val saved = entry.copy(id = dao.insert(entry))
             Stats.records(saved, known.filter { it.exerciseId == e.id }, e.kind).takeIf { it.isNotEmpty() }?.let { records += Triple(e, saved, it) }
+            d.goals[e.id]?.let { g -> if (g.metBy(saved) && !g.reached(known.filter { it.exerciseId == e.id })) goalSet = e to saved }
             known += saved
             ids += saved.id
         }
@@ -523,7 +530,18 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
         sfx.tick()
         val big = records.lastOrNull { r -> r.third.any { it.big } }
-        if (big != null && settings.value.celebrate) {
+        val reached = goalSet
+        if (reached != null) {
+            val (goalExercise, set) = reached
+            if (settings.value.celebrate) {
+                ui.update {
+                    it.copy(celebration = Celebration(goalExercise.name, big?.takeIf { b -> b.second.id == set.id }?.third.orEmpty().filter { t -> t.big }, set.describe(goalExercise.kind), "You said it. You did it.", Quotes.forRecords.random(), "GOAL REACHED"))
+                }
+                sfx.bigRecord()
+                viewModelScope.launch { delay(1700); say("Goal reached! ${goalExercise.name}. You said it, you did it.") }
+            }
+            feedback("✓ $summary · Goal reached!", speak = !settings.value.celebrate)
+        } else if (big != null && settings.value.celebrate) {
             val line = HYPE.random()
             ui.update {
                 it.copy(celebration = Celebration(big.first.name, big.third.filter { t -> t.big }, big.second.describe(big.first.kind), line, Quotes.forRecords.random()))
@@ -840,7 +858,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun run(c: Command, text: String) {
         val d = data.value
         // An own command can point at an exercise that has been removed since.
-        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; else -> null }
+        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; is Command.AskGoal -> c.exerciseId; is Command.SetGoal -> c.target.exerciseId; else -> null }
         if (wanted != null && wanted !in d.exerciseById) return feedback("That exercise is gone. Change the command", problem = true, speak = true)
         when (c) {
             Command.Missing -> feedback("Pick an exercise first", problem = true, speak = true)
@@ -871,6 +889,20 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             }
             is Command.AskLast -> answerLast(d, d.exerciseById.getValue(c.exerciseId))
             is Command.AskBest -> answerBest(d, d.exerciseById.getValue(c.exerciseId))
+            is Command.SetGoal -> c.target.let { t ->
+                val e = d.exerciseById.getValue(t.exerciseId)
+                val g = Goal(t.exerciseId, t.weightKg, t.reps, t.seconds, t.distanceKm, System.currentTimeMillis())
+                val sets = d.setsByExercise[t.exerciseId].orEmpty()
+                if (g.reached(sets)) return feedback("You have already done ${g.describe()} in ${e.name}. Aim higher!", speak = true, spoken = "You have already done that. Aim higher!")
+                dao.put(g)
+                feedback("${e.name} goal: ${g.describe()} · ${g.left(sets)}", speak = true, spoken = Units.aloud("Goal set. ${g.left(sets)}"))
+            }
+            is Command.AskGoal -> d.exerciseById.getValue(c.exerciseId).let { e ->
+                val g = d.goals[c.exerciseId] ?: return feedback("No goal for ${e.name}. Say \"my goal is …\"", speak = true, spoken = "No goal for ${e.name} yet")
+                val text = "${e.name} goal: ${g.describe()} · ${g.left(d.setsByExercise[e.id].orEmpty())}"
+                feedback(text, speak = true, spoken = Units.aloud(text))
+            }
+            is Command.DropGoal -> { val had = c.exerciseId in d.goals; dao.deleteGoal(c.exerciseId); feedback(if (had) "Goal removed" else "There was no goal", speak = true) }
             is Command.Fasted -> {
                 val s = ensureSession(c.on)
                 dao.update(s.copy(fasted = c.on))
@@ -1025,7 +1057,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         createdAt = System.currentTimeMillis(), sessions = dao.allSessions(), sets = dao.allSets(),
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
-        commands = dao.allCommands(),
+        commands = dao.allCommands(), goals = dao.allGoals(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

@@ -46,6 +46,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Share
 import com.nexoworko.app.data.Risk
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Goal
+
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.Plan
@@ -87,6 +91,7 @@ import com.nexoworko.app.data.signed
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.trim
 import com.nexoworko.app.data.weekStart
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -127,6 +132,9 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
             )
         }
         if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
+        // Right after a workout is when it is fun to show it.
+        val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
+        if (done != null && data.setsBySession[done.id].orEmpty().any { !it.warmup }) item { ShareButton(data, done.id, "SHARE THE WORKOUT") }
         if (data.injuries.isNotEmpty()) item {
             RowCard(onInjuries) {
                 Column(Modifier.weight(1f)) {
@@ -346,6 +354,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
         item {
             var resting by remember { mutableStateOf(false) }
             var noting by remember { mutableStateOf(false) }
+            var aiming by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (data.risk(e) != Risk.OK) Panel {
                     Text("⚠ ${data.warning(e)}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
@@ -360,12 +369,16 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                         IconTile(Icons.Filled.Delete, "Delete note", { vm.deletePain(n.id) })
                     }
                 }
+                val goal = data.goals[id]
+                if (goal != null) GoalPanel(e.name, goal, sets, showName = false) { aiming = true }
+                else BigButton("SET A GOAL", { aiming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Flag)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (e.kind != Kind.CARDIO) BigButton("REST ${formatSeconds(vm.restFor(id))}", { resting = true }, Modifier.weight(1f), fontSize = 17.sp, sub = if (id in data.rests) "own rest" else "common rest")
                     BigButton("PAIN NOTE", { noting = true }, Modifier.weight(1f), fontSize = 17.sp, sub = "for next time")
                 }
             }
             if (resting) RestDialog(vm, data, e) { resting = false }
+            if (aiming) GoalDialog(e, data.goals[id], sets, { aiming = false }, { vm.deleteGoal(id); aiming = false }) { vm.setGoal(it); aiming = false }
             if (noting) {
                 var text by remember { mutableStateOf("") }
                 AlertDialog(
@@ -537,6 +550,23 @@ private fun Legend(color: Color, text: String) = Row(verticalAlignment = Alignme
     Box(Modifier.size(14.dp).clip(CircleShape).background(color)); Text(text, Modifier.padding(start = 6.dp), fontSize = 15.sp, color = Muted)
 }
 
+/** Makes a picture of the workout and hands it to the app the user picks. */
+@Composable
+private fun ShareButton(data: GymData, sessionId: Long, label: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    BigButton(label, {
+        val card = ShareCard.of(data, sessionId) ?: return@BigButton
+        busy = true
+        scope.launch {
+            failed = runCatching { SharePicture.send(context, card) }.isFailure
+            busy = false
+        }
+    }, Modifier.fillMaxWidth(), icon = Icons.Filled.Share, enabled = !busy, sub = if (failed) "that failed, try again" else "a picture of what you lifted")
+}
+
 // ---- One session -----------------------------------------------------------------------------------------------------
 
 @Composable
@@ -558,6 +588,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                 }
             }
         }
+        if (sets.any { !it.warmup }) item { ShareButton(data, id, "SHARE") }
         item { ToggleTile("Fasted session", s.fasted, { vm.setFasted(s, it) }) }
         sets.groupBy { it.exerciseId }.forEach { (exerciseId, list) ->
             val e = data.exerciseById[exerciseId]
@@ -656,6 +687,11 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
             item { Panel { Icon(Icons.Filled.FitnessCenter, null, Modifier.size(48.dp), tint = Accent); Text("Log a workout to see your progress", fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
             return@Page
         }
+        val goals = data.goals.values.filter { it.exerciseId in data.exerciseById }
+        if (goals.isNotEmpty()) {
+            item { Heading("Goals") }
+            items(goals, key = { "g" + it.exerciseId }) { g -> GoalPanel(data.exerciseById.getValue(g.exerciseId).name, g, data.setsByExercise[g.exerciseId].orEmpty(), showName = true) { onExercise(g.exerciseId) } }
+        }
         val (last, now) = weeks.takeLast(2)
         item {
             Panel {
@@ -707,6 +743,54 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
         item { Heading("Your lifts") }
         items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
     }
+}
+
+@Composable
+private fun GoalPanel(name: String, g: Goal, sets: List<SetEntry>, showName: Boolean, onClick: () -> Unit) {
+    val done = g.reached(sets)
+    Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = if (showName) "Show exercise" else "Change goal", onClick = onClick)) {
+        Text(if (showName) name else "Goal", fontSize = 17.sp, color = Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(g.describe(), Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Text(if (done) "✓ REACHED" else g.left(sets), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (done) Accent else Cool)
+        }
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(CardHigh)) {
+            Box(Modifier.fillMaxWidth(g.progress(sets)).height(14.dp).clip(RoundedCornerShape(7.dp)).background(if (done) Accent else Cool))
+        }
+        if (done) Text("Tap to aim higher".takeIf { !showName } ?: "Time for a new one?", fontSize = 16.sp, color = Muted)
+    }
+}
+
+@Composable
+private fun GoalDialog(e: Exercise, old: Goal?, sets: List<SetEntry>, onClose: () -> Unit, onDelete: () -> Unit, onSave: (Goal) -> Unit) {
+    val best = remember { Stats.best(sets) }
+    val step = if (Units.weight == com.nexoworko.app.data.WeightUnit.KG) 2.5 else 5.0
+    // Starts a little above the best so far, on a weight that can be loaded.
+    val start = remember { Units.kg(kotlin.math.ceil(Units.shown((best?.weightKg ?: 0.0) * 1.05) / step) * step) }
+    var weight by remember { mutableDoubleStateOf(old?.weightKg ?: if (e.kind == Kind.WEIGHT) start.takeIf { it > 0 } ?: Units.kg(step * 16) else 0.0) }
+    var reps by remember { mutableIntStateOf(old?.reps ?: if (e.kind == Kind.BODYWEIGHT) (best?.reps ?: 8) + 2 else 1) }
+    var seconds by remember { mutableIntStateOf(old?.seconds ?: if (e.kind == Kind.TIMED) (best?.seconds ?: 50) / 10 * 10 + 10 else 0) }
+    var km by remember { mutableDoubleStateOf(old?.distanceKm ?: if (e.kind == Kind.CARDIO) Units.stepLength(best?.distanceKm ?: 4.0, true) else 0.0) }
+    val goal = Goal(e.id, weight, reps = if (e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT) reps else 0, seconds = seconds, distanceKm = km, createdAt = System.currentTimeMillis())
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Goal for ${e.name}", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (e.kind != Kind.CARDIO) SmallStepper(Units.shown(weight).trim(), Units.weight.label + if (e.kind == Kind.BODYWEIGHT) " added" else if (e.loadFactor == 2) " per hand" else "", { weight = Units.stepMass(weight, false, 2.5, 5.0).coerceAtLeast(if (e.kind == Kind.WEIGHT) Units.kg(step) else 0.0) }, { weight = Units.stepMass(weight, true, 2.5, 5.0).coerceAtMost(700.0) })
+                if (e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT) SmallStepper("$reps", if (reps == 1) "rep" else "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps = (reps + 1).coerceAtMost(300) })
+                if (e.kind == Kind.TIMED) SmallStepper(formatSeconds(seconds), "time", { seconds = (seconds - 10).coerceAtLeast(10) }, { seconds += 10 })
+                if (e.kind == Kind.CARDIO) SmallStepper(Units.shownDistance(km).trim(), Units.distance.label, { km = Units.stepLength(km, false).coerceAtLeast(Units.distance.km / 10) }, { km = Units.stepLength(km, true) })
+                Text(if (goal.reached(sets)) "You have already done this. Aim higher!" else goal.left(sets).replaceFirstChar(Char::uppercase), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (goal.reached(sets)) Warm else Cool)
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (old == null) BigButton("CANCEL", onClose, Modifier.weight(1f), fontSize = 17.sp) else BigButton("REMOVE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
+                BigButton("SAVE", { onSave(goal) }, Modifier.weight(1f), color = Accent, enabled = !goal.reached(sets))
+            }
+        },
+    )
 }
 
 /** Body weight over time, and how the big lifts compare with it. */

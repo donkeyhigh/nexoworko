@@ -32,6 +32,10 @@ sealed interface Command {
     data class Pain(val text: String, val exerciseId: String? = null) : Command
     data class PainGone(val text: String) : Command
     data class BodyWeight(val kg: Double) : Command
+    /** [target] holds the numbers to reach; reps are 1 when only a weight was said. */
+    data class SetGoal(val target: ParsedSet) : Command
+    data class AskGoal(val exerciseId: String) : Command
+    data class DropGoal(val exerciseId: String) : Command
     data object Same : Command
     data object Undo : Command
     data object Next : Command
@@ -117,6 +121,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
 
     private fun control(w: List<String>, ctx: ParseContext): Command? {
         val s = w.joinToString(" ")
+        if (w.any { it in GOAL }) return goal(w, ctx)
         if ("superset" in w) {
             if (w.any { it in setOf("stop", "end", "no", "finish", "cancel", "done") }) return Command.EndSuperset
             val first = matchExercise(stemAll(w)) ?: return Command.Unclear
@@ -159,6 +164,25 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                 Command.Rest(if (it.groupValues[2] == "min") n * 60 else n)
             }
         }
+    }
+
+    /** "My goal is 100 kilos in bench press". Numbers set it, a question or nothing more reads it. */
+    private fun goal(w: List<String>, ctx: ParseContext): Command {
+        val exercise = matchExercise(stemAll(w))?.first?.id ?: ctx.exerciseId ?: return Command.Unclear
+        if (w.none { it.toDoubleOrNull() != null }) {
+            return if (w.any { it in setOf("remove", "delete", "undo", "cancel", "drop", "clear", "forget", "no") }) Command.DropGoal(exercise) else Command.AskGoal(exercise)
+        }
+        // "Goal for squat" is not "for 5 reps".
+        val rest = w.filterIndexed { i, x -> x !in GOAL && x !in setOf("is", "new", "reach", "want", "make", "er") && !(x == "for" && w.getOrNull(i - 1) in GOAL) }
+        // Without the last weight and reps, so nothing is filled in that was not said.
+        return when (val c = clause(rest, ParseContext(ctx.exerciseId))) {
+            is Command.Log -> c.sets.distinct().singleOrNull()?.takeIf {
+                // "5 km in 25 minutes" means at most, which a goal here cannot say.
+                !it.warmup && !(it.distanceKm > 0 && it.seconds > 0)
+            }?.let(Command::SetGoal)
+            is Command.Draft -> c.weightKg?.takeIf { it > 0 }?.let { Command.SetGoal(ParsedSet(c.exerciseId, it, 1)) }
+            else -> null
+        } ?: Command.Unclear
     }
 
     private fun splitClauses(words: List<String>): List<List<String>> {
@@ -316,6 +340,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         private val WEIGHT_PREPS = setOf("at", "with", "plus", "using")
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
+        private val GOAL = setOf("goal", "goals", "target")
         private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching", "injured", "injury", "strained", "strain", "sprained", "tweaked", "pulled", "tore", "torn")
         private val PAIN_OVER = setOf("better", "healed", "recovered")
         private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped")

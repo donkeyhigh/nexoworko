@@ -43,6 +43,12 @@ object Guide {
             Line("what did I deadlift last time", "hva tok jeg i markløft sist", "Reads your last session"),
             Line("what is my best squat", "hva er rekorden min i knebøy", "Reads your record"),
         )),
+        Group("Goals", listOf(
+            Line("my goal is 100 kilos in bench press", "målet mitt er 100 kilo i benkpress", "One goal per exercise"),
+            Line("goal squat 120 kilos 5 reps", "mål knebøy 120 kilo 5 reps", "With reps"),
+            Line("how far to my goal", "hva er målet mitt", "Reads what is left"),
+            Line("remove my goal", "fjern målet", "For the exercise on screen"),
+        )),
         Group("You", listOf(
             Line("I'm fasted", "jeg er fastende", "Marks the session"),
             Line("not fasted", "ikke fastende", "Takes it back"),
