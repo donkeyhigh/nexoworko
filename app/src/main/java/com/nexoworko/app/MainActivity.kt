@@ -53,12 +53,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexoworko.app.ui.Accent
-import com.nexoworko.app.ui.Background
+import com.nexoworko.app.ui.Backdrop
 import com.nexoworko.app.ui.CalendarScreen
-import com.nexoworko.app.ui.Card
 import com.nexoworko.app.ui.CelebrationOverlay
 import com.nexoworko.app.ui.ExerciseDetailScreen
 import com.nexoworko.app.ui.ExercisesScreen
+import com.nexoworko.app.ui.Frost
 import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.ui.HomeScreen
 import com.nexoworko.app.ui.InjuriesScreen
@@ -205,7 +205,8 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(stack.size > 1) { back() }
 
-        Box(Modifier.fillMaxSize().background(Background)) {
+        Box(Modifier.fillMaxSize()) {
+            Backdrop()
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) when (screen) {
@@ -242,7 +243,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun NavBar(current: Screen, onSelect: (Screen) -> Unit) {
-        Row(Modifier.fillMaxWidth().height(76.dp).background(Card)) {
+        Row(Modifier.fillMaxWidth().height(76.dp).background(Frost)) {
             tabs.forEach { (screen: Screen, label: String, icon: ImageVector) ->
                 val on = screen == current
                 val color: Color = if (on) Accent else Muted

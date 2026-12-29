@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.sp
 
 val Background = Color(0xFF0A0C0E)
 val Card = Color(0xFF171B1F)
+/** Card that lets a little of the picture behind through. Dialogs use the solid one. */
+val Frost = Card.copy(alpha = 0.62f)
 val CardHigh = Color(0xFF242A30)
 val Accent = Color(0xFFC8FF3E)
 val OnAccent = Color(0xFF10150A)
@@ -109,7 +112,7 @@ fun BigButton(
 fun ToggleTile(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, sub: String? = null, height: Dp = 72.dp) {
     Surface(
         onClick = { onChange(!on) }, modifier = modifier.heightIn(min = height), shape = RoundedCornerShape(22.dp),
-        color = if (on) Accent.copy(alpha = 0.16f) else Card, border = BorderStroke(2.dp, if (on) Accent else CardHigh),
+        color = if (on) Accent.copy(alpha = 0.16f).compositeOver(Card) else Frost, border = BorderStroke(2.dp, if (on) Accent else CardHigh),
     ) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -126,7 +129,7 @@ fun ToggleTile(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier
 @Composable
 fun RowCard(onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(20.dp)).background(Card)
+        modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(20.dp)).background(Frost)
             .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
@@ -136,7 +139,7 @@ fun RowCard(onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (()
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(18.dp), content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).padding(padding),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Frost).padding(padding),
         verticalArrangement = Arrangement.spacedBy(6.dp), content = content,
     )
 }

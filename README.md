@@ -16,6 +16,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead, and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
 - **Pain notes** on a single exercise, shown the next time you do it.
 - **Body weight**: say "I weigh 82.5 kilos". Progress shows it over time and against your big lifts.
+- **Backgrounds**: twelve gym pictures behind the app under light frost, a new one every hour.
 - **Units**: kilos and kilometers by default, or pounds and feet/miles. Pick each in Settings; old workouts are only shown differently, never changed.
 - **Weekly report** on Sunday at 18:00: kilos, records and muscles you did not train.
 - **Rest timer, training-day reminders** and a nudge after a long break.

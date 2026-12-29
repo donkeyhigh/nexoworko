@@ -152,7 +152,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
 @Composable
 private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onSuperset: () -> Unit) = Box {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).heightIn(min = 158.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Frost).heightIn(min = 158.dp)
             .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
