@@ -254,7 +254,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     val list = remember(data.exercises, query, muscle, equipment, home) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         data.exercises.filter { e ->
-            (!home || e.id in Moves.all) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
+            (!home || e.id in Moves.home) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
                 words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
         }.sortedBy { it.name }
     }
@@ -286,7 +286,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         } else {
             if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
-            item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment, with animations") }
+            item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment needed") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
                 items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }

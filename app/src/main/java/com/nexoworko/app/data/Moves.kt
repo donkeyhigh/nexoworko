@@ -13,8 +13,12 @@ sealed interface Limb {
     data class At(val x: Float, val y: Float) : Limb
     /** Straight out in this direction, in degrees: 0 is right and 90 is up. */
     data class Dir(val angle: Float, /** Part of the full length; less bends the joint. */ val reach: Float = 1f) : Limb
+    /** Direction of the upper and the lower half. The lengths go below 1, or below 0, when a part points at the viewer. */
+    data class Bent(val upper: Float, val lower: Float, val upperLength: Float = 1f, val lowerLength: Float = 1f) : Limb
     /** Hands beside the head. */
     data object Head : Limb
+    /** Hands at the shoulders, elbows down, as with a bar on the back. */
+    data object Rack : Limb
 }
 
 /**
@@ -35,6 +39,14 @@ data class Pose(
     /** Direction from ankle to toes. */
     val toe: Float = 0f,
     val toe2: Float = toe,
+    /** How far the shoulders are shrugged. */
+    val lift: Float = 0f,
+    /** Visible part of the back when it leans towards the viewer. */
+    val depth: Float = 1f,
+    /** Direction of the hands, for exercises that move the wrists. */
+    val wrist: Float? = null,
+    /** Height of the middle of a jump rope. */
+    val rope: Float = 0f,
 )
 
 /** One stop on the way: get there in [move] milliseconds, then stay for [hold]. */
@@ -43,9 +55,38 @@ class Frame(val pose: Pose, val say: String, val move: Int = 900, val hold: Int 
 sealed interface Prop {
     data class Wall(val x: Float) : Prop
     data class Box(val left: Float, val right: Float, val height: Float) : Prop
+    data class Beam(val a: Point, val b: Point, val width: Float) : Prop
+    data class Round(val at: Point, val radius: Float) : Prop
 }
 
-class Move(val frames: List<Frame>, val props: List<Prop> = emptyList(), val front: Boolean = false)
+enum class Spot { HAND, ELBOW, SHOULDER, HIP, KNEE, FOOT, TOE }
+
+/** Equipment that follows the body. */
+sealed interface Gear {
+    data class Barbell(val spot: Spot = Spot.HAND, val above: Float = 0f) : Gear
+    data class Dumbbell(val one: Boolean = false) : Gear
+    data class Kettlebell(val one: Boolean = false) : Gear
+    /** A ball, a wheel or a loose plate. */
+    data class Disc(val radius: Float, val below: Float = 0f, val one: Boolean = true) : Gear
+    /** From a pulley to the body. With [far] the other side has its own pulley. */
+    data class Cable(val from: Point, val spot: Spot = Spot.HAND, val far: Point? = null) : Gear
+    /** An arm of a machine that turns around [pivot]. */
+    data class Lever(val pivot: Point, val spot: Spot = Spot.HAND, val both: Boolean = false) : Gear
+    data class Pad(val spot: Spot) : Gear
+    /** What the feet push on, turned to [angle]. */
+    data class Plate(val angle: Float, val spot: Spot = Spot.FOOT, val both: Boolean = false) : Gear
+    data object BackPad : Gear
+    data object Rope : Gear
+}
+
+class Move(
+    val frames: List<Frame>, val props: List<Prop> = emptyList(), val front: Boolean = false, val gear: List<Gear> = emptyList(),
+    /** False when seen from above or in water. */
+    val floor: Boolean = true,
+)
+
+/** A line through [points], or a disc around the only point when [radius] is set. */
+class Shape(val points: List<Point>, val width: Float, val radius: Float = 0f, val moves: Boolean = false)
 
 enum class Part { ARM, LEG, TORSO }
 
@@ -62,8 +103,8 @@ object Moves {
     const val HEAD = 6f
     private const val LEG = THIGH + SHIN - 0.1f
 
-    private fun way(angle: Float, length: Float) = (angle * PI / 180).let { Point((cos(it) * length).toFloat(), (sin(it) * length).toFloat()) }
-    private operator fun Point.plus(o: Point) = Point(x + o.x, y + o.y)
+    internal fun way(angle: Float, length: Float) = (angle * PI / 180).let { Point((cos(it) * length).toFloat(), (sin(it) * length).toFloat()) }
+    internal operator fun Point.plus(o: Point) = Point(x + o.x, y + o.y)
 
     private fun limb(part: Part, near: Boolean, from: Point, target: Point, bone: Float, side: Float): Bone {
         val dx = target.x - from.x
@@ -78,30 +119,107 @@ object Moves {
     }
 
     fun solve(p: Pose, front: Boolean): Figure {
-        val middle = p.hip + way(p.torso, TORSO / 2)
-        val shoulder = middle + way(p.torso + p.curl, TORSO / 2)
+        val middle = p.hip + way(p.torso, TORSO / 2 * p.depth)
+        val shoulder = middle + way(p.torso + p.curl, TORSO / 2 * p.depth)
         val head = shoulder + way(p.head ?: (p.torso + p.curl), HEAD + 5f)
         // Seen from the front the limbs start on each side of the body and bend outwards.
         fun side(at: Point, width: Float) = if (front) at + way(p.torso + 90 * (if (width < 0) 1 else -1), kotlin.math.abs(width)) else at
         fun arm(l: Limb, near: Boolean): Bone {
-            val from = side(shoulder, if (near) 7f else -7f)
-            val to = when (l) { is Limb.At -> Point(l.x, l.y); is Limb.Dir -> from + way(l.angle, (2 * ARM - 0.1f) * l.reach); Limb.Head -> head + way((p.head ?: (p.torso + p.curl)) - 60, 5f) }
-            return limb(Part.ARM, near, from, to, ARM, if (front && near) 1f else -1f)
+            val from = side(shoulder, if (near) 7f else -7f) + way(p.torso + p.curl, p.lift)
+            fun hand(b: Bone) = p.wrist?.let { Bone(b.part, near, b.joints + (b.joints.last() + way(it, 6f)), b.stretch) } ?: b
+            if (l is Limb.Bent) return hand(bent(Part.ARM, near, from, l, ARM))
+            val to = when (l) { is Limb.Bent -> from; Limb.Rack -> from + way(p.torso + p.curl - 80, 4f); is Limb.At -> Point(l.x, l.y); is Limb.Dir -> from + way(l.angle, (2 * ARM - 0.1f) * l.reach); Limb.Head -> head + way((p.head ?: (p.torso + p.curl)) - 60, 5f) }
+            // From the front, elbows point out and down, whether the hands are over or under the shoulders.
+            val out = if (front) (if (near == (to.y <= from.y)) 1f else -1f) else -1f
+            return hand(limb(Part.ARM, near, from, to, ARM, out))
         }
         fun leg(l: Limb, toe: Float, near: Boolean): Bone {
             val from = side(p.hip, if (near) 4.5f else -4.5f)
-            val to = when (l) { is Limb.At -> Point(l.x, l.y); is Limb.Dir -> from + way(l.angle, LEG * l.reach); Limb.Head -> head }
-            val b = limb(Part.LEG, near, from, to, THIGH, if (front && !near) -1f else 1f)
+            val to = when (l) { is Limb.At -> Point(l.x, l.y); is Limb.Dir -> from + way(l.angle, LEG * l.reach); else -> head }
+            val b = if (l is Limb.Bent) bent(Part.LEG, near, from, l, THIGH) else limb(Part.LEG, near, from, to, THIGH, if (front && !near) -1f else 1f)
             return Bone(b.part, near, b.joints + (b.joints.last() + way(toe, if (front) FOOT * 0.6f else FOOT)), b.stretch)
         }
         val spine = Bone(Part.TORSO, true, listOf(p.hip, middle, shoulder), 1f)
         return Figure(listOf(arm(p.hand2, false), leg(p.foot2, p.toe2, false), spine, leg(p.foot, p.toe, true), arm(p.hand, true)), head)
     }
 
+    private fun bent(part: Part, near: Boolean, from: Point, l: Limb.Bent, bone: Float): Bone {
+        val joint = from + way(l.upper, bone * l.upperLength)
+        return Bone(part, near, listOf(from, joint, joint + way(l.lower, bone * l.lowerLength)), 1f)
+    }
+
+    private fun Figure.spot(s: Spot, near: Boolean): Point {
+        val arm = bones.first { it.part == Part.ARM && it.near == near }.joints
+        val leg = bones.first { it.part == Part.LEG && it.near == near }.joints
+        return when (s) {
+            Spot.HAND -> arm.last(); Spot.ELBOW -> arm[1]; Spot.SHOULDER -> arm[0]
+            Spot.HIP -> leg[0]; Spot.KNEE -> leg[1]; Spot.FOOT -> leg[2]; Spot.TOE -> leg[3]
+        }
+    }
+
+    /** Everything around the body, as simple shapes: what stands still first, then what moves with the body. */
+    fun shapes(m: Move, pose: Pose, f: Figure): List<Shape> = m.props.map { p ->
+        when (p) {
+            is Prop.Wall -> Shape(listOf(Point(p.x, 0f), Point(p.x, 92f)), 2.5f)
+            is Prop.Box -> Shape(listOf(Point(p.left, p.height / 2), Point(p.right, p.height / 2)), p.height)
+            is Prop.Beam -> Shape(listOf(p.a, p.b), p.width)
+            is Prop.Round -> Shape(listOf(p.at), 0f, p.radius)
+        }
+    } + m.gear.flatMap { g -> shape(g, m.front, pose, f) }
+
+    private fun shape(g: Gear, front: Boolean, pose: Pose, f: Figure): List<Shape> {
+        fun line(a: Point, b: Point, width: Float) = Shape(listOf(a, b), width, moves = true)
+        fun disc(at: Point, r: Float) = Shape(listOf(at), 0f, r, moves = true)
+        fun sides(one: Boolean) = if (one) listOf(true) else listOf(false, true)
+        return when (g) {
+            is Gear.Barbell -> {
+                val a = f.spot(g.spot, false) + Point(0f, g.above)
+                val b = f.spot(g.spot, true) + Point(0f, g.above)
+                if (!front) listOf(disc(b, PLATE))
+                else listOf(line(Point(a.x - 24, a.y), Point(b.x + 24, b.y), 1.8f), line(Point(a.x - 19, a.y - PLATE), Point(a.x - 19, a.y + PLATE), 4f), line(Point(b.x + 19, b.y - PLATE), Point(b.x + 19, b.y + PLATE), 4f))
+            }
+            is Gear.Dumbbell -> sides(g.one).flatMap { near ->
+                val h = f.spot(Spot.HAND, near)
+                listOf(line(h + Point(-5.5f, 0f), h + Point(5.5f, 0f), 2f), line(h + Point(-6f, -3.8f), h + Point(-6f, 3.8f), 3.8f), line(h + Point(6f, -3.8f), h + Point(6f, 3.8f), 3.8f))
+            }
+            is Gear.Kettlebell -> sides(g.one).flatMap { near ->
+                val h = f.spot(Spot.HAND, near)
+                val elbow = f.spot(Spot.ELBOW, near)
+                val far = hypot(h.x - elbow.x, h.y - elbow.y).coerceAtLeast(1f)
+                val ball = h + Point((h.x - elbow.x) / far * 7, (h.y - elbow.y) / far * 7)
+                listOf(line(h, ball, 3f), disc(ball, 5f))
+            }
+            is Gear.Disc -> sides(g.one).map { disc(f.spot(Spot.HAND, it) + Point(0f, -g.below), g.radius) }
+            is Gear.Cable -> listOf(line(g.from, f.spot(g.spot, true), 1.2f), disc(g.from, 2.5f)) +
+                (g.far?.let { listOf(line(it, f.spot(g.spot, false), 1.2f), disc(it, 2.5f)) } ?: emptyList())
+            is Gear.Lever -> sides(!g.both).flatMap { near -> f.spot(g.spot, near).let { listOf(line(g.pivot, it, 2.4f), disc(it, 3.6f)) } }
+            is Gear.Pad -> listOf(disc(f.spot(g.spot, false), 4f), disc(f.spot(g.spot, true), 4f))
+            is Gear.Plate -> sides(!g.both).map { near ->
+                val at = f.spot(g.spot, near) + way(g.angle - 90, 3.5f)
+                line(at + way(g.angle, -6f), at + way(g.angle, 13f), 3f)
+            }
+            Gear.BackPad -> (f.spot(Spot.HIP, true) + way(pose.torso + 90, 6f)).let { listOf(line(it + way(pose.torso, -4f), it + way(pose.torso, 34f), 4f)) }
+            Gear.Rope -> {
+                val a = f.spot(Spot.HAND, false)
+                val b = f.spot(Spot.HAND, true)
+                // The rope is a wide loop that reaches its highest or lowest point in the middle.
+                listOf(Shape((0..12).map { i ->
+                    val turn = PI * i / 12
+                    Point(mix(a.x, b.x, i / 12f) - (cos(turn) * sin(turn) * 22).toFloat(), mix(a.y, b.y, i / 12f) + (pose.rope - a.y) * sin(turn).toFloat())
+                }, 1.4f, moves = true))
+            }
+        }
+    }
+
+    private const val PLATE = 10.5f
+
     private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+    /** The short way around. */
+    private fun turn(a: Float, b: Float, t: Float) = a + (((b - a) % 360 + 540) % 360 - 180) * t
     private fun mix(a: Limb, b: Limb, t: Float, at: (Limb, Boolean) -> Point): Limb {
         if (a == b) return a
-        if (a is Limb.Dir && b is Limb.Dir) return Limb.Dir(mix(a.angle, b.angle, t), mix(a.reach, b.reach, t))
+        if (a is Limb.Dir && b is Limb.Dir) return Limb.Dir(turn(a.angle, b.angle, t), mix(a.reach, b.reach, t))
+        if (a is Limb.Bent && b is Limb.Bent) return Limb.Bent(turn(a.upper, b.upper, t), turn(a.lower, b.lower, t), mix(a.upperLength, b.upperLength, t), mix(a.lowerLength, b.lowerLength, t))
         val from = at(a, true)
         val to = at(b, false)
         return Limb.At(mix(from.x, to.x, t), mix(from.y, to.y, t))
@@ -118,7 +236,8 @@ object Moves {
             mix(a.hand, b.hand, t, end(Part.ARM, true)), mix(a.foot, b.foot, t, end(Part.LEG, true)),
             mix(a.hand2, b.hand2, t, end(Part.ARM, false)), mix(a.foot2, b.foot2, t, end(Part.LEG, false)),
             mix(a.curl, b.curl, t), if (a.head == null && b.head == null) null else mix(a.head ?: (a.torso + a.curl), b.head ?: (b.torso + b.curl), t),
-            mix(a.toe, b.toe, t), mix(a.toe2, b.toe2, t),
+            turn(a.toe, b.toe, t), turn(a.toe2, b.toe2, t),
+            mix(a.lift, b.lift, t), mix(a.depth, b.depth, t), a.wrist?.let { mix(it, b.wrist ?: it, t) }, mix(a.rope, b.rope, t),
         )
     }
 
@@ -281,5 +400,7 @@ object Moves {
         )),
     )
 
-    val all: Map<String, Move> = source.mapKeys { Catalog.slug(it.key) }
+    /** Exercises to do at home, without equipment. */
+    val home: Set<String> = source.keys.map(Catalog::slug).toSet()
+    val all: Map<String, Move> = (source + GearMoves.source).mapKeys { Catalog.slug(it.key) }
 }

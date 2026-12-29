@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,7 +52,7 @@ import com.nexoworko.app.data.Moves
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.Part
 import com.nexoworko.app.data.Point
-import com.nexoworko.app.data.Prop
+import com.nexoworko.app.data.Pose
 
 /** How to do an exercise: a moving figure when there is one, then the steps. Shows nothing for the user's own exercises. */
 @Composable
@@ -89,6 +88,9 @@ private fun worked(m: Muscle): Part? = when (m) {
 
 /** Width of the picture at the closest, measured like the figures. */
 private const val SPAN = 125f
+/** Equipment that stands still, and equipment that moves with the body. */
+private val Still = Color(0xFF59626E)
+private val Steel = Color(0xFF93A4B8)
 
 /** The figure goes through the movement over and over. A tap stops it, and starts it again. */
 @Composable
@@ -107,7 +109,9 @@ private fun MoveFigure(e: Exercise, move: Move) {
     while (left >= move.frames[i].let { it.move + it.hold }) { left -= move.frames[i].let { it.move + it.hold }; i++ }
     val frame = move.frames[i]
     val before = move.frames[(i + move.frames.size - 1) % move.frames.size]
-    val t = FastOutSlowInEasing.transform((left / frame.move.toFloat()).coerceAtMost(1f))
+    val way = (left / frame.move.toFloat()).coerceAtMost(1f)
+    // Movements that never stop, like walking, keep an even speed.
+    val t = if (frame.hold == 0 && before.hold == 0) way else FastOutSlowInEasing.transform(way)
     val bounds = remember(e.id) { bounds(move) }
     val part = worked(e.muscle)
     Column(
@@ -121,38 +125,40 @@ private fun MoveFigure(e: Exercise, move: Move) {
             Canvas(Modifier.fillMaxWidth().height(tall.coerceAtMost(230.dp))) { figure(move, Moves.between(before.pose, frame.pose, t, move.front), bounds, part) }
             if (!playing) Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.TopEnd).padding(4.dp), tint = Muted)
         }
-        Text(frame.say, Modifier.fillMaxWidth(), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Accent, textAlign = TextAlign.Center, minLines = 1, maxLines = 1)
+        Text(frame.say, Modifier.fillMaxWidth(), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Accent, textAlign = TextAlign.Center,
+            // Long words under one stop must not push the steps up and down.
+            minLines = if (move.frames.any { it.say.length > 27 }) 2 else 1, maxLines = 2)
     }
 }
 
-/** Everything the figure and what it leans on will need, with the floor at the bottom. */
+/** Everything the figure and the equipment will need, with the floor at the bottom. */
 private fun bounds(m: Move): Rect {
     val all = m.frames.flatMapIndexed { i, f ->
         val next = m.frames[(i + 1) % m.frames.size].pose
         listOf(0f, 0.25f, 0.5f, 0.75f).flatMap { t ->
-            val s = Moves.solve(Moves.between(f.pose, next, t, m.front), m.front)
-            s.bones.flatMap { it.joints } + Point(s.head.x - 4, s.head.y + 4) + Point(s.head.x + 4, s.head.y + 4)
+            val pose = Moves.between(f.pose, next, t, m.front)
+            val s = Moves.solve(pose, m.front)
+            s.bones.flatMap { it.joints } + Point(s.head.x - 4, s.head.y + 4) + Point(s.head.x + 4, s.head.y + 4) +
+                Moves.shapes(m, pose, s).flatMap { shape -> shape.points.flatMap { p -> shape.radius.let { r -> listOf(Point(p.x - r, p.y - r), Point(p.x + r, p.y + r)) } } }
         }
-    } + m.props.flatMap { p -> when (p) { is Prop.Wall -> listOf(Point(p.x, 0f)); is Prop.Box -> listOf(Point(p.left, 0f), Point(p.right, p.height)) } }
-    return Rect(all.minOf { it.x } - 5, 0f, all.maxOf { it.x } + 5, all.maxOf { it.y } + 5)
+    }
+    return Rect(all.minOf { it.x } - 5, if (m.floor) 0f else all.minOf { it.y } - 5, all.maxOf { it.x } + 5, all.maxOf { it.y } + 5)
 }
 
-private fun DrawScope.figure(m: Move, pose: com.nexoworko.app.data.Pose, b: Rect, worked: Part?) {
+private fun DrawScope.figure(m: Move, pose: Pose, b: Rect, worked: Part?) {
     val floor = size.height - 3.dp.toPx()
     // Movements on the floor would look huge if they always filled the picture.
     val scale = minOf(size.width / b.width, floor / b.height, size.width / SPAN)
     val x0 = size.width / 2 - (b.left + b.width / 2) * scale
-    fun at(p: Point) = Offset(x0 + p.x * scale, floor - p.y * scale)
-    val grey = Muted.copy(alpha = 0.55f)
-    m.props.forEach { p ->
-        when (p) {
-            is Prop.Wall -> drawLine(grey, at(Point(p.x, 0f)), Offset(at(Point(p.x, 0f)).x, 0f), 2.5f * scale)
-            is Prop.Box -> drawRoundRect(grey, at(Point(p.left, p.height)), Size((p.right - p.left) * scale, p.height * scale), androidx.compose.ui.geometry.CornerRadius(2 * scale))
-        }
-    }
-    drawLine(grey, Offset(0f, floor), Offset(size.width, floor), 2.dp.toPx())
-    val width = 5.4f * scale
+    fun at(p: Point) = Offset(x0 + p.x * scale, floor - (p.y - b.top) * scale)
     val figure = Moves.solve(pose, m.front)
+    Moves.shapes(m, pose, figure).forEach { s ->
+        val color = if (s.moves) Steel else Still
+        if (s.radius > 0) drawCircle(color, s.radius * scale, at(s.points[0]))
+        else drawPath(Path().apply { s.points.map(::at).forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }, color, style = Stroke(s.width * scale, join = StrokeJoin.Round))
+    }
+    if (m.floor) drawLine(Still, Offset(0f, floor), Offset(size.width, floor), 2.dp.toPx())
+    val width = 5.4f * scale
     fun head() = drawCircle(Ink, Moves.HEAD * scale, at(figure.head))
     figure.bones.forEach { bone ->
         val color = if (bone.part == worked) Accent else Ink
