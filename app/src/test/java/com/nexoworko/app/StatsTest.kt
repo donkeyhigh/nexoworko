@@ -5,6 +5,7 @@ import com.nexoworko.app.data.Catalog
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.PrType
 import com.nexoworko.app.data.Session
+import com.nexoworko.app.data.SessionSummary
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.signed
@@ -83,6 +84,18 @@ class StatsTest {
         assertEquals(82.5, Stats.suggestWeight(last(10, 10), bench)!!, 0.0)
         assertNull(Stats.suggestWeight(last(10, 9), bench))
         assertNull(Stats.suggestWeight(last(12), bench))
+    }
+
+    @Test fun `a standstill suggests a lighter day`() {
+        val bench = Catalog.builtIn.first { it.id == "bench-press" }
+        fun past(vararg kg: Double) = kg.mapIndexed { i, w -> // newest first
+            val s = SetEntry(i.toLong(), i.toLong(), "bench-press", w, 5, createdAt = 0)
+            SessionSummary(i.toLong(), (100L - i * 3) * 86_400_000, false, listOf(s), s, w * 5)
+        }
+        assertEquals(90.0, Stats.lighterWeight(past(100.0, 100.0, 100.0, 100.0), bench)!!, 0.0)
+        assertNull("still going forward", Stats.lighterWeight(past(102.5, 100.0, 100.0, 100.0), bench))
+        assertNull("too little to go on", Stats.lighterWeight(past(100.0, 100.0, 100.0), bench))
+        assertNull("was lighter last time", Stats.lighterWeight(past(90.0, 100.0, 100.0, 100.0), bench))
     }
 
     @Test fun `number formatting`() {

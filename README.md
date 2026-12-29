@@ -12,6 +12,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
 - **Records** trigger a full-screen celebration with sound and vibration.
+- **Weight advice**: "Ready for 82.5 kg" after two or more sets of ten, and a lighter day when three sessions in a row brought nothing new.
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.

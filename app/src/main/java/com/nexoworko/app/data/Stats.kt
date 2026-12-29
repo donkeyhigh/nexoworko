@@ -202,6 +202,23 @@ object Stats {
         return "Your week: ${now.sessions} workout${if (now.sessions == 1) "" else "s"}" to text
     }
 
+    /**
+     * About ten percent less when the last three sessions brought nothing new, which is the usual way past a standstill.
+     * [history] is newest first and without today. Null while it still goes forward, or when it already was lighter last time.
+     */
+    fun lighterWeight(history: List<SessionSummary>, exercise: Exercise): Double? {
+        if (exercise.kind != Kind.WEIGHT || history.size < 4) return null
+        fun strength(s: SessionSummary) = s.sets.filter { !it.warmup }.maxOfOrNull(::oneRepMax) ?: 0.0
+        fun top(s: SessionSummary) = s.sets.filter { !it.warmup }.maxOfOrNull { it.weightKg } ?: 0.0
+        val recent = history.take(3)
+        val before = history.drop(3).filter { history.first().date - it.date < 90L * 86_400_000 }
+        val best = before.maxOfOrNull(::strength) ?: return null
+        val weight = top(recent.maxBy(::strength))
+        if (best <= 0 || recent.maxOf(::strength) > best + 0.01 || top(history.first()) < weight * 0.93) return null
+        val step = if (Units.weight == WeightUnit.KG) 2.5 else 5.0
+        return Units.kg(Math.floor(Units.shown(weight) * 0.9 / step) * step).takeIf { it > 0 }
+    }
+
     /** Suggests a heavier weight once every working set of the last session reached ten reps. */
     fun suggestWeight(last: SessionSummary?, exercise: Exercise): Double? {
         if (exercise.kind != Kind.WEIGHT) return null

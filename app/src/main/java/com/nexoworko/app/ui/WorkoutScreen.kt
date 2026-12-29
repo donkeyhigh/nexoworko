@@ -183,9 +183,10 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
                 Text("vs last: ${main.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
-            Stats.suggestWeight(before, exercise)?.let {
-                Text("Ready for ${Units.mass(it)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
-            }
+            val heavier = Stats.suggestWeight(before, exercise)
+            val lighter = if (heavier == null) Stats.lighterWeight(history, exercise) else null
+            if (heavier != null) Text("Ready for ${Units.mass(heavier)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (warning != null) {
             val hurt = data.risk(exercise) != Risk.OK
