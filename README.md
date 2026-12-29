@@ -11,6 +11,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
 - **Rest timer, training-day reminders** and a nudge after a long break.
+- **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Backup**: automatic file after every workout, plus export and import.
 
 ## When something fails

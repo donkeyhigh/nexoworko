@@ -70,6 +70,7 @@ import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.Plan
+import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
@@ -119,6 +120,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
             )
         }
         if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
+        item { QuoteCard() }
         item {
             val (before, now) = weeks
             Panel {
@@ -169,6 +171,19 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
         },
         confirmButton = { BigButton("CANCEL", { removing = null }, Modifier.fillMaxWidth()) },
     )
+}
+
+/** Below the start button on purpose: quotes vary in length and must not move it. */
+@Composable
+private fun QuoteCard() {
+    val today = LocalDate.now()
+    var skip by rememberSaveable(today.toString()) { mutableIntStateOf(0) }
+    val q = Quotes.forDay(today, skip)
+    Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Show another quote") { skip++ }) {
+        Text("Quote of the day", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
+        Text("“${q.text}”", fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+        Text("${q.who} · ${q.show}".takeIf { q.who != q.show } ?: q.who, fontSize = 16.sp, color = Accent)
+    }
 }
 
 @Composable
