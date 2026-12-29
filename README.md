@@ -19,7 +19,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Share the workout**: makes a picture with the day's lifts, records and reached goals, and hands it to the app you pick. Body weight, injuries and notes are never in it.
 - **Long answers** from the AI open over the exercise card, so all of the text can be read. Tap to close.
 - **Weight advice**: "Ready for 82.5 kg" after two or more sets of ten, and a lighter day when three sessions in a row brought nothing new.
-- **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted. Weight, sets and workouts over 8 weeks, 6 months, a year or all time, sets per muscle for the same time, two months side by side, and a list of every record.
+- **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted. Weight, sets and workouts over 8 weeks, 6 months, a year or all time, sets per muscle for the same time, and a list of every record.
 - **Plans and week**: make your own plans or copy a built-in one, and change the name, order and exercises. The week plan can be made by hand or by the coach: add, swap, move and reorder exercises, name the days and let two days trade places.
 - **Training log**: a day, a week or a month at a time, with sets, weight, time and a comparison with the period before. Add a workout you forgot, change its day, length and name, add sets afterwards, or move them to the right exercise.
 - **Calendar, search and browsing** by muscle group, category or equipment. Almost 190 built-in exercises, plus your own, which can be changed or deleted later. Their sets can move to another exercise.
@@ -40,6 +40,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Backgrounds**: twelve gym pictures behind the app under light frost, a new one every hour.
 - **Units**: kilos and kilometers by default, or pounds and feet/miles. Pick each in Settings; old workouts are only shown differently, never changed.
 - **Weekly report** on Sunday at 18:00: kilos, records and muscles you did not train.
+- **Monthly report**: training, fasting and weight in one month, with a calendar and a comparison with the month before or the same month last year. A month that is not over is compared with as many days. Share it as a picture; body weight is only in it when you turn that on. A notification with last month comes on the 1st at 10:00. Find it under Progress or say "monthly report".
 - **Lock screen**: the running workout shows the rest countdown with large SAME, +30, SKIP and UNDO buttons, without unlocking. Turn on **Stay on the lock screen** in Settings to keep the whole app on top while you train.
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
