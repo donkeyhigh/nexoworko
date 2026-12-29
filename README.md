@@ -19,9 +19,10 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Share the workout**: makes a picture with the day's lifts, records and reached goals, and hands it to the app you pick. Body weight, injuries and notes are never in it.
 - **Long answers** from the AI open over the exercise card, so all of the text can be read. Tap to close.
 - **Weight advice**: "Ready for 82.5 kg" after two or more sets of ten, and a lighter day when three sessions in a row brought nothing new.
-- **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
+- **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted. Weight, sets and workouts over 8 weeks, 6 months, a year or all time, sets per muscle for the same time, two months side by side, and a list of every record.
+- **Plans and week**: make your own plans or copy a built-in one, and change the name, order and exercises. The week plan can be made by hand or by the coach: add, swap, move and reorder exercises, name the days and let two days trade places.
 - **Training log**: a day, a week or a month at a time, with sets, weight, time and a comparison with the period before. Add a workout you forgot, change its day, length and name, add sets afterwards, or move them to the right exercise.
-- **Calendar, search and browsing** by muscle group, category or equipment. Almost 190 built-in exercises, plus your own.
+- **Calendar, search and browsing** by muscle group, category or equipment. Almost 190 built-in exercises, plus your own, which can be changed or deleted later. Their sets can move to another exercise.
 - **Calendar plan and sync**: the calendar shows what to do each day until the goal. Turn on **Show in the phone's calendar** to copy workouts and plan to a calendar named nexoworko on the phone. It goes one way, touches no other calendars, and is removed when you turn it off.
 - **How to do it**: tap an exercise to see how it is done, with a small animation, steps, what to avoid, and easier and harder versions of the home exercises. During a workout, tap **?** on the exercise card or say "how do I do a push-up".
 - **At home**: more than 40 exercises without equipment, for when you have no gym. Find them under Exercises, **At home**. A built-in plan has the same name.
@@ -33,7 +34,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **My equipment**: tick the machines, benches and weights you have, and for dumbbells, kettlebells and plates how heavy they are and how many. The exercise lists, built-in plans, week plan and AI coach then use only that, weights step between the ones you own, and body goals that need muscle growth get a longer estimate when the equipment is light. Turn it off with one tap when you are at a gym. Find it under Exercises or say "my equipment". Under **Usual weights** you pick what you normally use on dumbbells, bars, machines and so on; those are suggested first when you add an exercise or leave out the weight.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
 - **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
-- **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead (you are asked whether you want help to get better or just want to avoid it, and a question goes straight to the AI coach), and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
+- **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead (you are asked whether you want help to get better or just want to avoid it, and a question goes straight to the AI coach), and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice. Write down how much it hurts from 0 to 10, or say "my left knee hurts 6 out of 10", and see on a graph whether it gets better. Healed injuries stay as history.
 - **Pain notes** on a single exercise, shown the next time you do it.
 - **Body weight and measurements**: say "I weigh 82.5 kilos", or add a number for today or an earlier day. Every measurement has a graph, a history to correct, and the change over the last week, month and year.
 - **Backgrounds**: twelve gym pictures behind the app under light frost, a new one every hour.
@@ -44,7 +45,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
 
 ## When something fails
 
@@ -74,7 +75,7 @@ The backup provider's key is pasted the same way. Keys are encrypted on the phon
 
 ## Privacy
 
-The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase, a short recent log and the last things said in the workout are sent to that provider. The AI coach also sends your week plan, what hurts and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase, a short recent log and the last things said in the workout are sent to that provider. The AI coach also sends your week plan, what hurts and how much, and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
 
 ## Build
 
