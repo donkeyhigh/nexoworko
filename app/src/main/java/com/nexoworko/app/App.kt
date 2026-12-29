@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.room.Room
 import com.nexoworko.app.ai.AiClient
+import com.nexoworko.app.ai.AiSpeech
 import com.nexoworko.app.data.FastLog
 import com.nexoworko.app.data.GymDatabase
 import com.nexoworko.app.data.Prefs
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 class App : Application(), ViewModelStoreOwner {
     /** Lives as long as the process, so the lock screen buttons and the app share one running workout. */
@@ -31,6 +33,8 @@ class App : Application(), ViewModelStoreOwner {
     val secrets by lazy { Secrets(this) }
     val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9, GymDatabase.FROM_9_TO_10).build().dao() }
     val ai by lazy { AiClient({ secrets.gemini }, { prefs.settings.value.backupProvider }, secrets::backupKey, style = { prefs.settings.value.persona.style }) }
+
+    val speech by lazy { AiSpeech({ secrets.gemini }, File(cacheDir, "voice")) }
 
     val fasts by lazy { FastLog(dao) { Alarms.scheduleFast(this, changed = true) } }
     val updater by lazy { Updater(this) }

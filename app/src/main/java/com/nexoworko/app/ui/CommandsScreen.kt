@@ -94,6 +94,7 @@ fun GymData.explain(c: Command, text: String): String {
         is Command.AskGoal -> "Tells you how far it is to your ${name(c.exerciseId)} goal"
         is Command.DropGoal -> "Removes your ${name(c.exerciseId)} goal"
         Command.Coach -> "Asks the AI coach: \"$text\""
+        is Command.Talk -> "Just talk"
         Command.Same -> "Logs the same set again"
         Command.Undo -> "Undoes the last set, after asking you"
         Command.Next -> "Goes to the next exercise in the plan"

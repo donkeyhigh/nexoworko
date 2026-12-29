@@ -69,6 +69,8 @@ sealed interface Command {
     data class DropGoal(val exerciseId: String) : Command
     /** A wish for a plan or advice. The words go to the AI coach. */
     data object Coach : Command
+    /** Somebody who just talks: temptations, motivation, how it is going. */
+    data class Talk(val topic: Topic) : Command
     data object Same : Command
     data object Undo : Command
     data object Next : Command
@@ -91,7 +93,7 @@ enum class Need(val label: String) { EXERCISE("exercise"), WEIGHT("weight"), REP
  * "I'm done" after a set must not end the workout.
  */
 val Command.safeHandsFree: Boolean
-    get() = this !is Command.Unclear && this !is Command.Coach && this !is Command.Finish
+    get() = this !is Command.Unclear && this !is Command.Coach && this !is Command.Talk && this !is Command.Finish
 
 /** Hands-free listening is over once the set is in or a new rest has started. */
 val Command.endsHandsFree: Boolean
@@ -126,7 +128,10 @@ class CommandParser(
     private val loose = bySize.filterKeys { it >= 3 }.mapValues { (_, l) -> l.asReversed().associate { it.first.sorted() to it.second } }
     private val own = learned.mapNotNull { (words, id) -> byId[id]?.let { e -> stemAll(normalize(words)).takeIf { it.isNotEmpty() }?.let { it to e } } }.sortedByDescending { it.first.size }
 
-    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = past(text, ctx) ?: coached(text) ?: parse(read(text), ctx)
+    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = talked(text) ?: past(text, ctx) ?: coached(text) ?: parse(read(text), ctx).let { c -> if (c == Command.Unclear) PepTalk.topic(text)?.let(Command::Talk) ?: c else c }
+
+    /** Before anything else, as "a couple of push ups instead of ice cream" is no set. With numbers in it, it may be one. */
+    private fun talked(text: String): Command? = PepTalk.topic(text)?.takeIf { it == Topic.SERIOUS || text.none(Char::isDigit) }?.let(Command::Talk)
 
     /** Sets that were done earlier, with the time taken out of the sentence. */
     private fun past(text: String, ctx: ParseContext): Command? {
@@ -161,7 +166,7 @@ class CommandParser(
 
     /** For a sentence the user has written: in the voice language, or in English as everywhere else in the app. */
     fun parseWritten(text: String, ctx: ParseContext = ParseContext()): Command =
-        coached(text) ?: parse(normalize(text), ctx).takeIf { it != Command.Unclear } ?: parse(text, ctx)
+        talked(text) ?: coached(text) ?: parse(normalize(text), ctx).takeIf { it != Command.Unclear } ?: parse(text, ctx)
 
     private fun parse(words: List<String>, ctx: ParseContext): Command {
         if (words.isEmpty()) return Command.Unclear

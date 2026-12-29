@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.provider.Settings as AndroidSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,8 +101,16 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
         }
         ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
         if (s.speak) {
-            val voices = vm.voiceChoices(s.persona)
-            if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices on this phone")
+            val hasKey = remember(keysChanged) { vm.hasGeminiKey() }
+            val problem by vm.voiceProblem.collectAsState()
+            ToggleTile("AI voice", s.aiVoice && hasKey, { on -> if (hasKey) vm.setAiVoice(on) }, sub = when {
+                !hasKey -> "More alive. Needs a Gemini key, see AI below"
+                !s.aiVoice -> "More alive. Sends the words to Google and uses your Gemini quota"
+                else -> problem?.let { "$it. The phone's voice helps out" } ?: "New sentences take a moment, then they are kept on the phone"
+            })
+            val ai = s.aiVoice && hasKey
+            val voices = vm.voiceChoices(s.persona, ai)
+            if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices" + if (ai) " AI voices" else " on this phone")
         }
 
         Heading("Voice language")

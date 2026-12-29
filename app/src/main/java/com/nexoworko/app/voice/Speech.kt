@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -12,7 +13,17 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import com.nexoworko.app.ai.AiSpeech
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resume
 
 /** Wraps Android speech recognition. Call from the main thread only. */
 class VoiceInput(private val context: Context) {
@@ -106,7 +117,7 @@ class VoiceInput(private val context: Context) {
 }
 
 /** Reads short confirmations aloud in English and lowers any music while talking. */
-class Speaker(context: Context) {
+class Speaker(context: Context, private val ai: AiSpeech, private val scope: CoroutineScope) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -150,16 +161,64 @@ class Speaker(context: Context) {
         dressed = p to turn
     }
 
-    fun say(text: String, persona: Persona, turn: Int) {
+    private var job: Job? = null
+    private var player: MediaPlayer? = null
+
+    /**
+     * Reads [parts] one after the other with an AI voice, and with the phone's own when that is off or too slow.
+     * They are kept apart because numbers and remarks return in new pairs, and each is only fetched once.
+     */
+    fun say(parts: List<String>, persona: Persona, turn: Int, useAi: Boolean, plain: Boolean = false, patienceMs: Long = 4_000) {
+        stop()
+        val text = parts.joinToString(" ")
+        val voice = AiSpeech.voices(persona).let { it[turn.mod(it.size)] }
+        val tone = if (plain) "" else AiSpeech.tone(persona)
+        if (!useAi || !ai.ready && parts.any { ai.stored(it, voice, tone) == null }) return sayOnPhone(text, persona, turn)
+        job = scope.launch {
+            // Goes on after the wait, so the sentence is there the next time.
+            val files = scope.async { parts.map { async { ai.fetch(it, voice, tone) } }.awaitAll() }
+            val got = withTimeoutOrNull(patienceMs) { files.await() }
+            var played = 0
+            if (got != null && got.all { it != null }) {
+                audio.requestAudioFocus(focus)
+                try { for (f in got) { if (!play(f!!)) break; played++ } } finally { audio.abandonAudioFocusRequest(focus) }
+            }
+            if (played < parts.size) sayOnPhone(parts.drop(played).joinToString(" "), persona, turn)
+        }
+    }
+
+    /** False when the file could not be played. */
+    private suspend fun play(file: File): Boolean {
+        val p = MediaPlayer()
+        player = p
+        return try {
+            suspendCancellableCoroutine { c ->
+                p.setAudioAttributes(attributes)
+                p.setOnCompletionListener { if (c.isActive) c.resume(true) }
+                p.setOnErrorListener { _, _, _ -> if (c.isActive) c.resume(false); true }
+                val started = runCatching { p.setDataSource(file.path); p.prepare(); p.start() }.isSuccess
+                if (!started) { file.delete(); if (c.isActive) c.resume(false) }
+            }
+        } finally {
+            p.release()
+            if (player === p) player = null
+        }
+    }
+
+    private fun sayOnPhone(text: String, persona: Persona, turn: Int) {
         if (!ready) return
         dress(persona, turn)
         audio.requestAudioFocus(focus)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nexoworko")
     }
 
-    val speaking get() = ready && tts.isSpeaking
+    /** Also true while an AI voice is on its way. */
+    val speaking get() = job?.isActive == true || ready && tts.isSpeaking
 
-    fun stop() { if (ready) tts.stop() }
+    fun stop() {
+        job?.cancel()
+        if (ready) tts.stop()
+    }
 
-    fun shutdown() { runCatching { tts.shutdown() } }
+    fun shutdown() { job?.cancel(); runCatching { tts.shutdown() } }
 }

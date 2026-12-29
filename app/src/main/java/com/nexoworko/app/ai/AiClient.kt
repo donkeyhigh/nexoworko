@@ -32,7 +32,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** [coach] means it was a wish for a plan or advice, which [AiClient.coach] answers. */
-data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String, val coach: Boolean = false, /** A set with something left out, to ask about. */ val ask: Command.Draft? = null, /** The sets take the place of the ones logged last. */ val replace: Boolean = false)
+data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String, val coach: Boolean = false, /** A set with something left out, to ask about. */ val ask: Command.Draft? = null, /** The sets take the place of the ones logged last. */ val replace: Boolean = false, /** The user just talks, and the reply is a friend's. */ val talk: Boolean = false)
 
 sealed interface AiResult {
     data class Ok(val answer: AiAnswer) : AiResult
@@ -43,7 +43,7 @@ sealed interface AiResult {
 }
 
 @Serializable
-internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null, val coach: Boolean = false, val missing: List<String> = emptyList(), val replace: Boolean = false)
+internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null, val coach: Boolean = false, val missing: List<String> = emptyList(), val replace: Boolean = false, val talk: Boolean = false)
 
 @Serializable
 internal data class AiSet(
@@ -92,12 +92,14 @@ class AiClient(
         currentExercise: String?,
         recent: String,
         talk: String = "",
+        /** True when the words are surely no set, so the answer may vary from time to time. */
+        chat: Boolean = false,
     ): AiResult {
         if (!configured) return AiResult.Unavailable("No AI key in Settings")
         val system = prompt(exercises, currentExercise, recent, talk) + acting(style())
         val errors = mutableListOf<String>()
         val raw = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors) ?: askBackup(system, text, errors) }
+            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors, temperature = if (chat) 0.9 else 0.0) ?: askBackup(system, text, errors) }
         } ?: return AiResult.Unavailable(errors.lastOrNull() ?: "The AI took too long")
         val answer = parseReply(raw.first, exercises.map { it.id }.toSet(), raw.second)
         return if (answer == null) AiResult.NotUnderstood else AiResult.Ok(answer)
@@ -149,7 +151,7 @@ class AiClient(
         backupModels = null
     }
 
-    private fun askGemini(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http): Pair<String, String>? {
+    private fun askGemini(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http, temperature: Double = 0.0): Pair<String, String>? {
         val key = geminiKey() ?: return null
         fun ask(model: String): String {
             val body = buildJsonObject {
@@ -161,7 +163,7 @@ class AiClient(
                     })
                 }
                 putJsonObject("generationConfig") {
-                    put("temperature", 0)
+                    put("temperature", temperature)
                     put("responseMimeType", "application/json")
                 }
             }
@@ -250,8 +252,9 @@ class AiClient(
         /** Gives "reply" a character, but never where it matters that the words are plain. */
         internal fun acting(style: String) = if (style.isEmpty()) "" else "\n" + """
             Write "reply", and nothing else in the JSON, in the voice of this made-up character: $style.
-            Facts, numbers, limits on length and safety rules stay exactly as above. Drop the character completely and be plain and kind when it is about pain, injury,
-            illness, body weight, food or feelings, or if the user seems young.
+            Facts, numbers, limits on length and safety rules stay exactly as above. Talk about food, body weight, motivation and moods stays in character, but always warm:
+            never tease about the body, and never make affection or respect depend on what the user eats, weighs or lifts. Drop the character completely and be plain and kind
+            when it is about pain, injury, illness, an eating disorder, self-hatred or despair, or if the user seems young.
         """.trimIndent()
 
         /** Checks everything the AI says against the catalog and sane limits. Null means unusable. */
@@ -283,13 +286,13 @@ class AiClient(
                 set
             }
             val reply = r.reply?.trim()?.take(600)?.takeIf { it.isNotEmpty() }
-            return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source, replace = r.replace && sets.isNotEmpty())
+            return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source, replace = r.replace && sets.isNotEmpty(), talk = r.talk && sets.isEmpty())
         }
 
         internal fun prompt(exercises: List<Exercise>, current: String?, recent: String, talk: String = "") = """
             You turn speech from someone working out into gym log entries. The text comes from speech recognition and may be
             misheard, and it may be in any language. Answer with one JSON object and nothing else:
-            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false,"missing":[],"replace":false}
+            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false,"missing":[],"replace":false,"talk":false}
             Rules:
             - One object in "sets" for each set performed. "3 sets of 8" is three objects.
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
@@ -298,7 +301,15 @@ class AiClient(
             - Goals, plans and wishes are not sets that were performed. Leave "sets" empty for them.
             - Never invent weights or reps. If a set was done but something needed was not said, still give the sets with null for it, and list what is missing in "missing": "exercise", "weight", "reps" or "time". The app then asks. Weights that were used without saying how heavy count as missing "weight".
             - If you cannot make sense of the words, leave "sets" and "missing" empty and set "reply" to null.
-            - If the user wants a workout plan or routine, or advice about pain, weight or what to train, set "coach" to true and leave the rest empty.
+            - If the user wants a workout plan or routine, or asks for advice about pain, weight or what to train, set "coach" to true and leave the rest empty.
+            - If the user just talks, about a temptation, motivation, a mood, body weight, muscle, progress or something they managed, set "talk" to true, leave "sets" empty and answer in "reply" as a friend who is on their side:
+              * Two or three short sentences in English for reading aloud, 45 words at most. No lists. Pick up exactly what they said, and never repeat a suggestion from the conversation.
+              * Offer one small, concrete thing they can do right now in five minutes or less, such as a cup of tea, a few push-ups, a walk around the block or only the warm-up set. Offer it, never order it. Nothing that loads what is sore.
+              * A craving may be boredom, tiredness, thirst or real hunger. Suggest a short pause to find out, and proper food if they are hungry. Eating it after all is fine, and worth enjoying.
+              * Food is never bad, a sin or cheating, and training is never the price for it. No calories, no skipped meals, no fasting to make up for something, no shame.
+              * For weight and muscle: patience, regular training, enough food and sleep. Use the recent log for honest praise when it fits. Never invent progress.
+              * When they managed something, just be happy with them. When they are ill, worn out or in pain, rest is the good choice.
+              * At signs of an eating disorder, self-hatred or despair: no tips. Say kindly that it sounds heavy, and suggest somebody they trust or a doctor, and the local emergency number if they are in danger.
             - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, with weights in ${Units.weight.spoken}, at most
               two short sentences, using only the recent log. If the log does not hold the answer, say so.
             - The user may follow up on the conversation below, such as "no, the other one", "I meant 12" or "and two more like that". Work out what they mean from it. If they correct what was logged last, give the complete corrected sets and set "replace" to true. Something new keeps "replace" false.

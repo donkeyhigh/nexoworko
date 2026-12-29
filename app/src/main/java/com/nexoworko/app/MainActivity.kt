@@ -62,6 +62,7 @@ import com.nexoworko.app.ui.Backdrop
 import com.nexoworko.app.ui.CalendarScreen
 import com.nexoworko.app.ui.ToldBar
 import com.nexoworko.app.ui.CelebrationOverlay
+import com.nexoworko.app.ui.PepCard
 import com.nexoworko.app.ui.CommandEditScreen
 import com.nexoworko.app.calendar.PhoneCalendar
 import com.nexoworko.app.data.Measure
@@ -362,6 +363,7 @@ class MainActivity : ComponentActivity() {
                 else Confirm("Undo the last set?", "It is removed from the log.", "UNDO", onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
             }
             ui.sore?.let { SoreQuestion(it, ui.phase == VoicePhase.LISTENING, { withMic(vm::listenSore) }, vm::answerSore) }
+            ui.pep?.let { PepCard(it, ui, { withMic(vm::micPressed) }) { vm.closePep(); vm.hush() } }
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }
     }

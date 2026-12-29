@@ -28,6 +28,8 @@ data class Settings(
     val persona: Persona = Persona.WOMAN,
     /** Which of the phone's suitable voices, counted from the best. */
     val voiceTurn: Int = 0,
+    /** Google's AI voices instead of the phone's. */
+    val aiVoice: Boolean = false,
     val volumeKeyMic: Boolean = true,
     /** Open the microphone by itself when the rest is over. */
     val handsFree: Boolean = true,
@@ -96,6 +98,7 @@ class Prefs(context: Context) {
             speak = p.getBoolean("speak", d.speak),
             persona = enum("persona", d.persona),
             voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
+            aiVoice = p.getBoolean("aiVoice", d.aiVoice),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
             handsFree = p.getBoolean("handsFree", d.handsFree),
             weightUnit = enum("weightUnit", d.weightUnit),
@@ -131,6 +134,7 @@ class Prefs(context: Context) {
             .putBoolean("speak", s.speak)
             .putString("persona", s.persona.name)
             .putInt("voiceTurn", s.voiceTurn)
+            .putBoolean("aiVoice", s.aiVoice)
             .putBoolean("volumeKeyMic", s.volumeKeyMic)
             .putBoolean("handsFree", s.handsFree)
             .putString("weightUnit", s.weightUnit.name)

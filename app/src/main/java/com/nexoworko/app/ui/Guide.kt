@@ -69,6 +69,13 @@ object Guide {
             Line("my left knee hurts 6 out of 10", "vondt i venstre kne 6 av 10", "Also writes down how much"),
             Line("my shoulder is better", "skulderen min er bedre", "Removes the warning"),
         )),
+        Group("Just talk", listOf(
+            Line("I'm about to eat a bunch of ice cream", "jeg har så lyst på iskrem", "A friendly word and something small to do first"),
+            Line("I can't be bothered to train today", "jeg orker ikke å trene i dag", "Gets you started"),
+            Line("the scale won't move", "jeg går ikke ned i vekt lenger", "Weight, muscle and patience"),
+            Line("I'm proud of myself", "jeg er stolt av meg selv", "Somebody to share it with"),
+            Line("give me a pep talk", "motiver meg", "Any time. With an AI key it answers what you really said"),
+        )),
         Group("AI coach", needsAi = true, lines = listOf(
             Line("help me set up a workout routine for a beginner", "lag en treningsplan for en nybegynner", "Builds a week with a goal for every day"),
             Line("I want to lose weight", "jeg vil gå ned i vekt", "Advice and exercises"),
