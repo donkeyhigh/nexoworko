@@ -48,6 +48,10 @@ object Quotes {
         There's such a thing as too much horn talk and a fella ought to be aware of it.|Wayne|Letterkenny
         Love is a lot like a hockey game. You gotta keep your head up.|Reilly & Jonesy|Letterkenny
         I'm not gonna stop until you love me.|Shoresy|Shoresy
+        Dibs on digis!|Reilly & Jonesy|Letterkenny
+        Who brought the fucking rocket, boys?|Reilly & Jonesy|Letterkenny
+        Whose billet sister is a fucking rocket, boys?|Reilly & Jonesy|Letterkenny
+        Is she a rocket? She's a total rocket.|Reilly & Jonesy|Letterkenny
     """.trimIndent().lines().map { line -> line.split("|").let { Quote(it[0], it[1], it[2]) } }
 
     /** Same quote all day. Every quote appears once before any repeats; [skip] is how many times the user asked for another. */
