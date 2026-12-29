@@ -1,0 +1,50 @@
+package com.nexoworko.app.widget
+
+/** The page of the app a block comes from. */
+enum class WidgetPage(val label: String) { TRAIN("Train"), CALENDAR("Calendar"), EXERCISES("Exercises"), PROGRESS("Progress") }
+
+/** One thing a widget can show. Buttons act, the others inform. [w] and [h] are the size it gets when added. */
+enum class WidgetBlock(val label: String, val about: String, val button: Boolean, val page: WidgetPage, val w: Int, val h: Int) {
+    TALK("Talk", "opens the mic", true, WidgetPage.TRAIN, 2, 1),
+    START("Start", "or continue", true, WidgetPage.TRAIN, 2, 1),
+    SAME("Same set", "logs it again", true, WidgetPage.TRAIN, 2, 1),
+    PLAN("Plan", "starts a plan", true, WidgetPage.TRAIN, 2, 1),
+    LAST("Last workout", "or the one now", false, WidgetPage.TRAIN, 2, 1),
+    QUOTE("Quote", "tap for another", false, WidgetPage.TRAIN, 4, 1),
+    CALENDAR("Calendar", "days you trained", false, WidgetPage.CALENDAR, 4, 3),
+    EXERCISE("Exercise", "last and best set", false, WidgetPage.EXERCISES, 2, 1),
+    SEARCH("Find exercise", "opens the list", true, WidgetPage.EXERCISES, 2, 1),
+    WEEK("This week", "workouts and kilos", false, WidgetPage.PROGRESS, 2, 1),
+    STREAK("Streak", "weeks in a row", false, WidgetPage.PROGRESS, 2, 1),
+    RECORD("Latest record", "your newest best", false, WidgetPage.PROGRESS, 2, 1),
+    CHART("Kilos per week", "the last 8 weeks", false, WidgetPage.PROGRESS, 4, 2),
+}
+
+object WidgetLayout {
+    private const val MIN_ROW = 56
+    private const val MIN_CELL = 84
+
+    /**
+     * Arranges [blocks] in rows for a widget of [width] x [height] dp. Buttons share rows with buttons and facts with
+     * facts; a quote gets its own row while there is room. Blocks that do not fit are left out from the end.
+     */
+    fun rows(blocks: List<WidgetBlock>, width: Int, height: Int): List<List<WidgetBlock>> {
+        val maxRows = (height / MIN_ROW).coerceAtLeast(1)
+        val maxPerRow = (width / MIN_CELL).coerceIn(1, 4)
+        for (perRow in (if (width < 2 * MIN_CELL) 1 else 2).coerceAtMost(maxPerRow)..maxPerRow) {
+            group(blocks, perRow).let { if (it.size <= maxRows) return it }
+        }
+        // Too small for everything: ignore the grouping and fill what there is.
+        return blocks.take(maxRows * maxPerRow).chunked(maxPerRow)
+    }
+
+    private fun group(blocks: List<WidgetBlock>, perRow: Int): List<List<WidgetBlock>> {
+        val rows = mutableListOf<MutableList<WidgetBlock>>()
+        for (b in blocks) {
+            val row = rows.lastOrNull()
+            val fits = row != null && row.size < perRow && row[0].button == b.button && b != WidgetBlock.QUOTE && row[0] != WidgetBlock.QUOTE
+            if (fits) row!! += b else rows += mutableListOf(b)
+        }
+        return rows
+    }
+}

@@ -11,25 +11,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexoworko.app.BuildConfig
+import com.nexoworko.app.ai.ApiKeys
 import com.nexoworko.app.data.BackupProvider
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.VoiceLanguage
@@ -44,6 +51,9 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
     var note by remember { mutableStateOf("") }
     var aiStatus by remember { mutableStateOf<List<String>>(emptyList()) }
     var keysChanged by remember { mutableIntStateOf(0) }
+    var fetching by rememberSaveable { mutableStateOf(false) }
+    var guide by rememberSaveable { mutableStateOf(false) }
+    val links = LocalUriHandler.current
     var importing by remember { mutableStateOf<Uri?>(null) }
     val fileName = "nexoworko-${LocalDate.now()}.json"
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let { u -> vm.export(u) { m -> note = m } } }
@@ -51,14 +61,22 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
 
     fun paste(save: (String) -> Unit) {
-        val key = clipboard.getText()?.text?.trim().orEmpty()
-        // Keys are one unbroken string; anything else on the clipboard is a mistake.
-        if (key.length !in 20..300 || key.any { it.isWhitespace() }) { aiStatus = listOf("The clipboard does not hold an API key"); return }
+        val key = ApiKeys.clean(clipboard.getText()?.text) ?: run { aiStatus = listOf("No API key copied yet. Copy the whole key first"); return }
         save(key)
         keysChanged++
         aiStatus = listOf("Key saved. Testing…")
         vm.testAi { aiStatus = it }
     }
+
+    fun saveGemini(key: String) {
+        vm.setGeminiKey(key) { aiStatus = it }
+        keysChanged++
+        fetching = false
+    }
+
+    // Back from Google with a key copied: take it without another tap. Android only shares the clipboard with a focused app.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (focused && fetching) ApiKeys.find(clipboard.getText()?.text)?.let(::saveGemini) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Settings", onBack)
@@ -97,13 +115,42 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
         Text("Plain phrases are read by the app itself. If that fails, your words and a short recent log go to Gemini, then to the backup. Turning speech into text is done by Android's own speech service.", fontSize = 16.sp, color = Muted)
         val hasGemini = remember(keysChanged) { vm.hasGeminiKey() }
         val hasBackup = remember(keysChanged, s.backupProvider) { vm.hasBackupKey() }
-        BigButton(if (hasGemini) "✓ GEMINI KEY" else "PASTE GEMINI KEY", { paste(vm::setGeminiKey) }, Modifier.fillMaxWidth(), icon = Icons.Filled.ContentPaste, sub = if (hasGemini) "tap to replace from clipboard" else "copy it first, then tap")
+        if (hasGemini) BigButton(if (guide) "HIDE HELP" else "HOW TO GET A NEW KEY", { guide = !guide }, Modifier.fillMaxWidth(), fontSize = 17.sp, height = 60.dp)
+        if (!hasGemini || guide) Panel {
+            Text("Get your Gemini key", fontSize = 20.sp, fontWeight = FontWeight.Black)
+            listOf(
+                "Tap GET KEY. Google AI Studio opens.",
+                "Sign in with your Google account and accept the terms.",
+                "Tap Create API key, or use the one Google has made for you.",
+                "Copy the whole key.",
+                "Come back here. The app picks it up, or tap PASTE.",
+            ).forEachIndexed { i, step ->
+                Row(Modifier.padding(top = 8.dp)) {
+                    Text("${i + 1}", Modifier.width(28.dp), fontSize = 18.sp, fontWeight = FontWeight.Black, color = Accent)
+                    Text(step, fontSize = 17.sp)
+                }
+            }
+            Text(
+                "New keys usually start with AQ. and older ones with AIza. Both can be used, but Google turns down old keys marked Unrestricted. A new key can take a minute to start working. Keep it to yourself.",
+                Modifier.padding(vertical = 10.dp), fontSize = 15.sp, color = Muted,
+            )
+            BigButton("GET KEY", { if (runCatching { links.openUri(ApiKeys.GEMINI_PAGE) }.isSuccess) fetching = true else aiStatus = listOf("Open ${ApiKeys.GEMINI_PAGE} in a browser") }, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.OpenInNew, color = Accent, sub = "aistudio.google.com")
+        }
+        BigButton(
+            if (hasGemini) "✓ GEMINI KEY" else "PASTE GEMINI KEY",
+            { ApiKeys.clean(clipboard.getText()?.text)?.let(::saveGemini) ?: run { aiStatus = listOf("No API key copied yet. Copy the whole key first") } },
+            Modifier.fillMaxWidth(), icon = Icons.Filled.ContentPaste, sub = if (hasGemini) "tap to replace from clipboard" else "copy it first, then tap",
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BackupProvider.entries.forEach { p -> BigButton(p.label, { vm.changeSettings { it.copy(backupProvider = p) } }, Modifier.weight(if (p == BackupProvider.OPENROUTER) 1.4f else 1f), color = if (p == s.backupProvider) Accent else CardHigh, height = 64.dp, fontSize = 15.sp) }
         }
         BigButton(if (hasBackup) "✓ ${s.backupProvider.label.uppercase()} KEY" else "PASTE ${s.backupProvider.label.uppercase()} KEY", { paste(vm::setBackupKey) }, Modifier.fillMaxWidth(), icon = Icons.Filled.ContentPaste, sub = "backup if Gemini is down")
         if (hasGemini || hasBackup) BigButton("TEST AI", { aiStatus = listOf("Testing…"); vm.testAi { aiStatus = it } }, Modifier.fillMaxWidth())
         aiStatus.forEach { Text(it, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+
+        Heading("Home screen")
+        val context = androidx.compose.ui.platform.LocalContext.current
+        BigButton("WIDGETS", { context.startActivity(android.content.Intent(context, com.nexoworko.app.widget.WidgetActivity::class.java)) }, Modifier.fillMaxWidth(), sub = "add one or build your own")
 
         Heading("Your data")
         BigButton(if (s.backupUri != null) "✓ AUTO BACKUP" else "AUTO BACKUP", { auto.launch("nexoworko-backup.json") }, Modifier.fillMaxWidth(), sub = if (s.backupUri != null) "after every workout · tap to move" else "pick where to save after workouts")

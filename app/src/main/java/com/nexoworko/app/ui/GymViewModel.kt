@@ -16,6 +16,7 @@ import com.nexoworko.app.data.CustomExercise
 import com.nexoworko.app.data.CustomPlan
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.GymDao
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.Plan
@@ -41,6 +42,7 @@ import com.nexoworko.app.voice.Speaker
 import com.nexoworko.app.voice.VoiceInput
 import com.nexoworko.app.voice.endsHandsFree
 import com.nexoworko.app.voice.safeHandsFree
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,7 +81,33 @@ data class GymData(
     fun factor(id: String) = exerciseById[id]?.loadFactor ?: 1
     fun history(e: Exercise): List<SessionSummary> = Stats.history(e, setsByExercise[e.id].orEmpty(), sessionById)
     fun volume(sets: List<SetEntry>) = sets.filter { !it.warmup }.sumOf { it.weightKg * it.reps * factor(it.exerciseId) }
+
+    /** Follows last time's sets one by one until today differs from them, then repeats today's latest. */
+    fun sameAsLast(e: Exercise): SetEntry? {
+        val history = history(e)
+        val today = history.firstOrNull { it.sessionId == active?.id }?.sets.orEmpty()
+        val before = history.firstOrNull { it.sessionId != active?.id }?.sets.orEmpty()
+        val following = today.indices.all { i ->
+            before.getOrNull(i)?.let { b -> b.weightKg == today[i].weightKg && b.reps == today[i].reps && b.seconds == today[i].seconds } == true
+        }
+        return if (following) before.getOrNull(today.size) ?: today.lastOrNull() else today.lastOrNull()
+    }
 }
+
+private fun toExercise(c: CustomExercise): Exercise? {
+    val muscle = Muscle.entries.firstOrNull { it.name == c.muscle } ?: return null
+    val equipment = Equipment.entries.firstOrNull { it.name == c.equipment } ?: return null
+    return Catalog.custom(c.id, c.name, muscle, equipment)
+}
+
+private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
+
+private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, notes: List<VoiceNote>) =
+    GymData(true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan), notes)
+
+/** The same view of the database for the widgets, read once. */
+suspend fun GymDao.snapshot() =
+    gymData(allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(), allVoiceNotes())
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
 
@@ -116,6 +144,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val sfx = app.sfx
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private var thinking: Job? = null
+    private val restored = CompletableDeferred<kotlin.Unit>()
     private var handsFree: Job? = null
     private var handsFreeUntil = 0L
     /** Every write goes through here, so two quick taps cannot open two sessions. */
@@ -128,9 +157,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     val data: StateFlow<GymData> = combine(
         dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(), dao.voiceNotes(),
-    ) { sessions, sets, custom, plans, notes ->
-        GymData(true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan), notes)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
+        ::gymData,
+    ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
     private val parser: StateFlow<CommandParser> = combine(data, settings) { d, s -> d.exercises to (s.language == VoiceLanguage.NORWEGIAN) }
         .let { flow ->
@@ -147,17 +175,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             // Pick the plan up again after Android has closed the app mid-workout.
             d.active?.let { s -> ui.update { it.copy(plan = d.plans.firstOrNull { p -> p.name == s.name }) } }
             d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
+            restored.complete(kotlin.Unit)
             retryNotes()
         }
     }
 
-    private fun toExercise(c: CustomExercise): Exercise? {
-        val muscle = Muscle.entries.firstOrNull { it.name == c.muscle } ?: return null
-        val equipment = Equipment.entries.firstOrNull { it.name == c.equipment } ?: return null
-        return Catalog.custom(c.id, c.name, muscle, equipment)
-    }
-
-    private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
+    /** Waits until a running workout has been picked up again. */
+    suspend fun awaitRestored() = restored.await()
 
     /** Ends sessions nobody finished, at the time of their last set. */
     private suspend fun closeForgottenSessions() {
@@ -281,22 +305,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun logSame() {
         val d = data.value
         val e = d.exerciseById[ui.value.exerciseId] ?: return feedback("Pick an exercise first", problem = true)
-        val template = sameAsLast(d, e) ?: return feedback("No earlier ${e.name} to repeat", problem = true, speak = true)
+        val template = d.sameAsLast(e) ?: return feedback("No earlier ${e.name} to repeat", problem = true, speak = true)
         viewModelScope.launch {
             log(listOf(ParsedSet(e.id, template.weightKg, template.reps, template.seconds, template.distanceKm, template.warmup)))
         }
-    }
-
-    fun sameAsLast(d: GymData, e: Exercise): SetEntry? {
-        val history = d.history(e)
-        val active = d.active?.id
-        val today = history.firstOrNull { it.sessionId == active }?.sets.orEmpty()
-        val before = history.firstOrNull { it.sessionId != active }?.sets.orEmpty()
-        // Follow last time's sets one by one until today differs from it, then repeat today's latest.
-        val following = today.indices.all { i ->
-            before.getOrNull(i)?.let { b -> b.weightKg == today[i].weightKg && b.reps == today[i].reps && b.seconds == today[i].seconds } == true
-        }
-        return if (following) before.getOrNull(today.size) ?: today.lastOrNull() else today.lastOrNull()
     }
 
     private suspend fun log(parsed: List<ParsedSet>) {
@@ -673,7 +685,15 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun hasGeminiKey() = app.secrets.gemini != null
     fun hasBackupKey() = app.secrets.backupKey(settings.value.backupProvider) != null
-    fun setGeminiKey(v: String) { app.secrets.gemini = v; app.ai.forgetModels() }
+    /** Saves the key and tests it, with patience for a key Google has only just made. */
+    fun setGeminiKey(v: String, onResult: (List<String>) -> kotlin.Unit) = viewModelScope.launch {
+        app.secrets.gemini = v
+        app.ai.forgetModels()
+        onResult(listOf("Key saved. Testing…", "A brand new key can take a minute to start working"))
+        app.ai.waitForNewGeminiKey()
+        onResult(app.ai.test())
+        retryNotes()
+    }
     fun setBackupKey(v: String) { app.secrets.setBackupKey(settings.value.backupProvider, v); app.ai.forgetModels() }
     fun testAi(onResult: (List<String>) -> kotlin.Unit) = viewModelScope.launch {
         onResult(app.ai.test())

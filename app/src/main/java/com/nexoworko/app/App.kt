@@ -9,6 +9,11 @@ import com.nexoworko.app.data.Secrets
 import com.nexoworko.app.notify.Alarms
 import com.nexoworko.app.update.Updater
 import com.nexoworko.app.voice.Sfx
+import com.nexoworko.app.widget.Widgets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class App : Application() {
     val prefs by lazy { Prefs(this) }
@@ -21,6 +26,15 @@ class App : Application() {
 
     /** True while the app is on screen. */
     @Volatile var visible = false
+
+    /** Widgets are only seen when the app is not, so leaving the app is the moment to redraw them. */
+    fun refreshWidgets() {
+        CoroutineScope(Dispatchers.IO).launch {
+            // Lets a set or a finished workout reach the database first.
+            delay(300)
+            Widgets.drawAll(this@App)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">nexoworko</string>
+    <string name="widget_talk">Talk</string>
+    <string name="widget_talk_about">Opens the mic so you can say your set</string>
+    <string name="widget_start">Start workout</string>
+    <string name="widget_start_about">Starts or continues a workout</string>
+    <string name="widget_quick">Quick log</string>
+    <string name="widget_quick_about">Talk, or log the same set again</string>
+    <string name="widget_progress">Progress</string>
+    <string name="widget_progress_about">This week and your streak</string>
+    <string name="widget_quote">Quote of the day</string>
+    <string name="widget_quote_about">Tap it for another one</string>
+    <string name="widget_dashboard">Dashboard</string>
+    <string name="widget_dashboard_about">Buttons, progress and the quote in one</string>
+    <string name="widget_custom">Your own</string>
+    <string name="widget_custom_about">Choose what it shows</string>
 </resources>

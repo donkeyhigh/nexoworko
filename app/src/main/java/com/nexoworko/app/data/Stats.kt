@@ -145,6 +145,26 @@ object Stats {
         }
     }
 
+    /** Weeks in a row with training. This week only counts once it has a workout, but does not break the streak. */
+    fun weekStreak(days: List<LocalDate>, today: LocalDate): Int {
+        val weeks = days.map { it.weekStart() }.toSet()
+        val now = today.weekStart()
+        return generateSequence(if (now in weeks) now else now.minusWeeks(1)) { it.minusWeeks(1) }.takeWhile { it in weeks }.count()
+    }
+
+    /** The newest set that was heavier than everything before it in the same exercise. [sets] must be oldest first. */
+    fun latestRecord(sets: List<SetEntry>): SetEntry? {
+        val best = mutableMapOf<String, Double>()
+        var latest: SetEntry? = null
+        for (s in sets) {
+            if (s.warmup || s.weightKg <= 0 || s.reps < 1) continue
+            val old = best[s.exerciseId]
+            if (old != null && s.weightKg > old) latest = s
+            if (old == null || s.weightKg > old) best[s.exerciseId] = s.weightKg
+        }
+        return latest
+    }
+
     /** Suggests a heavier weight once every working set of the last session reached ten reps. */
     fun suggestWeight(last: SessionSummary?, exercise: Exercise): Double? {
         if (exercise.kind != Kind.WEIGHT) return null

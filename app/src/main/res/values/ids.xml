@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="widget_root" type="id" />
+    <item name="widget_row" type="id" />
+    <item name="widget_slot" type="id" />
+    <item name="widget_column" type="id" />
+    <item name="widget_cell" type="id" />
+    <item name="widget_icon" type="id" />
+    <item name="widget_title" type="id" />
+    <item name="widget_value" type="id" />
+    <item name="widget_sub" type="id" />
+</resources>

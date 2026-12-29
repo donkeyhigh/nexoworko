@@ -48,6 +48,99 @@
             </intent-filter>
         </activity>
 
+        <!-- Widgets enter here. Not exported, so other apps cannot open the mic or log sets. -->
+        <activity-alias
+            android:name=".WidgetEntry"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <activity
+            android:name=".widget.WidgetActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.TalkWidget"
+            android:exported="false"
+            android:label="@string/widget_talk">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_talk" />
+        </receiver>
+        <receiver
+            android:name=".widget.StartWidget"
+            android:exported="false"
+            android:label="@string/widget_start">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_start" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuickWidget"
+            android:exported="false"
+            android:label="@string/widget_quick">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick" />
+        </receiver>
+        <receiver
+            android:name=".widget.ProgressWidget"
+            android:exported="false"
+            android:label="@string/widget_progress">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_progress" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuoteWidget"
+            android:exported="false"
+            android:label="@string/widget_quote">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quote" />
+        </receiver>
+        <receiver
+            android:name=".widget.DashboardWidget"
+            android:exported="false"
+            android:label="@string/widget_dashboard">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dashboard" />
+        </receiver>
+        <receiver
+            android:name=".widget.CustomWidget"
+            android:exported="false"
+            android:label="@string/widget_custom">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_custom" />
+        </receiver>
+
         <receiver
             android:name=".notify.AlarmReceiver"
             android:exported="false" />

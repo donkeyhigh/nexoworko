@@ -183,7 +183,7 @@ private fun QuoteCard() {
     Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Show another quote") { skip++ }) {
         Text("Quote of the day", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
         Text("“${q.text}”", fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
-        Text("${q.who} · ${q.show}".takeIf { q.who != q.show } ?: q.who, fontSize = 16.sp, color = Accent)
+        Text(q.credit, fontSize = 16.sp, color = Accent)
     }
 }
 

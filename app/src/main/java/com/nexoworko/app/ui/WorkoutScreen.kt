@@ -109,7 +109,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
                 BigButton("SET DONE", vm::logFromButtons, Modifier.weight(2f), icon = Icons.Filled.Check, color = Accent, height = 96.dp, fontSize = 24.sp)
             }
         } else {
-            val same = exercise?.let { vm.sameAsLast(data, it) }
+            val same = exercise?.let { data.sameAsLast(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(
                     "SAME", vm::logSame, Modifier.weight(1.5f), icon = Icons.Filled.Repeat, height = 84.dp, fontSize = 22.sp,

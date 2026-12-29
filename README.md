@@ -13,6 +13,8 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
+- **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
+- **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Save as many setups as you like, edit them later, or copy one and change it.
 - **Backup**: automatic file after every workout, plus export and import.
 
 ## When something fails
@@ -30,7 +32,16 @@ Download the APK from [Releases](https://github.com/donkeyhigh/nexoworko/release
 
 Later versions install from inside the app: a blue **Update** button shows on the start screen, and Settings has **Check for update**. Version 1.0.0 lacks this, so replace it by hand once.
 
-AI is optional: copy a key from Google AI Studio (or the backup provider), then tap **Paste Gemini key** in Settings. Keys are encrypted on the phone and left out of Android's cloud backup.
+### Get a Gemini key (optional)
+
+1. Open Settings in the app and tap **Get key**, or go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+2. Sign in with a Google account and accept the terms.
+3. Tap **Create API key**, or use the one Google has made for you, and copy the whole key.
+4. Go back to the app. It picks the key up by itself; otherwise tap **Paste Gemini key**.
+
+Keys made since May 28, 2026 are a new type ("auth keys") and usually start with `AQ.`. Older keys usually start with `AIza` and still work if they are restricted to the Gemini API; Google rejects the ones marked *Unrestricted* in AI Studio. A new key can be rejected for about a minute after it is made, so the app keeps trying for a while.
+
+The backup provider's key is pasted the same way. Keys are encrypted on the phone and left out of Android's cloud backup.
 
 ## Privacy
 
@@ -70,4 +81,5 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 | `ai/` | AI client with failover and model ranking |
 | `notify/` | Rest timer and reminders |
 | `update/` | In-app update from GitHub Releases |
+| `widget/` | Home screen widgets and their setup screen |
 | `ui/` | View model and screens |

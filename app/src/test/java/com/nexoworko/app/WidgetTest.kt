@@ -1,0 +1,107 @@
+package com.nexoworko.app
+
+import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.Stats
+import com.nexoworko.app.widget.Design
+import com.nexoworko.app.widget.Setup
+import com.nexoworko.app.widget.Setups
+import com.nexoworko.app.widget.Tile
+import com.nexoworko.app.widget.WidgetBlock
+import com.nexoworko.app.widget.WidgetBlock.*
+import com.nexoworko.app.widget.WidgetLayout
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import kotlin.random.Random
+
+class WidgetTest {
+    private val dashboard = listOf(START, TALK, WEEK, LAST, QUOTE)
+
+    @Test fun `adapts to the size`() {
+        assertEquals(listOf(listOf(START, TALK), listOf(WEEK, LAST), listOf(QUOTE)), WidgetLayout.rows(dashboard, 320, 260))
+        assertEquals(dashboard.map { listOf(it) }, WidgetLayout.rows(dashboard, 100, 400))
+        assertEquals(listOf(listOf(TALK, SAME)), WidgetLayout.rows(listOf(TALK, SAME), 320, 70))
+        assertEquals(listOf(listOf(TALK)), WidgetLayout.rows(listOf(TALK, SAME), 70, 70))
+    }
+
+    @Test fun `never makes more rows than fit and keeps the first blocks`() {
+        for (w in 40..500 step 20) for (h in 40..600 step 20) {
+            val rows = WidgetLayout.rows(WidgetBlock.entries, w, h)
+            assertTrue(rows.isNotEmpty() && rows.all { it.isNotEmpty() })
+            assertTrue("$w x $h", rows.size <= maxOf(1, h / 56))
+            assertEquals(WidgetBlock.entries.take(rows.flatten().size), rows.flatten())
+        }
+    }
+
+    private fun Design.sound() = tiles.indices.all { i -> tiles.indices.all { j -> i == j || !tiles[i].overlaps(tiles[j]) } } &&
+        tiles.all { it.x >= 0 && it.y >= 0 && it.w > 0 && it.h > 0 && it.x + it.w <= Design.COLUMNS && it.y + it.h <= Design.MAX_ROWS }
+
+    @Test fun `a dropped tile stays where it was dropped and others make room`() {
+        val d = Design(listOf(Tile(TALK, 0, 0, 2, 1), Tile(START, 2, 0, 2, 1)))
+        val swapped = d.put(Tile(TALK, 2, 0, 2, 1), 0)!!
+        assertEquals(listOf(Tile(TALK, 2, 0, 2, 1), Tile(START, 0, 0, 2, 1)), swapped.tiles)
+        val big = d.put(Tile(TALK, 0, 0, 4, 2), 0)!!
+        assertEquals(Tile(TALK, 0, 0, 4, 2), big.tiles[0])
+        assertEquals(Tile(START, 0, 2, 2, 1), big.tiles[1])
+    }
+
+    @Test fun `fills up with small tiles and then says no`() {
+        var d = Design()
+        repeat(Design.COLUMNS * Design.MAX_ROWS) { d = d.add(Tile(WEEK, 0, 0, 1, 1))!! }
+        assertTrue(d.sound())
+        assertNull(d.add(Tile(WEEK, 0, 0, 1, 1)))
+        assertNull(d.put(Tile(WEEK, 0, 0, 2, 1), 0))
+    }
+
+    @Test fun `random editing never overlaps, loses or grows out of the grid`() {
+        val r = Random(7)
+        repeat(300) {
+            var d = Design()
+            repeat(25) {
+                val t = Tile(WidgetBlock.entries.random(r), r.nextInt(-1, 6), r.nextInt(-1, 9), r.nextInt(1, 6), r.nextInt(1, 5))
+                val index = d.tiles.indices.randomOrNull(r)?.takeIf { r.nextBoolean() }
+                val next = d.put(t, index) ?: return@repeat
+                assertTrue(next.sound())
+                assertEquals(d.tiles.size + if (index == null) 1 else 0, next.tiles.size)
+                d = next
+            }
+        }
+    }
+
+    @Test fun `size buttons go all the way up and down`() {
+        var t = Tile(QUOTE, 0, 0, 1, 1)
+        repeat(Design.SIZES.size - 1) { t = Design.nextSize(t, true)!!.let { (w, h) -> t.copy(w = w, h = h) } }
+        assertEquals(4 to 4, t.w to t.h)
+        assertNull(Design.nextSize(t, true))
+        repeat(Design.SIZES.size - 1) { t = Design.nextSize(t, false)!!.let { (w, h) -> t.copy(w = w, h = h) } }
+        assertEquals(1 to 1, t.w to t.h)
+    }
+
+    @Test fun `copies get their own name and setups survive saving`() {
+        assertEquals("Push 2", Setups.freeName("Push", listOf("Push")))
+        assertEquals("Push 3", Setups.freeName("Push 2", listOf("Push", "Push 2")))
+        val s = listOf(Setup("a", "Push", Design.STARTER))
+        assertEquals(s, Json.decodeFromString<List<Setup>>(Json.encodeToString(s)))
+    }
+
+    @Test fun `finds the newest record`() {
+        fun set(id: Long, exercise: String, kg: Double, warmup: Boolean = false) = SetEntry(id, 1, exercise, kg, 5, warmup = warmup, createdAt = id)
+        assertNull(Stats.latestRecord(listOf(set(1, "squat", 100.0))))
+        assertEquals(3L, Stats.latestRecord(listOf(set(1, "squat", 100.0), set(2, "bench", 60.0), set(3, "squat", 105.0), set(4, "bench", 60.0), set(5, "bench", 90.0, true)))!!.id)
+    }
+
+    @Test fun `counts weeks in a row`() {
+        val today = LocalDate.of(2026, 12, 29) // Tuesday
+        fun streak(vararg ago: Long) = Stats.weekStreak(ago.map { today.minusDays(it) }, today)
+        assertEquals(0, streak())
+        assertEquals(1, streak(0))
+        assertEquals(3, streak(0, 1, 7, 14))
+        assertEquals(2, streak(7, 14)) // nothing yet this week
+        assertEquals(0, streak(14))
+        assertEquals(1, streak(1, 14))
+    }
+}

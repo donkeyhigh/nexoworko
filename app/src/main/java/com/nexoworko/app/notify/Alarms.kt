@@ -14,6 +14,7 @@ import com.nexoworko.app.App
 import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ import java.time.temporal.ChronoUnit
 object Alarms {
     const val REST = "rest"
     const val DAILY = "daily"
+    const val WIDGETS = "widgets"
     private const val REST_CHANNEL = "rest_timer"
     private const val REMINDER_CHANNEL = "reminders"
 
@@ -101,6 +103,10 @@ class AlarmReceiver : BroadcastReceiver() {
         when (intent.action) {
             // A banner would cover the top buttons, so the open app only makes a sound.
             Alarms.REST -> if (app.visible) app.sfx.restOver() else Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.")
+            Alarms.WIDGETS -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch { try { Widgets.drawAll(context) } finally { pending.finish() } }
+            }
             Alarms.DAILY -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {

@@ -39,7 +39,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,7 +67,9 @@ import com.nexoworko.app.ui.NexoTheme
 import com.nexoworko.app.ui.SessionScreen
 import com.nexoworko.app.ui.SettingsScreen
 import com.nexoworko.app.ui.StatsScreen
+import com.nexoworko.app.ui.VoicePhase
 import com.nexoworko.app.ui.WorkoutScreen
+import com.nexoworko.app.widget.Widgets
 
 sealed interface Screen {
     data object Home : Screen
@@ -82,6 +86,7 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
     private val vm: GymViewModel by viewModels()
     private var workoutVisible = false
+    private var widgetAction by mutableStateOf<Intent?>(null)
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.micPressed()
@@ -90,6 +95,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A recreated activity gets its first intent again; that tap is already handled.
+        val replay = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!replay && Widgets.isEntry(intent)) widgetAction = intent
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         setContent { NexoTheme { CompositionLocalProvider(LocalContentColor provides Ink) { Root() } } }
@@ -98,6 +106,7 @@ class MainActivity : ComponentActivity() {
     /** Debug builds accept a phrase from adb, because the emulator has no usable microphone. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (Widgets.isEntry(intent)) widgetAction = intent
         if (BuildConfig.DEBUG) intent.getStringExtra("say")?.let { vm.handle(listOf(it)) }
     }
 
@@ -134,6 +143,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         (application as App).visible = false
         vm.stopListening()
+        (application as App).refreshWidgets()
     }
 
     @Composable
@@ -148,6 +158,30 @@ class MainActivity : ComponentActivity() {
 
         // Reopen the app straight into a running workout.
         LaunchedEffect(data.loaded) { if (data.active != null && stack.size == 1) go(Screen.Workout) }
+        LaunchedEffect(widgetAction, data.loaded) {
+            val action = widgetAction ?: return@LaunchedEffect
+            if (!data.loaded) return@LaunchedEffect
+            vm.awaitRestored()
+            val arg = action.data?.schemeSpecificPart.orEmpty()
+            val running = vm.data.value.active != null
+            val open: (List<Screen>) -> Unit = { stack.clear(); stack.addAll(it) }
+            when (action.action) {
+                Widgets.PROGRESS -> open(listOf(Screen.Progress))
+                Widgets.CALENDAR -> open(listOf(Screen.Calendar))
+                Widgets.EXERCISES -> open(listOf(Screen.Exercises))
+                // In the middle of a workout the exercise is something to do, not something to read about.
+                Widgets.EXERCISE -> if (arg in vm.data.value.exerciseById) {
+                    if (running) { open(listOf(Screen.Home, Screen.Workout)); vm.select(arg) } else open(listOf(Screen.Exercises, Screen.Detail(arg)))
+                }
+                else -> {
+                    if (!running) vm.startWorkout(fasted = false, plan = vm.data.value.plans.firstOrNull { action.action == Widgets.PLAN && it.id == arg })
+                    open(listOf(Screen.Home, Screen.Workout))
+                    if (action.action == Widgets.TALK && vm.ui.value.phase == VoicePhase.IDLE) mic()
+                    if (action.action == Widgets.SAME) vm.logSame()
+                }
+            }
+            widgetAction = null
+        }
         // A voice command can end the workout while its screen is open.
         LaunchedEffect(data.active == null) {
             if (data.loaded && data.active == null && ui.exerciseId == null && ui.plan == null && screen == Screen.Workout && stack.size > 1) {
