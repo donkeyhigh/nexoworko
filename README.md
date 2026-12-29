@@ -22,8 +22,8 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. Almost 190 built-in exercises, plus your own.
 - **Calendar plan and sync**: the calendar shows what to do each day until the goal. Turn on **Show in the phone's calendar** to copy workouts and plan to a calendar named nexoworko on the phone. It goes one way, touches no other calendars, and is removed when you turn it off.
-- **How to do it**: tap an exercise to see how it is done, with steps, what to avoid, and easier and harder versions of the home exercises. During a workout, tap **?** on the exercise card or say "how do I do a push-up".
-- **At home**: more than 40 exercises without equipment, each with a small animation. Find them under Exercises, **At home**. A built-in plan has the same name.
+- **How to do it**: tap an exercise to see how it is done, with a small animation, steps, what to avoid, and easier and harder versions of the home exercises. During a workout, tap **?** on the exercise card or say "how do I do a push-up".
+- **At home**: more than 40 exercises without equipment, for when you have no gym. Find them under Exercises, **At home**. A built-in plan has the same name.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
 - **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
 - **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead (you are asked whether you want help to get better or just want to avoid it, and a question goes straight to the AI coach), and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
@@ -98,7 +98,7 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 
 | Path (`app/src/main/java/com/nexoworko/app/`) | Contents |
 |---|---|
-| `data/` | Exercise catalog, technique texts (`HowTo.kt`), animated figures (`Moves.kt`), database, statistics, settings |
+| `data/` | Exercise catalog, technique texts (`HowTo.kt`), animated figures (`Moves.kt` at home, `GearMoves.kt` with equipment), database, statistics, settings |
 | `voice/` | Phrase parser, Norwegian translation, speech in and out, sound effects |
 | `ai/` | AI client with failover and model ranking |
 | `calendar/` | Copies workouts and plan to the phone's calendar |
