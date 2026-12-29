@@ -12,6 +12,9 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
 - **Records** trigger a full-screen celebration with sound and vibration.
+- **Goals**: say "my goal is 100 kilos in bench press", or tap **Set a goal** on the exercise. One goal per exercise, with what is left on the workout screen and under Progress, and a celebration when you reach it. "How far to my goal" reads it, "remove my goal" deletes it.
+- **Share the workout**: makes a picture with the day's lifts, records and reached goals, and hands it to the app you pick. Body weight, injuries and notes are never in it.
+- **Long answers** from the AI open over the exercise card, so all of the text can be read. Tap to close.
 - **Weight advice**: "Ready for 82.5 kg" after two or more sets of ten, and a lighter day when three sessions in a row brought nothing new.
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
@@ -28,7 +31,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes your own commands, widget setups, body weight, injuries, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, widget setups, body weight, injuries, pain notes and rests.
 
 ## When something fails
 
@@ -58,7 +61,7 @@ The backup provider's key is pasted the same way. Keys are encrypted on the phon
 
 ## Privacy
 
-The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
 
 ## Build
 
