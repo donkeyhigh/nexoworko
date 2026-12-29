@@ -46,8 +46,8 @@ class Sfx(context: Context) {
         buzz(longArrayOf(0, 60, 50, 120))
     }
 
+    /** Only felt. Sounds are for achievements. */
     fun restOver() {
-        play(ding)
         buzz(longArrayOf(0, 400, 150, 400))
     }
 

@@ -50,6 +50,7 @@ import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.data.formatSeconds
 import com.nexoworko.app.data.trim
+import com.nexoworko.app.voice.Persona
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,17 +90,30 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Settings", onBack)
 
+        Heading("Who talks back")
+        Persona.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { p -> Choice(p.label, p == s.persona, Modifier.weight(1f)) { vm.setPersona(p) } } }
+        }
+        Panel {
+            Text(s.persona.about, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("“${s.persona.sample}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
+        }
+        ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
+        if (s.speak) {
+            val voices = vm.voiceChoices(s.persona)
+            if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices on this phone")
+        }
+
         Heading("Voice language")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VoiceLanguage.entries.forEach { l -> Choice(l.label + if (l.needsAi) " (AI)" else "", l == s.language) { vm.changeSettings { it.copy(language = l) } } }
+            VoiceLanguage.entries.forEach { l -> Choice(l.label, l == s.language) { vm.changeSettings { it.copy(language = l) } } }
         }
-        Text("English and Norwegian work without AI. Languages marked (AI) need a key below. The app answers in English.", fontSize = 16.sp, color = Muted)
+        Text("What you speak. The app answers in English.", fontSize = 16.sp, color = Muted)
         BigButton("MY COMMANDS", onCommands, Modifier.fillMaxWidth(), sub = "your own words and short forms")
         BigButton("WHAT CAN I SAY?", onGuide, Modifier.fillMaxWidth(), sub = "everything the app understands")
-        ToggleTile("Talk back", s.speak, { on -> vm.changeSettings { it.copy(speak = on) } }, sub = "Reads your sets out loud")
         ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")
 
-        ToggleTile("Hands-free", s.handsFree, { on -> vm.changeSettings { it.copy(handsFree = on) } }, sub = if (s.language.needsAi) "Only in English and Norwegian" else "Mic opens when the rest is over")
+        ToggleTile("Hands-free", s.handsFree, { on -> vm.changeSettings { it.copy(handsFree = on) } }, sub = "Mic opens when the rest is over")
 
         // Android draws these itself, so the app can only point at the switch.
         val context = LocalContext.current

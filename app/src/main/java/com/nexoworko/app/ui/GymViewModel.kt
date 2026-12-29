@@ -80,6 +80,8 @@ import com.nexoworko.app.voice.Need
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParseContext
 import com.nexoworko.app.voice.ParsedSet
+import com.nexoworko.app.voice.Moment
+import com.nexoworko.app.voice.Persona
 import com.nexoworko.app.voice.SaidTime
 import com.nexoworko.app.voice.Shortcuts
 import com.nexoworko.app.voice.Speaker
@@ -358,6 +360,8 @@ data class WorkoutUi(
     /** The microphone opened by itself and keeps listening until a set is logged. */
     val handsFree: Boolean = false,
     val heard: String = "",
+    /** What the chosen voice adds in its own style, also when the sound is off. */
+    val line: String = "",
     val message: String = "",
     val problem: Boolean = false,
     val celebration: Celebration? = null,
@@ -631,7 +635,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startWorkout(fasted: Boolean, chosen: Plan? = null) {
         val plan = chosen?.let(data.value::fitted)
-        ui.update { it.copy(plan = plan, message = "", problem = false, batches = emptyList(), warmup = false) }
+        ui.update { it.copy(plan = plan, line = "", message = "", problem = false, batches = emptyList(), warmup = false) }
         viewModelScope.launch { ensureSession(fasted, plan?.name.orEmpty()) }
         (if (plan != null) plan.exerciseIds.firstOrNull() else data.value.let { d -> d.todos.firstOrNull { !d.isDone(it) }?.exerciseId })?.let(::select)
     }
@@ -645,12 +649,14 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFasted(session: Session, on: Boolean) = viewModelScope.launch { dao.update(session.copy(fasted = on)) }
 
-    fun finishWorkout() {
+    fun finishWorkout(aloud: Boolean = false) {
+        val line = if (data.value.active?.let { data.value.setsBySession[it.id] }.isNullOrEmpty()) "" else line(Moment.DONE)
+        if (aloud || line.isNotEmpty()) say("Workout saved. ${line.ifEmpty { "Great job." }}")
         endHandsFree()
         voice.cancel()
         stopRest()
         thinking?.cancel()
-        ui.update { WorkoutUi(celebration = it.celebration) }
+        ui.update { WorkoutUi(celebration = it.celebration, told = if (line.isEmpty()) null else Told("Workout saved. $line", undo = false)) }
         viewModelScope.launch {
             writes.withLock {
                 for (s in dao.openSessions()) {
@@ -1029,7 +1035,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 reps = listed?.reps?.takeIf { r -> r > 0 } ?: target?.reps?.takeIf { r -> r > 0 } ?: last?.reps?.takeIf { r -> r > 0 } ?: 8,
                 seconds = listed?.seconds?.takeIf { s -> s > 0 } ?: target?.seconds?.takeIf { s -> s > 0 } ?: last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
                 distance = listed?.distanceKm ?: last?.distanceKm ?: 0.0,
-                draft = null, warmup = false, message = warning.orEmpty(), heard = "", problem = warning != null, teach = null,
+                draft = null, warmup = false, line = "", message = warning.orEmpty(), heard = "", problem = warning != null, teach = null,
             )
         }
     }
@@ -1173,11 +1179,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(celebration = Celebration(goalExercise.name, big?.takeIf { b -> b.second.id == set.id }?.third.orEmpty().filter { t -> t.big }, set.describe(goalExercise.kind), "You said it. You did it.", Quotes.forRecords.random(), "GOAL REACHED"))
                 }
                 sfx.bigRecord()
-                viewModelScope.launch { delay(1700); say("Goal reached! ${goalExercise.name}. You said it, you did it.") }
+                viewModelScope.launch { delay(1700); say("Goal reached! ${goalExercise.name}. ${line(Moment.RECORD).ifEmpty { "You said it, you did it." }}") }
             }
             feedback("✓ $summary · Goal reached!$planned", speak = !settings.value.celebrate)
         } else if (big != null && settings.value.celebrate) {
-            val line = HYPE.random()
+            val line = line(Moment.RECORD).ifEmpty { HYPE.random() }
             ui.update {
                 it.copy(celebration = Celebration(big.first.name, big.third.filter { t -> t.big }, big.second.describe(big.first.kind), line, Quotes.forRecords.random()))
             }
@@ -1189,12 +1195,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             ui.update { it.copy(celebration = Celebration(finished.title, emptyList(), "Everything done", "That is ${finished.name} in the bag.", Quotes.forRecords.random(), "DAILY GOAL REACHED")) }
             sfx.bigRecord()
             feedback("✓ $summary$planned")
-            viewModelScope.launch { delay(1700); say("That was everything on the plan. Well done!") }
+            viewModelScope.launch { delay(1700); say("That was everything on the plan. ${line(Moment.RECORD).ifEmpty { "Well done!" }}") }
         } else if (records.isNotEmpty()) {
             sfx.smallRecord()
-            feedback("✓ $summary · Rep record!$planned", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!")
+            feedback("✓ $summary · Rep record!$planned", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!", line = line(Moment.RECORD))
         } else {
-            feedback("✓ $summary$planned", speak = true, spoken = spoken(last, e, parsed.size))
+            feedback("✓ $summary$planned", speak = true, spoken = spoken(last, e, parsed.size), line = line(Moment.SET))
         }
         if (quiet) backupSoon()
         if (ticked || quiet) return
@@ -1202,9 +1208,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val partner = d.partner(e.id)
         if (partner != null && !last.warmup) {
             val done = ui.value.message
+            val line = ui.value.line
             select(partner.id)
             val pain = ui.value.message
-            feedback("$done · now ${partner.name}" + if (pain.isEmpty()) "" else ". $pain", problem = pain.isNotEmpty())
+            feedback("$done · now ${partner.name}" + if (pain.isEmpty()) "" else ". $pain", problem = pain.isNotEmpty(), shown = line)
             // Straight on to the second exercise; rest when both are done.
             if (e.id == pair.first()) { stopRest(); startHandsFree(afterSignal = true) } else startRest(pair.maxOf(::restFor))
         } else if (e.kind != Kind.CARDIO && !last.warmup) startRest(restFor(e.id))
@@ -1260,7 +1267,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The countdown reached zero on screen. The alarm makes the noise. */
     fun restElapsed() {
-        ui.update { it.copy(restEndsAt = null) }
+        val line = line(Moment.NEXT)
+        ui.update { it.copy(restEndsAt = null, line = line) }
+        if (line.isNotEmpty()) say(line)
         startHandsFree(afterSignal = true)
     }
 
@@ -1284,8 +1293,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private fun startHandsFree(afterSignal: Boolean) {
         val s = settings.value
         val allowed = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        // Languages that need the AI would send every overheard word to it.
-        if (!s.handsFree || s.language.needsAi || !allowed || !app.visible || ui.value.phase != VoicePhase.IDLE) return
+        if (!s.handsFree || !allowed || !app.visible || ui.value.phase != VoicePhase.IDLE) return
         handsFreeUntil = System.currentTimeMillis() + HANDS_FREE_MS
         ui.update { it.copy(handsFree = true, message = "Do your set, then say it", problem = false, heard = "") }
         // The rest signal must not be the first thing the microphone hears.
@@ -1365,7 +1373,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 if (silence) return listenAgain(250)
                 endHandsFree()
             }
-            ui.update { it.copy(phase = if (retrying) VoicePhase.LISTENING else VoicePhase.IDLE, message = message, problem = !retrying) }
+            ui.update { it.copy(phase = if (retrying) VoicePhase.LISTENING else VoicePhase.IDLE, line = "", message = message, problem = !retrying) }
         }
     }
 
@@ -1373,7 +1381,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         endHandsFree()
         speaker.stop()
         dismissCelebration()
-        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", message = "", problem = false, teach = null) }
+        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", line = "", message = "", problem = false, teach = null) }
         voice.start(settings.value.language.tag, listener)
     }
 
@@ -1418,7 +1426,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 if (ui.value.phase == VoicePhase.THINKING) ui.update { it.copy(phase = VoicePhase.IDLE) }
                 return@launch
             }
-            val command = answered(alternatives) ?: followed(alternatives) ?: if (settings.value.language.needsAi) Command.Unclear else withContext(Dispatchers.Default) {
+            val command = answered(alternatives) ?: followed(alternatives) ?: withContext(Dispatchers.Default) {
                 // Only trust a lower-ranked alternative when it is a complete set or a command.
                 val all = alternatives.map { parser.value.parse(it, ctx) }
                 all.first().takeIf { it !is Command.Unclear && it !is Command.Select } ?: all.firstOrNull { it is Command.Log } ?: all.first()
@@ -1482,7 +1490,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         Shortcuts.find(words, data.value.commands)?.command ?: CustomCommand(phrases = words)
 
     /** What the app does with these words when no own command takes them. */
-    fun builtIn(phrase: String): Command = if (settings.value.language.needsAi) Command.Unclear else parser.value.parse(phrase, parseContext())
+    fun builtIn(phrase: String): Command = parser.value.parse(phrase, parseContext())
 
     /** Saves it, then reads the words that were kept for later once more. */
     fun saveCommand(c: CustomCommand) {
@@ -1574,7 +1582,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun dropDraft() {
         stopListening()
         speaker.stop()
-        ui.update { it.copy(draft = null, message = "", problem = false) }
+        ui.update { it.copy(draft = null, line = "", message = "", problem = false) }
     }
 
     private fun answered(alternatives: List<String>): Command? = ui.value.draft?.let { d -> alternatives.firstNotNullOfOrNull { parser.value.answer(it, d) } }
@@ -1721,7 +1729,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             Command.Same -> if (atLog) logAgain() else logSame()
             Command.Undo -> undo()
             Command.Next -> nextExercise()
-            Command.Finish -> if (atLog && d.active == null) feedback("Everything is saved already", speak = true) else { finishWorkout(); say("Workout saved. Great job.") }
+            Command.Finish -> if (atLog && d.active == null) feedback("Everything is saved already", speak = true) else finishWorkout(aloud = true)
             Command.Unclear -> askAi(text)
         }
     }
@@ -1772,7 +1780,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 } else feedback(r.answer.reply.orEmpty(), speak = true)
                 viewModelScope.launch { retryNotes() }
             }
-            AiResult.NotUnderstood -> if (!askName(text)) feedback("Didn't get that. Try \"bench press ${Units.example}\"", problem = true, speak = true, spoken = "Didn't get that. Say it again", teach = heard)
+            AiResult.NotUnderstood -> if (!askName(text)) feedback("Didn't get that. Try \"bench press ${Units.example}\"", problem = true, speak = true, spoken = if (settings.value.persona.chatty) "Didn't get that" else "Didn't get that. Say it again", teach = heard, line = line(Moment.LOST))
             is AiResult.Unavailable -> if (askName(text)) Unit else if (heard.any { it.isDigit() }) {
                 // It sounded like a set, so keep the words.
                 val session = if (atLog) sessionAt(System.currentTimeMillis()) else ensureSession()
@@ -1810,14 +1818,29 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteNote(id: Long) = viewModelScope.launch { dao.deleteNote(id) }
 
-    private fun feedback(text: String, speak: Boolean = false, problem: Boolean = false, spoken: String = text, teach: String? = null) {
-        ui.update { it.copy(message = text, problem = problem, teach = teach?.let(Shortcuts::teachable)?.ifEmpty { null }) }
-        if (speak) say(spoken)
+    private fun feedback(text: String, speak: Boolean = false, problem: Boolean = false, spoken: String = text, teach: String? = null, line: String = "", /** Only written, because it was said a moment ago. */ shown: String = line) {
+        ui.update { it.copy(message = text, line = shown, problem = problem, teach = teach?.let(Shortcuts::teachable)?.ifEmpty { null }) }
+        if (speak) say(if (line.isEmpty()) spoken else "${spoken.trimEnd('.', '!')}. $line")
     }
 
     private fun say(text: String) {
-        if (settings.value.speak && ui.value.phase != VoicePhase.LISTENING) speaker.say(text)
+        if (settings.value.speak && ui.value.phase != VoicePhase.LISTENING) settings.value.let { speaker.say(text, it.persona, it.voiceTurn) }
     }
+
+    private var lastLine = ""
+    /** What the chosen voice has to say about [m]. Empty for the plain ones. */
+    private fun line(m: Moment) = settings.value.persona.line(m, lastLine).also { lastLine = it }
+
+    /** Changes the voice and lets it be heard, unless the sound is off. */
+    fun setPersona(p: Persona, turn: Int = 0) {
+        changeSettings { it.copy(persona = p, voiceTurn = turn) }
+        lastLine = p.sample
+        say(p.sample)
+    }
+    /** How many voices on the phone suit [p]. */
+    fun voiceChoices(p: Persona): Int = speaker.choices(p)
+
+    fun setSpeak(on: Boolean) { if (!on) speaker.stop(); changeSettings { it.copy(speak = on) } }
 
     // ---- Coach and week plan ---------------------------------------------------------------------------------------
 

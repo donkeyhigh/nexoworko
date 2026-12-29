@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +68,12 @@ private const val SHOWN = 5
 @Composable
 fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
+    val settings by vm.settings.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val draft = ui.draft
         if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.fillMaxWidth().height(250.dp))
-        // The bar at the bottom says what was logged, with a way back.
-        else Feedback(if (ui.message.startsWith("✓")) ui.copy(message = "") else ui, onTeach, onGuide, { writing = true }, {}, null, hint = "Say what you did: \"bench press ${Units.example}\"")
+        // The bar at the bottom says what was logged, with a way back. It stays away while a workout runs.
+        else Feedback(if (data.active == null && ui.message.startsWith("✓")) ui.copy(message = "") else ui, onTeach, onGuide, { writing = true }, {}, null, hint = "Say what you did: \"bench press ${Units.example}\"", chatty = settings.persona.chatty)
         MicButton(ui, onMic, Modifier.fillMaxWidth().height(172.dp), idle = "LOG WHAT YOU DID", small = "\"yesterday at 6 pm\" works too")
         val often = remember(data) { data.often(8) }
         if (often.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

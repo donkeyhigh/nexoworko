@@ -4,7 +4,6 @@ import com.nexoworko.app.data.VoiceLanguage
 
 /** Everything worth saying. The tests read every line through the parser, so this list cannot promise too much. */
 object Guide {
-    /** [english] is also what the app shows when the voice language has no words of its own here. */
     data class Line(val english: String, val norwegian: String, val does: String)
     data class Group(val title: String, val lines: List<Line>, val needsAi: Boolean = false)
 

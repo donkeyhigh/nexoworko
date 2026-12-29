@@ -317,7 +317,6 @@ fun GuideScreen(data: GymData, settings: Settings, onBack: () -> Unit, onCommand
             query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = fieldText, shape = fieldShape, placeholder = { Text("Search, for example rest", fontSize = 20.sp) },
             trailingIcon = { if (query.isNotEmpty()) IconTile(Icons.Filled.Close, "Clear", { query = "" }, color = Color.Transparent) },
         )
-        if (settings.language.needsAi) Text("In ${settings.language.label} the AI translates, so say it your own way. These are the English ones.", fontSize = 16.sp, color = Muted)
         if (own.isNotEmpty()) {
             Heading("My commands")
             own.forEach { c ->

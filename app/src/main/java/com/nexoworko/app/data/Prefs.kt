@@ -4,19 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.nexoworko.app.voice.Persona
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Languages the parser reads itself work without any AI key. The others need the AI to translate. */
-enum class VoiceLanguage(val tag: String, val label: String, val needsAi: Boolean = false) {
+/** The languages the app understands by itself. */
+enum class VoiceLanguage(val tag: String, val label: String) {
     ENGLISH_US("en-US", "English (US)"),
     ENGLISH_UK("en-GB", "English (UK)"),
     NORWEGIAN("nb-NO", "Norwegian"),
-    SWEDISH("sv-SE", "Swedish", true),
-    DANISH("da-DK", "Danish", true),
-    GERMAN("de-DE", "German", true),
-    SPANISH("es-ES", "Spanish", true),
-    FRENCH("fr-FR", "French", true),
 }
 
 enum class BackupProvider(val label: String, val baseUrl: String) {
@@ -27,7 +23,11 @@ enum class BackupProvider(val label: String, val baseUrl: String) {
 
 data class Settings(
     val language: VoiceLanguage = VoiceLanguage.ENGLISH_US,
+    /** Off only takes the sound away. What the voice would say is still written. */
     val speak: Boolean = true,
+    val persona: Persona = Persona.WOMAN,
+    /** Which of the phone's suitable voices, counted from the best. */
+    val voiceTurn: Int = 0,
     val volumeKeyMic: Boolean = true,
     /** Open the microphone by itself when the rest is over. */
     val handsFree: Boolean = true,
@@ -94,6 +94,8 @@ class Prefs(context: Context) {
         return Settings(
             language = enum("language", d.language),
             speak = p.getBoolean("speak", d.speak),
+            persona = enum("persona", d.persona),
+            voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
             handsFree = p.getBoolean("handsFree", d.handsFree),
             weightUnit = enum("weightUnit", d.weightUnit),
@@ -127,6 +129,8 @@ class Prefs(context: Context) {
         p.edit()
             .putString("language", s.language.name)
             .putBoolean("speak", s.speak)
+            .putString("persona", s.persona.name)
+            .putInt("voiceTurn", s.voiceTurn)
             .putBoolean("volumeKeyMic", s.volumeKeyMic)
             .putBoolean("handsFree", s.handsFree)
             .putString("weightUnit", s.weightUnit.name)

@@ -27,6 +27,7 @@ import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.ui.MonthReport
 import com.nexoworko.app.ui.snapshot
+import com.nexoworko.app.voice.Moment
 import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +57,16 @@ object Alarms {
     const val UNDO = "undo"
     private const val WORKOUT = "workout"
     private const val WORKOUT_CHANNEL = "workout"
-    private const val REST_CHANNEL = "rest_timer"
-    private const val REMINDER_CHANNEL = "reminders"
+    // A channel keeps the sound it was made with, so the silent ones have new names.
+    private const val REST_CHANNEL = "rest_silent"
+    private const val REMINDER_CHANNEL = "reminders_silent"
+    private const val GOAL_CHANNEL = "goals"
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
+        listOf("rest_timer", "reminders").forEach(nm::deleteNotificationChannel)
         nm.createNotificationChannel(NotificationChannel(REST_CHANNEL, "Rest timer", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 400, 150, 400)
         })
@@ -71,7 +76,12 @@ object Alarms {
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
-        nm.createNotificationChannel(NotificationChannel(REMINDER_CHANNEL, "Workout reminders", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(REMINDER_CHANNEL, "Reminders and reports", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            setSound(null, null)
+            enableVibration(true)
+        })
+        // Reaching a goal is the only thing here that makes a sound.
+        nm.createNotificationChannel(NotificationChannel(GOAL_CHANNEL, "Goals reached", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     private fun intent(c: Context, action: String) = PendingIntent.getBroadcast(
@@ -192,7 +202,7 @@ object Alarms {
 
     fun notify(c: Context, tag: String, title: String, text: String) {
         val open = if (tag == FAST) Widgets.fasting(c) else if (tag == MONTHLY) Widgets.lastMonth(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, if (tag == REST) REST_CHANNEL else REMINDER_CHANNEL)
+        val n = NotificationCompat.Builder(c, when (tag) { REST -> REST_CHANNEL; FAST -> GOAL_CHANNEL; else -> REMINDER_CHANNEL })
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(c.getColor(R.color.accent))
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -255,9 +265,9 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as App
         when (intent.action) {
-            // A banner would cover the top buttons, so the open app only makes a sound.
+            // A banner would cover the top buttons, so the open app only vibrates.
             Alarms.REST -> if (app.visible) app.sfx.restOver() else {
-                if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.")
+                if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", app.prefs.settings.value.persona.line(Moment.NEXT).ifEmpty { "Next set. You've got this." })
                 gym(app) { restOver() }
             }
             Alarms.SAME -> gym(app) { logSame() }

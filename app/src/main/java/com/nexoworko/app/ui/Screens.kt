@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
@@ -136,7 +138,15 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
     Page {
-        item { Title("nexoworko") { IconTile(Icons.Filled.Settings, "Settings", onSettings) } }
+        item {
+            val s by vm.settings.collectAsStateWithLifecycle()
+            Title("nexoworko") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconTile(if (s.speak) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, if (s.speak) "Mute the voice" else "Let the voice talk", { vm.setSpeak(!s.speak) }, tint = if (s.speak) Ink else Muted)
+                    IconTile(Icons.Filled.Settings, "Settings", onSettings)
+                }
+            }
+        }
         item { UpdateCard(vm, always = false) }
         item(key = "log") { LogPanel(vm, data, ui, picked, onPicked, onMic, onTeach, onGuide, onSession, onLog) }
         item {

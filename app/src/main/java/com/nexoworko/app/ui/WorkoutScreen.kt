@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -136,7 +137,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         Box {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExerciseCard(vm, data, exercise, onPick, onInjuries, onHow) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
-                Feedback(ui, onTeach, onGuide, { writing = true }, { long = true }, if (long) ({ open = true }) else null)
+                Feedback(ui, onTeach, onGuide, { writing = true }, { long = true }, if (long) ({ open = true }) else null, chatty = settings.persona.chatty)
             }
             val draft = ui.draft
             if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.matchParentSize())
@@ -379,7 +380,7 @@ private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, onWrite: () -> 
 }
 
 @Composable
-internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onWrite: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?, hint: String = "Say \"${Units.example}\" · more ›") {
+internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onWrite: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?, hint: String = "Say \"${Units.example}\" · more ›", chatty: Boolean = false) {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
@@ -389,17 +390,21 @@ internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> U
     val hinting = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
     Row(
-        Modifier.fillMaxWidth().height(64.dp)
+        Modifier.fillMaxWidth().height(if (chatty) 92.dp else 64.dp)
             .then(if (hinting) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier)
             .then(if (onOpen != null && ui.phase == VoicePhase.IDLE) Modifier.clickable(onClickLabel = "Read all of it", onClick = onOpen) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text, Modifier.weight(1f), fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        val line = ui.line.takeIf { ui.phase == VoicePhase.IDLE || ui.handsFree && ui.heard.isEmpty() }.orEmpty()
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (line.isEmpty() || ui.message.isNotEmpty()) Text(
+            text, fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             color = if (ui.problem) Warm else if (hinting) Muted else Ink,
-            maxLines = if (teach != null) 3 else 2, overflow = TextOverflow.Ellipsis,
+            maxLines = if (teach != null && line.isEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (ui.phase == VoicePhase.IDLE && it.hasVisualOverflow) onTooLong() },
         )
+        if (line.isNotEmpty()) Text(line, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, color = Cool, textAlign = TextAlign.Center, maxLines = if (ui.message.isEmpty()) 4 else 2, overflow = TextOverflow.Ellipsis)
+        }
         if (teach != null) BigButton("TEACH", { onTeach(teach) }, height = 64.dp, fontSize = 16.sp, color = Accent)
         IconTile(Icons.Filled.Keyboard, "Write instead", onWrite)
     }

@@ -11,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import java.util.Locale
 
 /** Wraps Android speech recognition. Call from the main thread only. */
@@ -118,7 +119,6 @@ class Speaker(context: Context) {
         if (status != TextToSpeech.SUCCESS) return
         tts.language = Locale.US
         tts.setAudioAttributes(attributes)
-        tts.setSpeechRate(1.1f)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
             override fun onDone(id: String?) { audio.abandonAudioFocusRequest(focus) }
@@ -129,8 +129,30 @@ class Speaker(context: Context) {
         ready = true
     }
 
-    fun say(text: String) {
+    private var dressed: Pair<Persona, Int>? = null
+
+    /** Voices on the phone itself, so they also work without network. */
+    private fun suited(p: Persona): List<Voice> {
+        val all = runCatching { tts.voices }.getOrNull().orEmpty()
+            .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }.associateBy { it.name }
+        return Voices.suited(p, all.keys).map(all::getValue)
+    }
+
+    fun choices(p: Persona): Int = if (ready) suited(p).size else 0
+
+    private fun dress(p: Persona, turn: Int) {
+        if (dressed == p to turn) return
+        val fits = suited(p)
+        if (fits.isEmpty()) tts.language = Locale.US else tts.voice = fits[turn.mod(fits.size)]
+        // Without a man on the phone, the usual voice is lowered instead.
+        tts.setPitch(if (fits.isEmpty() && !p.female) p.pitch * 0.75f else p.pitch)
+        tts.setSpeechRate(p.rate)
+        dressed = p to turn
+    }
+
+    fun say(text: String, persona: Persona, turn: Int) {
         if (!ready) return
+        dress(persona, turn)
         audio.requestAudioFocus(focus)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nexoworko")
     }

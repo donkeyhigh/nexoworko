@@ -68,6 +68,8 @@ class AiClient(
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(14, TimeUnit.SECONDS)
         .build(),
+    /** The character that answers, as in [com.nexoworko.app.voice.Persona.style]. */
+    private val style: () -> String = { "" },
 ) {
     /** A whole week takes the AI far longer to write than one set. */
     private val patient = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()
@@ -92,7 +94,7 @@ class AiClient(
         talk: String = "",
     ): AiResult {
         if (!configured) return AiResult.Unavailable("No AI key in Settings")
-        val system = prompt(exercises, currentExercise, recent, talk)
+        val system = prompt(exercises, currentExercise, recent, talk) + acting(style())
         val errors = mutableListOf<String>()
         val raw = withContext(Dispatchers.IO) {
             withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors) ?: askBackup(system, text, errors) }
@@ -104,7 +106,7 @@ class AiClient(
     /** The answer, or null with the reason there is none. */
     suspend fun coach(text: String, exercises: List<Exercise>, facts: CoachFacts, unsafe: (Exercise) -> Boolean, instead: (Exercise) -> List<Exercise>): Pair<CoachReply?, String> {
         if (!configured) return null to "No AI key in Settings"
-        val system = Coach.prompt(exercises, facts)
+        val system = Coach.prompt(exercises, facts) + acting(style())
         val errors = mutableListOf<String>()
         val raw = withContext(Dispatchers.IO) {
             withTimeoutOrNull(COACH_TIMEOUT_MS) { askGemini(system, text, errors, patient) ?: askBackup(system, text, errors, patient) }
@@ -244,6 +246,13 @@ class AiClient(
         private const val TOTAL_TIMEOUT_MS = 30_000L
         private const val COACH_TIMEOUT_MS = 100_000L
         private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+        /** Gives "reply" a character, but never where it matters that the words are plain. */
+        internal fun acting(style: String) = if (style.isEmpty()) "" else "\n" + """
+            Write "reply", and nothing else in the JSON, in the voice of this made-up character: $style.
+            Facts, numbers, limits on length and safety rules stay exactly as above. Drop the character completely and be plain and kind when it is about pain, injury,
+            illness, body weight, food or feelings, or if the user seems young.
+        """.trimIndent()
 
         /** Checks everything the AI says against the catalog and sane limits. Null means unusable. */
         internal fun parseReply(raw: String, validIds: Set<String>, source: String): AiAnswer? {
