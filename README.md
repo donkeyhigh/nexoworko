@@ -11,6 +11,9 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Hands-free**: when the rest is over the microphone opens by itself and keeps listening, for up to three minutes, until the set is logged. Speech it does not understand is ignored and never sent to the AI. Can be turned off in Settings.
 - **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
+- **AI coach**: ask "help me set up a workout routine for a beginner" or "my back hurts, what should I do". It answers with advice or a plan for the whole week, with a goal for every day, and lets you choose between exercises by tap or voice. Exercises that load a reported injury are swapped or left out. Needs an AI key. Not medical advice.
+- **My week**: today's goal on the start screen, one tap to start the day's workout, and every exercise can be changed.
+- **Body goals**: write down weight, waist and other measurements, now and wanted. Pick an effort (low, medium, high, intense) to see about how long it takes, or an end date to see what it takes per day, week and month. Goals that are too fast or below a healthy weight are turned down. The app makes the week plan from the goal, with or without AI. Find it under Progress or say "body goals". The times are rough estimates.
 - **Records** trigger a full-screen celebration with sound and vibration.
 - **Goals**: say "my goal is 100 kilos in bench press", or tap **Set a goal** on the exercise. One goal per exercise, with what is left on the workout screen and under Progress, and a celebration when you reach it. "How far to my goal" reads it, "remove my goal" deletes it.
 - **Share the workout**: makes a picture with the day's lifts, records and reached goals, and hands it to the app you pick. Body weight, injuries and notes are never in it.
@@ -18,9 +21,10 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Weight advice**: "Ready for 82.5 kg" after two or more sets of ten, and a lighter day when three sessions in a row brought nothing new.
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
+- **Calendar plan and sync**: the calendar shows what to do each day until the goal. Turn on **Show in the phone's calendar** to copy workouts and plan to a calendar named nexoworko on the phone. It goes one way, touches no other calendars, and is removed when you turn it off.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
 - **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
-- **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead, and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
+- **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead (you are asked whether you want help to get better or just want to avoid it, and a question goes straight to the AI coach), and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
 - **Pain notes** on a single exercise, shown the next time you do it.
 - **Body weight**: say "I weigh 82.5 kilos". Progress shows it over time and against your big lifts.
 - **Backgrounds**: twelve gym pictures behind the app under light frost, a new one every hour.
@@ -31,7 +35,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, widget setups, body weight, injuries, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, widget setups, week plan, body goals, measurements, body weight, injuries, pain notes and rests.
 
 ## When something fails
 
@@ -61,7 +65,7 @@ The backup provider's key is pasted the same way. Keys are encrypted on the phon
 
 ## Privacy
 
-The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. The AI coach also sends your week plan and what hurts, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
 
 ## Build
 
@@ -95,6 +99,7 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 | `data/` | Exercise catalog, database, statistics, settings |
 | `voice/` | Phrase parser, Norwegian translation, speech in and out, sound effects |
 | `ai/` | AI client with failover and model ranking |
+| `calendar/` | Copies workouts and plan to the phone's calendar |
 | `notify/` | Rest timer and reminders |
 | `update/` | In-app update from GitHub Releases |
 | `widget/` | Home screen widgets and their setup screen |
