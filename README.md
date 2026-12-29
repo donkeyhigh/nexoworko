@@ -4,6 +4,13 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 
 ## What it does
 
+- **Log what is done** on the start screen, without starting a workout: say it, or tap one of the exercises you do most, filled in with the last weight and reps. It is saved at once and listed under **Done today**. Tap any number of sets, reps or weight to change it, or **Undo** within a few seconds.
+- **Any time**: "yesterday at 6 pm I did bench press 80 kilos 8 reps", "two hours ago", "this morning" or "on Monday". Without a time of day it goes with what you did that day, or at 17:00.
+- **Workouts make themselves**: sets less than two hours apart belong together, and a longer break starts a new workout, so a day can have several. Each one shows its clock times in the calendar. Workouts started from two different plans are kept apart.
+- **Log or add** on every exercise: fill in sets, reps and weight, then **Already completed** (now, or a day and time you set) or **Add to** today's list, a fixed day of the week or a plan. What is done counts in the log, records and statistics whether it was planned or not.
+- **Log it again**: copy an earlier workout to now or another day.
+- **Learns your words**: say "12 sets of barbells, 15 kg each" and it asks which exercise that was, then remembers it. See or change it under **My commands**. Seven sets or more without reps are taken as reps.
+- **The month in the calendar**: workouts, weekly averages, new records and what you did most. With enough workouts to compare, **Needs attention** shows what you dropped or got weaker in.
 - **Voice logging** with the giant mic button or the volume-up key. Handles several sets, several exercises, warm-ups, pounds, "same again", "undo", "next exercise", "rest 90 seconds" and "finish workout".
 - **Your own commands**: let "bp" mean "bench press", so "bp 80 8" logs a set, or let "water break" start a two minute rest. Pick from 15 actions, teach the app by saying it, and try it before you save. Under Settings, **My commands**.
 - **Teach this**: when the app does not understand you, one tap turns the words into a command. Sets that were waiting are logged.
@@ -26,7 +33,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Calendar plan and sync**: the calendar shows what to do each day until the goal. Turn on **Show in the phone's calendar** to copy workouts and plan to a calendar named nexoworko on the phone. It goes one way, touches no other calendars, and is removed when you turn it off.
 - **How to do it**: tap an exercise to see how it is done, with a small animation, steps, what to avoid, and easier and harder versions of the home exercises. During a workout, tap **?** on the exercise card or say "how do I do a push-up".
 - **At home**: more than 40 exercises without equipment, for when you have no gym. Find them under Exercises, **At home**. A built-in plan has the same name.
-- **My list**: pick an exercise during a workout or open one under Exercises, fill in sets, reps and weight, and add it to a list you tick off as you go. **Already done** logs it at once. The check mark next to **?** logs the sets that are missing; tap it again to take them back. Sets you log by voice or buttons count too, and what you did not get to waits for next time.
+- **My list**: pick an exercise during a workout or open one under Exercises, fill in sets, reps and weight, and add it to a list you tick off as you go. **Already done** logs it at once during a workout. The check mark next to **?** logs the sets that are missing; tap it again to take them back. Sets you log by voice or buttons count too, and what you did not get to waits for next time.
 - **Write instead of talking**: tap the keyboard during a workout, or write to the coach. If something was heard wrong, **Correct that** puts the words in the field, and the corrected version replaces what was logged.
 - **Asks for what is missing**: say "10 reps with weights" and it asks how heavy they were. Answer by voice, write it, type it on a number pad, or tap a suggestion such as the weight from last time. The same goes for a missing exercise, reps or time.
 - **Follow up**: "no, I meant 12", "not 80 but 85" or "that was squats" corrects the last set, and "same with 5 kilos more" logs the next one. The AI gets the last things said, so it knows what you refer to.
@@ -43,10 +50,11 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Monthly report**: training, fasting and weight in one month, with a calendar and a comparison with the month before or the same month last year. A month that is not over is compared with as many days. Share it as a picture; body weight is only in it when you turn that on. A notification with last month comes on the 1st at 10:00. Find it under Progress or say "monthly report".
 - **Lock screen**: the running workout shows the rest countdown with large SAME, +30, SKIP and UNDO buttons, without unlocking. Turn on **Stay on the lock screen** in Settings to keep the whole app on top while you train.
 - **Rest timer, training-day reminders** and a nudge after a long break.
+- **Notifications**: a switch for each kind in Settings (rest is over, running workout, training days, after a break, fasting goal, weekly and monthly report), and one that silences them all.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
-- **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
+- **Widgets**: Talk, Start workout, Quick log, Log what is done, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
+- **Backup**: automatic file after every workout and everything you log, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
 
 ## When something fails
 
