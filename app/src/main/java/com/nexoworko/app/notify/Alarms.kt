@@ -1,6 +1,7 @@
 package com.nexoworko.app.notify
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,6 +9,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.nexoworko.app.App
@@ -15,11 +19,16 @@ import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.data.describe
+import com.nexoworko.app.ui.GymData
+import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.ui.snapshot
 import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -32,6 +41,12 @@ object Alarms {
     const val DAILY = "daily"
     const val WIDGETS = "widgets"
     const val WEEKLY = "weekly"
+    const val SAME = "same"
+    const val EXTEND = "extend"
+    const val SKIP = "skip"
+    const val UNDO = "undo"
+    private const val WORKOUT = "workout"
+    private const val WORKOUT_CHANNEL = "workout"
     private const val REST_CHANNEL = "rest_timer"
     private const val REMINDER_CHANNEL = "reminders"
 
@@ -40,6 +55,12 @@ object Alarms {
         nm.createNotificationChannel(NotificationChannel(REST_CHANNEL, "Rest timer", NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 400, 150, 400)
+        })
+        // Silent, but not of low importance: many phones keep those off the lock screen.
+        nm.createNotificationChannel(NotificationChannel(WORKOUT_CHANNEL, "Running workout", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
         nm.createNotificationChannel(NotificationChannel(REMINDER_CHANNEL, "Workout reminders", NotificationManager.IMPORTANCE_DEFAULT))
     }
@@ -83,6 +104,42 @@ object Alarms {
         return if (sunday.isAfter(now)) sunday else sunday.plusWeeks(1)
     }
 
+    /** The running workout with its buttons. Shown on the lock screen without unlocking. */
+    fun showWorkout(c: Context, n: Notice) {
+        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val b = NotificationCompat.Builder(c, WORKOUT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification).setColor(c.getColor(R.color.accent))
+            .setContentTitle(n.title).setContentText(n.text)
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setShowWhen(false)
+        // The standard buttons are hidden until the notification is opened, and far too small for a gym.
+        fun view(layout: Int) = RemoteViews(c.packageName, layout).apply {
+            setTextViewText(R.id.title, n.title)
+            setTextViewText(R.id.text, n.text)
+            val resting = n.restEndsAt != null
+            setViewVisibility(R.id.clock, if (resting) View.VISIBLE else View.GONE)
+            if (n.restEndsAt != null) {
+                setChronometerCountDown(R.id.clock, true)
+                setChronometer(R.id.clock, SystemClock.elapsedRealtime() + n.restEndsAt - System.currentTimeMillis(), null, true)
+            }
+            fun button(id: Int, shown: Boolean, action: String) {
+                setViewVisibility(id, if (shown) View.VISIBLE else View.GONE)
+                setOnClickPendingIntent(id, intent(c, action))
+            }
+            button(R.id.same, n.canRepeat, SAME)
+            if (layout == R.layout.notice_big) {
+                button(R.id.extend, resting, EXTEND)
+                button(R.id.skip, resting, SKIP)
+                button(R.id.undo, !resting && n.canUndo, UNDO)
+            }
+        }
+        b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomContentView(view(R.layout.notice_small)).setCustomBigContentView(view(R.layout.notice_big))
+        try { NotificationManagerCompat.from(c).notify(WORKOUT.hashCode(), b.build()) } catch (_: SecurityException) { }
+    }
+
+    fun hideWorkout(c: Context) = NotificationManagerCompat.from(c).cancel(WORKOUT.hashCode())
+
     fun notify(c: Context, tag: String, title: String, text: String) {
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(c, if (tag == REST) REST_CHANNEL else REMINDER_CHANNEL)
@@ -91,6 +148,7 @@ object Alarms {
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(if (tag == REST) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
             .apply { if (tag == REST) setTimeoutAfter(120_000) }
             .build()
         // Permission can be off; the app works without notifications.
@@ -110,12 +168,48 @@ object Alarms {
     }
 }
 
+/** What the running workout shows outside the app. */
+data class Notice(val title: String, val text: String, val restEndsAt: Long?, val canRepeat: Boolean, val canUndo: Boolean) {
+    companion object {
+        /** Null when no workout is running. */
+        fun of(d: GymData, exerciseId: String?, restEndsAt: Long?): Notice? {
+            val session = d.active ?: return null
+            val sets = d.setsBySession[session.id].orEmpty()
+            val e = d.exerciseById[exerciseId]
+            val next = e?.let(d::sameAsLast)?.describe(e.kind)
+            val last = sets.lastOrNull()?.let { s -> d.exerciseById[s.exerciseId]?.let { s.describe(it.kind) } }
+            val count = if (sets.size == 1) "1 set" else "${sets.size} sets"
+            return Notice(
+                e?.name ?: "Workout running",
+                listOfNotNull(if (restEndsAt != null) "Rest" else count, last?.let { "last $it" }, next?.takeIf { it != last }?.let { "next $it" }).joinToString(" · "),
+                restEndsAt, next != null, sets.isNotEmpty(),
+            )
+        }
+    }
+}
+
 class AlarmReceiver : BroadcastReceiver() {
+    /** Android may have closed the app in the meantime, so wait until the workout is picked up again. */
+    private fun gym(app: App, action: GymViewModel.() -> Unit) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                withTimeoutOrNull(5000) { app.gym.awaitRestored(); app.gym.action(); delay(1000) }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as App
         when (intent.action) {
             // A banner would cover the top buttons, so the open app only makes a sound.
-            Alarms.REST -> if (app.visible) app.sfx.restOver() else Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.")
+            Alarms.REST -> if (app.visible) app.sfx.restOver() else Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.").also { gym(app) { restOver() } }
+            Alarms.SAME -> gym(app) { logSame() }
+            Alarms.EXTEND -> gym(app) { extendRest() }
+            Alarms.SKIP -> gym(app) { skipRest() }
+            Alarms.UNDO -> gym(app) { undo() }
             Alarms.WIDGETS -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch { try { Widgets.drawAll(context) } finally { pending.finish() } }

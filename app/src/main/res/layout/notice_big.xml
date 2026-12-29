@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by the system in the notification, with the system's own text colours. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView android:id="@+id/title" style="@style/TextAppearance.Compat.Notification.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textSize="20sp" android:textStyle="bold" />
+        <Chronometer android:id="@+id/clock" style="@style/TextAppearance.Compat.Notification.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1" android:textSize="20sp" android:textStyle="bold" />
+    </LinearLayout>
+    <TextView android:id="@+id/text" style="@style/TextAppearance.Compat.Notification" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textSize="16sp" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginStart="-8dp"
+        android:orientation="horizontal">
+    <TextView
+        android:id="@+id/same"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/notice_button_main"
+        android:gravity="center"
+        android:text="SAME"
+        android:textColor="#FF10150A"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/extend"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/notice_button"
+        android:gravity="center"
+        android:text="+30"
+        android:textColor="#FFF5F7F8"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/skip"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/notice_button"
+        android:gravity="center"
+        android:text="SKIP"
+        android:textColor="#FFF5F7F8"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/undo"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/notice_button"
+        android:gravity="center"
+        android:text="UNDO"
+        android:textColor="#FFF5F7F8"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

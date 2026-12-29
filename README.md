@@ -22,6 +22,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Backgrounds**: twelve gym pictures behind the app under light frost, a new one every hour.
 - **Units**: kilos and kilometers by default, or pounds and feet/miles. Pick each in Settings; old workouts are only shown differently, never changed.
 - **Weekly report** on Sunday at 18:00: kilos, records and muscles you did not train.
+- **Lock screen**: the running workout shows the rest countdown with large SAME, +30, SKIP and UNDO buttons, without unlocking. Turn on **Stay on the lock screen** in Settings to keep the whole app on top while you train.
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.

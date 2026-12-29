@@ -46,6 +46,7 @@ import com.nexoworko.app.data.formatSeconds
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.trim
 import com.nexoworko.app.notify.Alarms
+import com.nexoworko.app.notify.Notice
 import com.nexoworko.app.update.Release
 import com.nexoworko.app.update.UpdateState
 import com.nexoworko.app.voice.Command
@@ -66,6 +67,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -238,6 +241,25 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
             restored.complete(kotlin.Unit)
             retryNotes()
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(data, ui.map { it.exerciseId to it.restEndsAt }.distinctUntilChanged(), settings) { d, (id, rest), s ->
+                if (!d.loaded) null else Pair(s.weightUnit, if (s.lockScreen) Notice.of(d, id, rest) else null)
+            }.filterNotNull().distinctUntilChanged().collect { (_, notice) ->
+                if (notice == null) Alarms.hideWorkout(app) else Alarms.showWorkout(app, notice)
+            }
+        }
+    }
+
+    /** The app is on screen again. A workout nobody finished yesterday should not go on today. */
+    fun returned() {
+        viewModelScope.launch {
+            restored.await()
+            closeForgottenSessions()
+            if (dao.openSessions().isEmpty() && ui.value.exerciseId != null) { stopRest(); ui.value = WorkoutUi() }
         }
     }
 
@@ -582,6 +604,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun restElapsed() {
         ui.update { it.copy(restEndsAt = null) }
         startHandsFree(afterSignal = true)
+    }
+
+    /** The rest ended while the app was not on screen. */
+    fun restOver() {
+        val end = ui.value.restEndsAt ?: return
+        if (end <= System.currentTimeMillis() + 1000) ui.update { it.copy(restEndsAt = null) }
     }
 
     fun skipRest() {

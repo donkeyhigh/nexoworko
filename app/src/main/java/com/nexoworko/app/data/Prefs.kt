@@ -43,6 +43,10 @@ data class Settings(
     /** 0 turns the "you have been away" nudge off. */
     val inactivityDays: Int = 4,
     val weeklyReport: Boolean = true,
+    /** The running workout as a notification with buttons, also on the lock screen. */
+    val lockScreen: Boolean = true,
+    /** The app itself on top of the lock screen while a workout runs. */
+    val overLock: Boolean = false,
     val backupUri: String? = null,
     val backupProvider: BackupProvider = BackupProvider.GROQ,
 )
@@ -76,6 +80,8 @@ class Prefs(context: Context) {
             reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
             inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
             weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
+            lockScreen = p.getBoolean("lockScreen", d.lockScreen),
+            overLock = p.getBoolean("overLock", d.overLock),
             backupUri = p.getString("backupUri", null),
             backupProvider = enum("backupProvider", d.backupProvider),
         )
@@ -98,6 +104,8 @@ class Prefs(context: Context) {
             .putInt("reminderMinute", s.reminderMinute)
             .putInt("inactivityDays", s.inactivityDays)
             .putBoolean("weeklyReport", s.weeklyReport)
+            .putBoolean("lockScreen", s.lockScreen)
+            .putBoolean("overLock", s.overLock)
             .putString("backupUri", s.backupUri)
             .putString("backupProvider", s.backupProvider.name)
             .apply()

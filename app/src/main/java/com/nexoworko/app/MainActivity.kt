@@ -13,7 +13,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +98,7 @@ sealed interface Screen {
 }
 
 class MainActivity : ComponentActivity() {
-    private val vm: GymViewModel by viewModels()
+    private val vm: GymViewModel get() = (application as App).gym
     private var workoutVisible = false
     private var widgetAction by mutableStateOf<Intent?>(null)
 
@@ -156,6 +155,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as App).visible = true
+        vm.returned()
         vm.autoCheckForUpdate()
     }
 
@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
             if (!workoutVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { }
         }
+        LaunchedEffect(data.active != null, settings.overLock) { setShowWhenLocked(data.active != null && settings.overLock) }
         LaunchedEffect(ui.showInjuries) {
             if (ui.showInjuries) { if (stack.last() != Screen.Injuries) go(Screen.Injuries); vm.injuriesShown() }
         }
