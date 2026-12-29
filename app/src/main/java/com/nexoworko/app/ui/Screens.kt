@@ -1,0 +1,645 @@
+package com.nexoworko.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nexoworko.app.data.Equipment
+import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Muscle
+import com.nexoworko.app.data.Plan
+import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.Settings
+import com.nexoworko.app.data.Stats
+import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.formatSeconds
+import com.nexoworko.app.data.signed
+import com.nexoworko.app.data.toDate
+import com.nexoworko.app.data.trim
+import com.nexoworko.app.data.weekStart
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val shortDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+fun LocalDate.pretty(): String = when (this) {
+    LocalDate.now() -> "Today"
+    LocalDate.now().minusDays(1) -> "Yesterday"
+    else -> format(dayFormat)
+}
+fun kilos(v: Double): String = if (v >= 10_000) "%.1f t".format(Locale.US, v / 1000) else "${v.roundToInt()} kg"
+
+private val pad = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)
+
+@Composable
+private fun Page(content: LazyListScope.() -> Unit) =
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+
+// ---- Home ----------------------------------------------------------------------------------------------------------
+
+@Composable
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onSettings: () -> Unit) {
+    var fasted by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Plan?>(null) }
+    val active = data.active
+    val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
+    Page {
+        item { Title("nexoworko") { IconTile(Icons.Filled.Settings, "Settings", onSettings) } }
+        item {
+            BigButton(
+                if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
+                Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 150.dp, fontSize = 30.sp,
+                sub = active?.let { "${data.setsBySession[it.id].orEmpty().size} sets so far" },
+            )
+        }
+        if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
+        item {
+            val (before, now) = weeks
+            Panel {
+                Text("This week", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+                Row {
+                    Stat("${now.sessions}", "workouts", Modifier.weight(0.8f))
+                    Stat("${now.sets}", "sets", Modifier.weight(0.8f))
+                    Stat(kilos(now.volume), "lifted", Modifier.weight(1.2f))
+                }
+                if (before.volume > 0) {
+                    val d = now.volume - before.volume
+                    // Mid-week a bare minus would only be discouraging, so show the target instead.
+                    Text(
+                        if (d >= 0) "${d.roundToInt().toDouble().signed()} kg vs last week" else "Last week ${kilos(before.volume)} · ${kilos(-d)} to go",
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (d >= 0) Accent else Muted,
+                    )
+                }
+            }
+        }
+        if (active == null) {
+            item { Heading("Start from a plan") }
+            items(data.plans.chunked(2)) { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { p ->
+                        BigButton(p.name, { vm.startWorkout(fasted, p); onWorkout() }, Modifier.weight(1f), height = 80.dp, sub = "${p.exerciseIds.size} exercises")
+                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+            val custom = data.plans.filter { it.custom }
+            if (custom.isNotEmpty()) item {
+                Text("Delete a saved plan", Modifier.clip(RoundedCornerShape(12.dp)).clickable { removing = custom.first() }.padding(14.dp), fontSize = 17.sp, color = Muted)
+            }
+        }
+        val recent = data.sessions.filter { it.endedAt != null }.take(3)
+        if (recent.isNotEmpty()) item { Heading("Recent") }
+        items(recent, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
+    }
+    if (removing != null) AlertDialog(
+        onDismissRequest = { removing = null },
+        title = { Text("Delete which plan?", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                data.plans.filter { it.custom }.forEach { p ->
+                    BigButton(p.name, { vm.deletePlan(p.id); removing = null }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete)
+                }
+            }
+        },
+        confirmButton = { BigButton("CANCEL", { removing = null }, Modifier.fillMaxWidth()) },
+    )
+}
+
+@Composable
+fun SessionRow(data: GymData, id: Long, onClick: () -> Unit) {
+    val s = data.sessionById[id] ?: return
+    val sets = data.setsBySession[id].orEmpty()
+    RowCard(onClick) {
+        Column(Modifier.weight(1f)) {
+            Text(s.startedAt.toDate().pretty() + if (s.name.isNotEmpty()) " · ${s.name}" else "", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                sets.map { it.exerciseId }.distinct().mapNotNull { data.exerciseById[it]?.name }.joinToString(", ").ifEmpty { "No sets" },
+                fontSize = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (s.fasted) Text("FASTED", Modifier.padding(start = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Black, color = Cool)
+    }
+}
+
+// ---- Exercise browser and picker -------------------------------------------------------------------------------------
+
+@Composable
+fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onExercise: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var muscle by rememberSaveable { mutableStateOf<String?>(null) }
+    var equipment by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val filtered = muscle != null || equipment != null
+    val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().take(3).mapNotNull(data.exerciseById::get) }
+    val clear = { muscle = null; equipment = null; searching = false; query = "" }
+
+    val list = remember(data.exercises, query, muscle, equipment) {
+        val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
+        data.exercises.filter { e ->
+            (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
+                words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
+        }.sortedBy { it.name }
+    }
+
+    androidx.activity.compose.BackHandler(filtered || searching) { clear() }
+    Page {
+        item {
+            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (picking) "Pick exercise" else "Exercises"
+            Title(title, if (filtered || searching) ({ clear() }) else onBack) {
+                if (!searching) IconTile(Icons.Filled.Search, "Search", { searching = true })
+            }
+        }
+        if (searching) item {
+            OutlinedTextField(
+                query, { query = it }, Modifier.fillMaxWidth().height(72.dp), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, color = Ink),
+                placeholder = { Text("Exercise or muscle", fontSize = 20.sp) }, shape = RoundedCornerShape(20.dp),
+                trailingIcon = { if (query.isNotEmpty()) IconTile(Icons.Filled.Close, "Clear", { query = "" }, color = Color.Transparent) },
+            )
+        }
+        if (filtered || (searching && query.isNotBlank())) {
+            items(list, key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+            if (list.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
+            item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
+        } else {
+            if (recent.isNotEmpty()) {
+                item { Heading("Recent") }
+                items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+            }
+            Muscle.entries.groupBy { it.group }.forEach { (group, muscles) ->
+                item { Heading(group) }
+                items(muscles.chunked(2)) { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { m -> BigButton(m.label, { muscle = m.name }, Modifier.weight(1f), height = 80.dp) }
+                    }
+                }
+            }
+            item { Heading("By equipment") }
+            items(Equipment.entries.filter { it != Equipment.CARDIO }.chunked(2)) { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { q -> BigButton(q.label, { equipment = q.name }, Modifier.weight(1f), color = Card) }
+                }
+            }
+            item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
+        }
+    }
+    if (adding) AddExerciseDialog(query, muscle, { adding = false }) { name, m, e -> adding = false; vm.addExercise(name, m, e, onExercise) }
+}
+
+@Composable
+private fun ExerciseRow(data: GymData, e: Exercise, onClick: () -> Unit) = RowCard(onClick) {
+    val best = remember(data.sets, e.id) { Stats.best(data.setsByExercise[e.id].orEmpty()) }
+    Column(Modifier.weight(1f)) {
+        Text(e.name, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+        Text("${e.muscle.label} · ${e.equipment.label}", fontSize = 15.sp, color = Muted)
+    }
+    if (best != null) Text(best.describe(e.kind), Modifier.padding(start = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddExerciseDialog(initial: String, initialMuscle: String?, onClose: () -> Unit, onAdd: (String, Muscle, Equipment) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    var muscle by remember { mutableStateOf(initialMuscle?.let(Muscle::valueOf) ?: Muscle.CHEST) }
+    var equipment by remember { mutableStateOf(Equipment.MACHINE) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("New exercise", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, textStyle = TextStyle(fontSize = 20.sp, color = Ink))
+                Heading("Muscle")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Muscle.entries.forEach { m -> Choice(m.label, m == muscle) { muscle = m; if (m == Muscle.CARDIO) equipment = Equipment.CARDIO } }
+                }
+                Heading("Equipment")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Equipment.entries.forEach { q -> Choice(q.label, q == equipment) { equipment = q } }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("CANCEL", onClose, Modifier.weight(1f), fontSize = 17.sp)
+                BigButton("ADD", { onAdd(name, muscle, equipment) }, Modifier.weight(1f), color = Accent, enabled = name.isNotBlank())
+            }
+        },
+    )
+}
+
+@Composable
+fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    BigButton(if (selected) "✓ $label" else label, onClick, modifier, color = if (selected) Accent else CardHigh, height = 60.dp, fontSize = 17.sp)
+
+// ---- One exercise ----------------------------------------------------------------------------------------------------
+
+@Composable
+fun ExerciseDetailScreen(data: GymData, id: String, onBack: () -> Unit, onSession: (Long) -> Unit) {
+    val e = data.exerciseById[id] ?: return
+    val history = remember(data, id) { data.history(e) }
+    val sets = data.setsByExercise[id].orEmpty()
+    val weeks = remember(data, id) { Stats.weekly(sets, data::factor, LocalDate.now(), 8) }
+    val timed = e.kind == Kind.TIMED || e.kind == Kind.CARDIO
+    Page {
+        item { Title(e.name, onBack) }
+        item { Text("${e.muscle.label} · ${e.equipment.label}" + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
+        if (history.isEmpty()) {
+            item { Panel { Text("Nothing logged yet", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Your records, weekly averages and progress show up here.", fontSize = 17.sp, color = Muted) } }
+            return@Page
+        }
+        item {
+            Panel {
+                Row {
+                    Stat(Stats.best(sets)?.describe(e.kind) ?: "—", "best set", Modifier.weight(1.3f), Accent)
+                    val rm = sets.filter { !it.warmup }.maxOfOrNull(Stats::oneRepMax) ?: 0.0
+                    if (rm > 0) Stat("${rm.roundToInt()} kg", "estimated 1 rep max", Modifier.weight(1f))
+                }
+            }
+        }
+        val points = history.asReversed().mapNotNull { h ->
+            h.best?.let { h.date.toDate() to when {
+                e.kind == Kind.CARDIO && it.distanceKm > 0 -> it.distanceKm
+                timed -> it.seconds / 60.0
+                it.weightKg > 0 -> it.weightKg
+                else -> it.reps.toDouble()
+            } }
+        }.takeLast(20)
+        if (points.size > 1) item { Panel { Text("Best set per workout", fontSize = 17.sp, color = Muted); LineChart(points) } }
+        if (!timed) item {
+            Panel {
+                Text("Weekly average", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+                val shown = weeks.filter { it.sets > 0 }.asReversed()
+                if (shown.isEmpty()) Text("Nothing in the last 8 weeks", fontSize = 17.sp)
+                shown.forEachIndexed { i, w ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (w.week == LocalDate.now().weekStart()) "This week" else w.week.format(shortDay), Modifier.weight(1f), fontSize = 17.sp)
+                        Text("${((w.averageWeight * 10).roundToInt() / 10.0).trim()} kg × ${((w.averageReps * 10).roundToInt() / 10.0).trim()}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val d = shown.getOrNull(i + 1)?.let { w.averageWeight - it.averageWeight }
+                        Text(d?.let { ((it * 10).roundToInt() / 10.0).signed() }.orEmpty(), Modifier.padding(start = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(d ?: 0.0))
+                    }
+                }
+            }
+        }
+        val fasted = history.filter { it.fasted }.mapNotNull { it.best?.weightKg }
+        val fed = history.filter { !it.fasted }.mapNotNull { it.best?.weightKg }
+        if (!timed && fasted.isNotEmpty() && fed.isNotEmpty() && fasted.max() > 0) item {
+            Panel {
+                Text("Average best set", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+                Row {
+                    Stat("${((fasted.average() * 10).roundToInt() / 10.0).trim()} kg", "fasted (${fasted.size})", Modifier.weight(1f), Cool)
+                    Stat("${((fed.average() * 10).roundToInt() / 10.0).trim()} kg", "not fasted (${fed.size})", Modifier.weight(1f))
+                }
+            }
+        }
+        item { Heading("History") }
+        items(history.size, key = { history[it].sessionId }) { i ->
+            val h = history[i]
+            RowCard({ onSession(h.sessionId) }) {
+                Column(Modifier.weight(1f)) {
+                    Text(h.date.toDate().pretty() + if (h.fasted) " · fasted" else "", fontSize = 17.sp, color = Muted)
+                    Text(h.sets.joinToString("  ") { (if (it.warmup) "w" else "") + it.describe(e.kind).replace(" kg × ", "×") }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                }
+                history.getOrNull(i + 1)?.let { DeltaText(Stats.delta(h, it), e.kind) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeltaText(d: com.nexoworko.app.data.Delta, kind: Kind) {
+    val lines = when (kind) {
+        Kind.TIMED -> listOf(d.seconds.toDouble() to "${d.seconds.toDouble().signed()} s")
+        Kind.CARDIO -> listOf(d.seconds.toDouble() to "${(d.seconds / 60.0).signed()} min", d.distanceKm to "${d.distanceKm.signed()} km")
+        else -> listOf(d.weight to "${d.weight.signed()} kg", d.reps.toDouble() to "${d.reps.toDouble().signed()} reps")
+    }
+    Column(Modifier.padding(start = 10.dp), horizontalAlignment = Alignment.End) {
+        lines.forEach { (v, t) -> Text(t, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = deltaColor(v)) }
+    }
+}
+
+@Composable
+private fun LineChart(points: List<Pair<LocalDate, Double>>) {
+    val lo = points.minOf { it.second }
+    val hi = points.maxOf { it.second }
+    val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.height(130.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(hi.trim(), fontSize = 15.sp, color = Muted)
+            if (hi > lo) Text(lo.trim(), fontSize = 15.sp, color = Muted)
+        }
+        Canvas(Modifier.weight(1f).height(130.dp).padding(horizontal = 12.dp, vertical = 10.dp).semantics { contentDescription = "From ${points.first().second.trim()} to ${points.last().second.trim()}" }) {
+            fun at(i: Int) = Offset(size.width * i / (points.size - 1), if (hi == lo) size.height / 2 else size.height * (1 - ((points[i].second - lo) / span)).toFloat())
+            val path = Path().apply { points.indices.forEach { i -> at(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+            drawPath(path, Accent, style = Stroke(6f))
+            points.indices.forEach { drawCircle(Accent, if (it == points.lastIndex) 13f else 7f, at(it)) }
+        }
+    }
+    Row { Text(points.first().first.format(shortDay), Modifier.weight(1f), fontSize = 15.sp, color = Muted); Text(points.last().first.format(shortDay), fontSize = 15.sp, color = Muted) }
+}
+
+// ---- Calendar --------------------------------------------------------------------------------------------------------
+
+@Composable
+fun CalendarScreen(data: GymData, settings: Settings, onSession: (Long) -> Unit) {
+    val today = LocalDate.now()
+    var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var selected by rememberSaveable { mutableStateOf(today.toString()) }
+    val ym = YearMonth.parse(month)
+    val chosen = LocalDate.parse(selected)
+    val byDay = remember(data.sessions) { data.sessions.groupBy { it.startedAt.toDate() } }
+    Page {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", { month = ym.minusMonths(1).toString() })
+                Text(ym.format(monthFormat), Modifier.weight(1f), fontSize = 23.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                IconTile(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", { month = ym.plusMonths(1).toString() })
+            }
+        }
+        item {
+            Panel(padding = PaddingValues(8.dp)) {
+                Row { listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, Modifier.weight(1f), fontSize = 16.sp, color = Muted, textAlign = TextAlign.Center) } }
+                val offset = ym.atDay(1).dayOfWeek.value - 1
+                val rows = (offset + ym.lengthOfMonth() + 6) / 7
+                repeat(rows) { r ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(7) { c ->
+                            val n = r * 7 + c - offset + 1
+                            if (n !in 1..ym.lengthOfMonth()) Box(Modifier.weight(1f).height(50.dp))
+                            else {
+                                val day = ym.atDay(n)
+                                val done = byDay[day]
+                                val planned = settings.remindersOn && done == null && !day.isBefore(today) && day.dayOfWeek.value in settings.trainingDays
+                                Box(
+                                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(when { done == null -> CardHigh.copy(alpha = 0.45f); done.any { it.fasted } -> Cool; else -> Accent })
+                                        .then(if (day == chosen) Modifier.border(3.dp, Ink, RoundedCornerShape(14.dp)) else Modifier)
+                                        .clickable { selected = day.toString() }
+                                        .semantics { contentDescription = "${day.format(dayFormat)}${if (done != null) ", trained" else if (planned) ", planned" else ""}" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("$n", fontSize = 19.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium, color = if (done != null) OnAccent else Ink)
+                                    if (planned) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(7.dp).clip(CircleShape).background(Warm))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Legend(Accent, "Trained"); Legend(Cool, "Fasted")
+                if (settings.remindersOn) Legend(Warm, "Planned")
+            }
+        }
+        item { Heading(chosen.pretty()) }
+        val sessions = byDay[chosen].orEmpty()
+        if (sessions.isEmpty()) item { Text(if (chosen.isAfter(today)) "Nothing yet" else "Rest day", fontSize = 20.sp) }
+        items(sessions, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
+    }
+}
+
+@Composable
+private fun Legend(color: Color, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(14.dp).clip(CircleShape).background(color)); Text(text, Modifier.padding(start = 6.dp), fontSize = 15.sp, color = Muted)
+}
+
+// ---- One session -----------------------------------------------------------------------------------------------------
+
+@Composable
+fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit, onExercise: (String) -> Unit) {
+    val s = data.sessionById[id] ?: return
+    val sets = data.setsBySession[id].orEmpty()
+    var deleting by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SetEntry?>(null) }
+    var naming by remember { mutableStateOf(false) }
+    Page {
+        item { Title(s.startedAt.toDate().pretty() + if (s.name.isNotEmpty()) " · ${s.name}" else "", onBack) }
+        item {
+            Panel {
+                Row {
+                    val minutes = (((s.endedAt ?: System.currentTimeMillis()) - s.startedAt) / 60_000).toInt()
+                    Stat("$minutes", "minutes", Modifier.weight(0.8f))
+                    Stat("${sets.count { !it.warmup }}", "sets", Modifier.weight(0.7f))
+                    Stat(kilos(data.volume(sets)), "lifted", Modifier.weight(1.2f))
+                }
+            }
+        }
+        item { ToggleTile("Fasted session", s.fasted, { vm.setFasted(s, it) }) }
+        sets.groupBy { it.exerciseId }.forEach { (exerciseId, list) ->
+            val e = data.exerciseById[exerciseId]
+            item(key = "h$exerciseId") {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onExercise(exerciseId) }.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(e?.name ?: "Unknown exercise", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    if (e != null) {
+                        val h = remember(data, exerciseId) { data.history(e) }
+                        val i = h.indexOfFirst { it.sessionId == id }
+                        h.getOrNull(i + 1)?.let { DeltaText(Stats.delta(h[i], it), e.kind) }
+                    }
+                }
+            }
+            items(list, key = { it.id }) { set ->
+                RowCard({ editing = set }) {
+                    Text(set.describe(e?.kind ?: Kind.WEIGHT), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    if (set.warmup) Text("warm-up", Modifier.padding(end = 10.dp), fontSize = 16.sp, color = Warm)
+                    Icon(Icons.Filled.Edit, "Edit", tint = Muted)
+                }
+            }
+        }
+        val notes = data.notes.filter { it.sessionId == id }
+        if (notes.isNotEmpty()) {
+            item { Heading("Said, but not logged yet") }
+            items(notes, key = { "n${it.id}" }) { n ->
+                RowCard({}) {
+                    Text("\"${n.text}\"", Modifier.weight(1f), fontSize = 18.sp)
+                    IconTile(Icons.Filled.Delete, "Delete note", { vm.deleteNote(n.id) })
+                }
+            }
+        }
+        if (sets.isNotEmpty()) item { BigButton("SAVE AS PLAN", { naming = true }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Filled.Save) }
+        item { BigButton("DELETE WORKOUT", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger) }
+    }
+    if (deleting) Confirm("Delete workout?", "All ${sets.size} sets are removed for good.", "DELETE", onNo = { deleting = false }) { deleting = false; onBack(); vm.deleteSession(id) }
+    editing?.let { set -> EditSetDialog(set, data.exerciseById[set.exerciseId]?.kind ?: Kind.WEIGHT, { editing = null }, { vm.deleteSet(set.id); editing = null }) { vm.updateSet(it); editing = null } }
+    if (naming) {
+        var name by remember { mutableStateOf(s.name) }
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Name the plan", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+            text = { OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, color = Ink)) },
+            confirmButton = { BigButton("SAVE", { vm.savePlan(name, sets.map { it.exerciseId }.distinct()); naming = false }, Modifier.fillMaxWidth(), color = Accent) },
+        )
+    }
+}
+
+@Composable
+private fun EditSetDialog(set: SetEntry, kind: Kind, onClose: () -> Unit, onDelete: () -> Unit, onSave: (SetEntry) -> Unit) {
+    var weight by remember { mutableDoubleStateOf(set.weightKg) }
+    var reps by remember { mutableIntStateOf(set.reps) }
+    var seconds by remember { mutableIntStateOf(set.seconds) }
+    var km by remember { mutableDoubleStateOf(set.distanceKm) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (kind != Kind.CARDIO) SmallStepper(weight.trim(), "kg", { weight = (weight - 0.5).coerceAtLeast(0.0) }, { weight += 0.5 })
+                if (kind == Kind.WEIGHT || kind == Kind.BODYWEIGHT) SmallStepper("$reps", "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps++ })
+                else SmallStepper(formatSeconds(seconds), "time", { seconds = (seconds - 15).coerceAtLeast(0) }, { seconds += 15 })
+                if (kind == Kind.CARDIO) SmallStepper(km.trim(), "km", { km = (km - 0.1).coerceAtLeast(0.0) }, { km += 0.1 })
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("DELETE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
+                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km)) }, Modifier.weight(1f), color = Accent)
+            }
+        },
+    )
+}
+
+@Composable
+fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(Icons.Filled.Remove, "Less $unit", minus)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black)
+            Text(unit, fontSize = 15.sp, color = Muted, textAlign = TextAlign.Center)
+        }
+        IconTile(Icons.Filled.Add, "More $unit", plus)
+    }
+}
+
+// ---- Stats -----------------------------------------------------------------------------------------------------------
+
+@Composable
+fun StatsScreen(data: GymData, onExercise: (String) -> Unit) {
+    val today = LocalDate.now()
+    val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 8) }
+    Page {
+        item { Title("Progress") }
+        if (data.sets.isEmpty()) {
+            item { Panel { Icon(Icons.Filled.FitnessCenter, null, Modifier.size(48.dp), tint = Accent); Text("Log a workout to see your progress", fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
+            return@Page
+        }
+        val (last, now) = weeks.takeLast(2)
+        item {
+            Panel {
+                Text("This week, compared with last week", fontSize = 17.sp, color = Muted)
+                Compare("Workouts", "${now.sessions}", (now.sessions - last.sessions).toDouble())
+                Compare("Sets", "${now.sets}", (now.sets - last.sets).toDouble())
+                Compare("Kilos lifted", kilos(now.volume), (now.volume - last.volume).roundToInt().toDouble())
+            }
+        }
+        item {
+            Panel {
+                Text("Kilos lifted per week", fontSize = 17.sp, color = Muted)
+                val max = weeks.maxOf { it.volume }.coerceAtLeast(1.0)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    weeks.forEach { w ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "${w.week.format(shortDay)}: ${kilos(w.volume)}" }) {
+                                val h = (size.height * (w.volume / max)).toFloat().coerceAtLeast(5f)
+                                drawRoundRect(if (w === weeks.last()) Accent else Accent.copy(alpha = 0.4f), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(12f))
+                            }
+                            Text(w.week.format(shortDay).replace(" ", "\n"), fontSize = 13.sp, lineHeight = 15.sp, color = Muted, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                val trained = weeks.filter { it.sessions > 0 }
+                if (trained.isNotEmpty()) Text("Average ${kilos(trained.sumOf { it.volume } / trained.size)} in the weeks you trained", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            val counts = data.sets.filter { !it.warmup && it.createdAt.toDate().weekStart() == today.weekStart() }
+                .groupingBy { data.exerciseById[it.exerciseId]?.muscle }.eachCount().filterKeys { it != null }.toList().sortedByDescending { it.second }
+            Panel {
+                Text("Sets per muscle this week", fontSize = 17.sp, color = Muted)
+                if (counts.isEmpty()) Text("Nothing yet", fontSize = 20.sp)
+                val top = counts.maxOfOrNull { it.second } ?: 1
+                counts.forEach { (m, n) ->
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(m!!.label, Modifier.weight(0.9f), fontSize = 17.sp)
+                        Box(Modifier.weight(1f).height(18.dp)) { Box(Modifier.fillMaxWidth(n.toFloat() / top).height(18.dp).clip(RoundedCornerShape(6.dp)).background(Accent)) }
+                        Text("$n", Modifier.padding(start = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+        item { Heading("Your lifts") }
+        items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+    }
+}
+
+@Composable
+private fun Compare(label: String, value: String, delta: Double) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.weight(1f), fontSize = 19.sp)
+    Text(value, fontSize = 22.sp, fontWeight = FontWeight.Black)
+    Text(delta.signed(), Modifier.padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = deltaColor(delta))
+}

@@ -1,0 +1,335 @@
+package com.nexoworko.app.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nexoworko.app.data.Equipment
+import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Settings
+import com.nexoworko.app.data.Stats
+import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.formatSeconds
+import com.nexoworko.app.data.signed
+import com.nexoworko.app.data.trim
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+    var buttons by rememberSaveable { mutableStateOf(false) }
+    var finishing by remember { mutableStateOf(false) }
+    val session = data.active
+    val exercise = ui.exerciseId?.let { data.exerciseById[it] }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (ui.restEndsAt != null) RestBar(ui, vm)
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val fasted = session?.fasted == true
+            BigButton(
+                if (fasted) "✓ FASTED" else "FASTED?", { session?.let { vm.setFasted(it, !fasted) } }, Modifier.weight(1f),
+                color = if (fasted) Cool else CardHigh, contentColor = if (fasted) OnAccent else Ink, height = 64.dp, fontSize = 18.sp,
+            )
+            BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)
+        }
+
+        ExerciseCard(data, exercise, onPick)
+        Feedback(ui)
+
+        if (buttons && exercise != null) {
+            Steppers(vm, ui, exercise, settings, Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(
+                    if (ui.warmup) "✓ WARM\nUP" else "WARM\nUP?", vm::toggleWarmup, Modifier.weight(1f), height = 96.dp, fontSize = 17.sp,
+                    color = if (ui.warmup) Warm else CardHigh,
+                )
+                BigButton("SET DONE", vm::logFromButtons, Modifier.weight(2f), icon = Icons.Filled.Check, color = Accent, height = 96.dp, fontSize = 24.sp)
+            }
+        } else {
+            val same = exercise?.let { vm.sameAsLast(data, it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(
+                    "SAME", vm::logSame, Modifier.weight(1.5f), icon = Icons.Filled.Repeat, height = 84.dp, fontSize = 22.sp,
+                    sub = same?.describe(exercise.kind) ?: "nothing yet", enabled = same != null,
+                )
+                BigButton("UNDO", vm::undo, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.Undo, height = 84.dp, fontSize = 18.sp)
+            }
+            MicButton(ui, onMic, Modifier.weight(1f).fillMaxWidth())
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val b = Modifier.weight(1f)
+            if (buttons) {
+                BigButton("VOICE", { buttons = false }, b, icon = Icons.Filled.Mic, height = 72.dp, fontSize = 15.sp, stacked = true)
+                BigButton("UNDO", vm::undo, b, icon = Icons.AutoMirrored.Filled.Undo, height = 72.dp, fontSize = 15.sp, stacked = true)
+            } else {
+                BigButton("BUTTONS", { buttons = true }, b, icon = Icons.Filled.TouchApp, height = 72.dp, fontSize = 17.sp, enabled = exercise != null)
+            }
+            if (ui.plan != null) BigButton("NEXT", vm::nextExercise, b, icon = Icons.Filled.SkipNext, height = 72.dp, fontSize = if (buttons) 15.sp else 17.sp, stacked = buttons)
+            else BigButton("SWITCH", onPick, b, icon = Icons.Filled.SwapHoriz, height = 72.dp, fontSize = if (buttons) 15.sp else 17.sp, stacked = buttons)
+        }
+    }
+
+    if (finishing) {
+        val sets = session?.let { data.setsBySession[it.id] }.orEmpty()
+        Confirm(
+            "Finish workout?",
+            if (sets.isEmpty()) "Nothing is logged, so this session will not be saved."
+            else "${sets.size} sets · ${sets.distinctBy { it.exerciseId }.size.let { if (it == 1) "1 exercise" else "$it exercises" }} · ${data.volume(sets).trim()} kg lifted",
+            "FINISH", danger = false, onNo = { finishing = false },
+        ) { finishing = false; vm.finishWorkout(); onFinish() }
+    }
+}
+
+@Composable
+private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).heightIn(min = 136.dp)
+            .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        if (exercise == null) {
+            Text("Tap to pick an exercise", fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Text("or just say it: \"bench press 80 kilos 8 reps\"", fontSize = 17.sp, color = Muted)
+            return@Column
+        }
+        val history = remember(data, exercise.id) { data.history(exercise) }
+        val today = history.firstOrNull { it.sessionId == data.active?.id }
+        val before = history.firstOrNull { it.sessionId != data.active?.id }
+        Text(exercise.name, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val last = before?.sets?.filter { !it.warmup }?.joinToString("  ") { it.describe(exercise.kind).replace(" kg × ", "×") }
+        Text(if (last.isNullOrEmpty()) "First time" else "Last: $last", fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (today != null) {
+            Text(
+                "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.describe(exercise.kind).replace(" kg × ", "×") },
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (before != null && today.best != null) {
+                val d = Stats.delta(today, before)
+                val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
+                else d.weight to "${d.weight.signed()} kg   ${d.reps.toDouble().signed()} reps"
+                Text("vs last: ${main.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
+            }
+        } else {
+            Stats.suggestWeight(before, exercise)?.let {
+                Text("Ready for ${it.trim()} kg", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Feedback(ui: WorkoutUi) {
+    val text = when (ui.phase) {
+        VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
+        VoicePhase.THINKING -> ui.heard
+        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"80 kilos 8 reps\"" }
+    }
+    // Fixed height: the buttons below must never move under a finger.
+    Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            color = if (ui.problem) Warm else if (ui.phase == VoicePhase.IDLE && ui.message.isEmpty()) Muted else Ink,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
+    val listening = ui.phase == VoicePhase.LISTENING
+    val color by animateColorAsState(if (listening) Danger else if (ui.phase == VoicePhase.THINKING) Warm else Accent, label = "mic")
+    val pulse = if (listening) {
+        rememberInfiniteTransition(label = "pulse").animateFloat(1f, 1.18f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "scale").value
+    } else 1f
+    val label = when (ui.phase) {
+        VoicePhase.LISTENING -> "LISTENING"
+        VoicePhase.THINKING -> "THINKING"
+        VoicePhase.IDLE -> "TAP & TALK"
+    }
+    Column(
+        modifier.clip(RoundedCornerShape(30.dp)).background(color).clickable(role = Role.Button, onClickLabel = label, onClick = onMic),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, label, Modifier.size(92.dp).scale(pulse), tint = OnAccent)
+        Text(label, fontSize = 26.sp, fontWeight = FontWeight.Black, color = OnAccent)
+    }
+}
+
+@Composable
+private fun RestBar(ui: WorkoutUi, vm: GymViewModel) {
+    val end = ui.restEndsAt ?: return
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(end) {
+        while (System.currentTimeMillis() < end) { now = System.currentTimeMillis(); delay(200) }
+        vm.restElapsed()
+    }
+    val left = ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((left.toFloat() / ui.restTotal.coerceAtLeast(1)).coerceIn(0f, 1f)).background(Cool.copy(alpha = 0.35f)))
+            Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = 24.sp, fontWeight = FontWeight.Black)
+        }
+        BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp)
+        BigButton("SKIP", vm::stopRest, Modifier.weight(0.9f), height = 64.dp)
+    }
+}
+
+@Composable
+private fun Steppers(vm: GymViewModel, ui: WorkoutUi, e: Exercise, settings: Settings, modifier: Modifier) {
+    var plates by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val row = Modifier.weight(1f)
+        when (e.kind) {
+            Kind.CARDIO -> {
+                Stepper(formatSeconds(ui.seconds), "minutes", { vm.setSeconds(ui.seconds - 60) }, { vm.setSeconds(ui.seconds + 60) }, row)
+                Stepper(ui.distance.trim(), "km", { vm.setDistance(ui.distance - 0.1) }, { vm.setDistance(ui.distance + 0.1) }, row)
+            }
+            Kind.TIMED -> {
+                Stepper(ui.weight.trim(), "kg", { vm.setWeight(ui.weight - 2.5) }, { vm.setWeight(ui.weight + 2.5) }, row)
+                Stepper(formatSeconds(ui.seconds), "time", { vm.setSeconds(ui.seconds - 5) }, { vm.setSeconds(ui.seconds + 5) }, row)
+            }
+            else -> {
+                val step = when (e.equipment) { Equipment.DUMBBELL -> 1.0; Equipment.KETTLEBELL -> 2.0; else -> 2.5 }
+                val unit = when {
+                    e.equipment == Equipment.BARBELL -> "kg · plates"
+                    e.loadFactor == 2 -> "kg per hand"
+                    e.kind == Kind.BODYWEIGHT -> "kg added"
+                    else -> "kg"
+                }
+                Stepper(ui.weight.trim(), unit, { vm.setWeight(ui.weight - step) }, { vm.setWeight(ui.weight + step) }, row,
+                    onValue = if (e.equipment == Equipment.BARBELL) ({ plates = true }) else null)
+                Stepper("${ui.reps}", "reps", { vm.setReps(ui.reps - 1) }, { vm.setReps(ui.reps + 1) }, row)
+            }
+        }
+    }
+    if (plates) PlatesDialog(ui.weight, settings.barWeight) { plates = false }
+}
+
+@Composable
+private fun Stepper(value: String, unit: String, minus: () -> Unit, plus: () -> Unit, modifier: Modifier, onValue: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        RepeatButton(Icons.Filled.Remove, "Less ${unit.substringBefore(' ')}", minus, Modifier.weight(1f).fillMaxHeight())
+        Column(
+            Modifier.weight(1.1f).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                .then(if (onValue != null) Modifier.clickable(role = Role.Button, onClick = onValue) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Text(value, fontSize = 42.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Text(unit, fontSize = 15.sp, lineHeight = 17.sp, color = Muted, textAlign = TextAlign.Center)
+        }
+        RepeatButton(Icons.Filled.Add, "More ${unit.substringBefore(' ')}", plus, Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** Steps once per tap and keeps stepping while held. */
+@Composable
+private fun RepeatButton(icon: ImageVector, description: String, onStep: () -> Unit, modifier: Modifier) {
+    val step by rememberUpdatedState(onStep)
+    val scope = rememberCoroutineScope()
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        modifier.clip(RoundedCornerShape(22.dp)).background(if (pressed) Accent else CardHigh)
+            .semantics { role = Role.Button; contentDescription = description; onClick { step(); true } }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    pressed = true
+                    step()
+                    val job = scope.launch { delay(450); while (true) { step(); delay(90) } }
+                    waitForUpOrCancellation()
+                    job.cancel()
+                    pressed = false
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(52.dp), tint = if (pressed) OnAccent else Ink) }
+}
+
+@Composable
+private fun PlatesDialog(total: Double, bar: Double, onClose: () -> Unit) {
+    val (plates, missing) = Stats.plates(total, bar)
+    val colors = mapOf(25.0 to Color(0xFFE5484D), 20.0 to Color(0xFF3E8BFF), 15.0 to Color(0xFFFFD43B), 10.0 to Color(0xFF40C463))
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("${total.trim()} kg", fontSize = 32.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Per side, on a ${bar.trim()} kg bar", fontSize = 18.sp, color = Muted)
+                Row(Modifier.height(110.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    plates.forEach { p ->
+                        val h: Dp = when { p >= 20 -> 110.dp; p >= 15 -> 95.dp; p >= 10 -> 80.dp; p >= 5 -> 62.dp; else -> 46.dp }
+                        Box(Modifier.size(18.dp, h).clip(RoundedCornerShape(5.dp)).background(colors[p] ?: Ink))
+                    }
+                    if (plates.isEmpty()) Text("Just the bar", fontSize = 22.sp)
+                }
+                Text(plates.groupBy { it }.map { "${it.value.size} × ${it.key.trim()}" }.joinToString("   "), fontSize = 24.sp, fontWeight = FontWeight.Black)
+                if (missing > 0.001) Text("${missing.trim()} kg cannot be loaded with standard plates", fontSize = 16.sp, color = Warm)
+            }
+        },
+        confirmButton = { BigButton("OK", onClose, Modifier.fillMaxWidth(), color = Accent) },
+    )
+}

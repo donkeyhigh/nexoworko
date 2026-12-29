@@ -1,0 +1,253 @@
+package com.nexoworko.app.ai
+
+import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.BackupProvider
+import com.nexoworko.app.voice.CommandParser
+import com.nexoworko.app.voice.ParsedSet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String)
+
+sealed interface AiResult {
+    data class Ok(val answer: AiAnswer) : AiResult
+    /** The AI answered, but it could not make sense of the words either. */
+    data object NotUnderstood : AiResult
+    /** Nobody answered. Worth trying again later. */
+    data class Unavailable(val reason: String) : AiResult
+}
+
+@Serializable
+internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null)
+
+@Serializable
+internal data class AiSet(
+    @SerialName("exercise_id") val exerciseId: String = "",
+    @SerialName("weight_kg") val weightKg: Double? = null,
+    val reps: Int? = null,
+    val seconds: Int? = null,
+    @SerialName("distance_km") val distanceKm: Double? = null,
+    val warmup: Boolean? = null,
+)
+
+/**
+ * Reads what the on-device parser could not. Gemini goes first with up to three models,
+ * then the backup provider with up to two. The caller stores the words if everything fails.
+ */
+class AiClient(
+    private val geminiKey: () -> String?,
+    private val backupProvider: () -> BackupProvider,
+    private val backupKey: (BackupProvider) -> String?,
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(14, TimeUnit.SECONDS)
+        .build(),
+) {
+    private val jsonType = "application/json".toMediaType()
+
+    private class HttpError(val code: Int, message: String) : IOException(message)
+
+    /** Models that worked last go first; cleared when they fail. */
+    private var geminiModel: String? = null
+    private var geminiModels: List<String>? = null
+    private var backupModels: Pair<BackupProvider, List<String>>? = null
+
+    val configured: Boolean
+        get() = geminiKey() != null || backupKey(backupProvider()) != null
+
+    suspend fun interpret(
+        text: String,
+        exercises: List<Exercise>,
+        currentExercise: String?,
+        recent: String,
+    ): AiResult {
+        if (!configured) return AiResult.Unavailable("No AI key in Settings")
+        val system = prompt(exercises, currentExercise, recent)
+        val errors = mutableListOf<String>()
+        val raw = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors) ?: askBackup(system, text, errors) }
+        } ?: return AiResult.Unavailable(errors.lastOrNull() ?: "The AI took too long")
+        val answer = parseReply(raw.first, exercises.map { it.id }.toSet(), raw.second)
+        return if (answer == null) AiResult.NotUnderstood else AiResult.Ok(answer)
+    }
+
+    /** One line per provider for the Settings screen. */
+    suspend fun test(): List<String> = withContext(Dispatchers.IO) {
+        val provider = backupProvider()
+        val system = "Reply with the JSON object {\"reply\":\"ok\"} and nothing else."
+        suspend fun line(name: String, hasKey: Boolean, ask: suspend (MutableList<String>) -> Pair<String, String>?): String {
+            if (!hasKey) return "$name: no key"
+            val errors = mutableListOf<String>()
+            return ask(errors)?.let { "$name: works (${it.second})" } ?: "$name: ${errors.lastOrNull() ?: "no answer"}"
+        }
+        listOf(
+            line("Gemini", geminiKey() != null) { askGemini(system, "ping", it) },
+            line(provider.label, backupKey(provider) != null) { askBackup(system, "ping", it) },
+        )
+    }
+
+    fun forgetModels() {
+        geminiModel = null
+        geminiModels = null
+        backupModels = null
+    }
+
+    private fun askGemini(system: String, text: String, errors: MutableList<String>): Pair<String, String>? {
+        val key = geminiKey() ?: return null
+        fun ask(model: String): String {
+            val body = buildJsonObject {
+                putJsonObject("systemInstruction") { putJsonArray("parts") { add(buildJsonObject { put("text", system) }) } }
+                putJsonArray("contents") {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        putJsonArray("parts") { add(buildJsonObject { put("text", text) }) }
+                    })
+                }
+                putJsonObject("generationConfig") {
+                    put("temperature", 0)
+                    put("responseMimeType", "application/json")
+                }
+            }
+            val root = call("$GEMINI/models/$model:generateContent", "x-goog-api-key" to key, body)
+            return root["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
+                .joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+        }
+        val listed = geminiModels ?: runCatching {
+            ModelRanking.gemini(ids(call("$GEMINI/models?pageSize=200", "x-goog-api-key" to key), "models", "name"))
+        }.onFailure { rethrowOffline(it, errors) ?: return null }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) geminiModels = it }
+        val order = (listOfNotNull(geminiModel) + listed + ModelRanking.geminiFallback).distinct().take(3)
+        return firstWorking(order, "Gemini", errors, ::ask).also { geminiModel = it?.second }
+    }
+
+    private fun askBackup(system: String, text: String, errors: MutableList<String>): Pair<String, String>? {
+        val provider = backupProvider()
+        val key = backupKey(provider) ?: return null
+        val auth = "Authorization" to "Bearer $key"
+        val models = backupModels?.takeIf { it.first == provider }?.second ?: runCatching {
+            ModelRanking.openAiStyle(ids(call("${provider.baseUrl}/models", auth), "data", "id"), provider == BackupProvider.OPENROUTER)
+        }.getOrElse { errors += "${provider.label}: ${it.friendly()}"; return null }.also { backupModels = provider to it }
+        return firstWorking(models.take(2), provider.label, errors) { model ->
+            val body = buildJsonObject {
+                put("model", model)
+                putJsonArray("messages") {
+                    add(buildJsonObject { put("role", "system"); put("content", system) })
+                    add(buildJsonObject { put("role", "user"); put("content", text) })
+                }
+            }
+            call("${provider.baseUrl}/chat/completions", auth, body)["choices"]!!.jsonArray[0].jsonObject["message"]!!
+                .jsonObject["content"]!!.jsonPrimitive.content
+        }
+    }
+
+    private fun firstWorking(models: List<String>, name: String, errors: MutableList<String>, ask: (String) -> String): Pair<String, String>? {
+        for (model in models) {
+            try {
+                return ask(model).also { check(it.isNotBlank()) } to model
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errors += "$name: ${e.friendly()}"
+                // A bad key or a dead network fails the same way for every model.
+                if (e is HttpError && e.code in listOf(401, 403)) return null
+                if (e is IOException && e !is HttpError) return null
+            }
+        }
+        return null
+    }
+
+    private fun rethrowOffline(e: Throwable, errors: MutableList<String>): Unit? {
+        if (e is HttpError && e.code !in listOf(400, 401, 403)) return Unit
+        errors += "Gemini: ${e.friendly()}"
+        return null
+    }
+
+    private fun Throwable.friendly(): String = when {
+        this is HttpError && code == 429 -> "free quota used up for now"
+        this is HttpError && code in listOf(401, 403) -> "key was rejected"
+        this is HttpError && code == 400 -> "request or key was rejected"
+        this is HttpError -> "server error $code"
+        this is IOException -> "no connection"
+        else -> "unexpected answer"
+    }
+
+    private fun ids(root: JsonObject, list: String, field: String): List<String> =
+        root[list]!!.jsonArray.mapNotNull { it.jsonObject[field]?.jsonPrimitive?.contentOrNull }
+
+    private fun call(url: String, header: Pair<String, String>, body: JsonObject? = null): JsonObject {
+        val request = Request.Builder().url(url).header(header.first, header.second)
+            .apply { if (body != null) post(body.toString().toRequestBody(jsonType)) }.build()
+        http.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw HttpError(r.code, "HTTP ${r.code}")
+            return json.parseToJsonElement(r.body!!.string()).jsonObject
+        }
+    }
+
+    companion object {
+        private const val GEMINI = "https://generativelanguage.googleapis.com/v1beta"
+        private const val TOTAL_TIMEOUT_MS = 30_000L
+        private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+        /** Checks everything the AI says against the catalog and sane limits. Null means unusable. */
+        internal fun parseReply(raw: String, validIds: Set<String>, source: String): AiAnswer? {
+            val start = raw.indexOf('{')
+            val end = raw.lastIndexOf('}')
+            if (start < 0 || end <= start) return null
+            val r = runCatching { json.decodeFromString<AiReply>(raw.substring(start, end + 1)) }.getOrNull() ?: return null
+            if (r.sets.size > 40) return null
+            val sets = r.sets.map { s ->
+                val set = ParsedSet(
+                    s.exerciseId, s.weightKg ?: 0.0, s.reps ?: 0, s.seconds ?: 0, s.distanceKm ?: 0.0, s.warmup ?: false,
+                )
+                val sane = set.exerciseId in validIds && set.weightKg in 0.0..CommandParser.MAX_KG &&
+                    set.reps in 0..CommandParser.MAX_REPS.toInt() && set.seconds in 0..86_400 && set.distanceKm in 0.0..500.0 &&
+                    (set.reps > 0 || set.seconds > 0 || set.distanceKm > 0)
+                // One wrong set makes the whole answer suspect, so nothing is logged.
+                if (!sane) return null
+                set
+            }
+            val reply = r.reply?.trim()?.take(300)?.takeIf { it.isNotEmpty() }
+            return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source)
+        }
+
+        internal fun prompt(exercises: List<Exercise>, current: String?, recent: String) = """
+            You turn speech from someone working out into gym log entries. The text comes from speech recognition and may be
+            misheard, and it may be in any language. Answer with one JSON object and nothing else:
+            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null}
+            Rules:
+            - One object in "sets" for each set performed. "3 sets of 8" is three objects.
+            - exercise_id must be copied exactly from the list below. Pick the closest real match.
+            - Convert pounds to kilograms. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
+            - If no exercise is mentioned, use the current exercise.
+            - Never invent weights or reps. If something needed is missing or unclear, leave "sets" empty and set "reply" to null.
+            - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, at most two
+              short sentences, using only the recent log. If the log does not hold the answer, say so.
+            Current exercise: ${current ?: "none"}
+            Recent log, newest first:
+            ${recent.ifEmpty { "empty" }}
+            Exercises (id):
+            ${exercises.joinToString(", ") { it.id }}
+        """.trimIndent()
+    }
+}

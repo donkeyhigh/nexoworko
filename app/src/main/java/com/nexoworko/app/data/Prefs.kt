@@ -1,0 +1,117 @@
+package com.nexoworko.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Languages the parser reads itself work without any AI key. The others need the AI to translate. */
+enum class VoiceLanguage(val tag: String, val label: String, val needsAi: Boolean = false) {
+    ENGLISH_US("en-US", "English (US)"),
+    ENGLISH_UK("en-GB", "English (UK)"),
+    NORWEGIAN("nb-NO", "Norwegian"),
+    SWEDISH("sv-SE", "Swedish", true),
+    DANISH("da-DK", "Danish", true),
+    GERMAN("de-DE", "German", true),
+    SPANISH("es-ES", "Spanish", true),
+    FRENCH("fr-FR", "French", true),
+}
+
+enum class BackupProvider(val label: String, val baseUrl: String) {
+    GROQ("Groq", "https://api.groq.com/openai/v1"),
+    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1"),
+    OPENAI("OpenAI", "https://api.openai.com/v1"),
+}
+
+data class Settings(
+    val language: VoiceLanguage = VoiceLanguage.ENGLISH_US,
+    val speak: Boolean = true,
+    val volumeKeyMic: Boolean = true,
+    val restSeconds: Int = 90,
+    val barWeight: Double = 20.0,
+    val celebrate: Boolean = true,
+    val remindersOn: Boolean = false,
+    /** ISO weekdays, Monday = 1. */
+    val trainingDays: Set<Int> = setOf(1, 3, 5),
+    val reminderMinute: Int = 17 * 60,
+    /** 0 turns the "you have been away" nudge off. */
+    val inactivityDays: Int = 4,
+    val backupUri: String? = null,
+    val backupProvider: BackupProvider = BackupProvider.GROQ,
+)
+
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<Settings> = _settings
+
+    private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
+        enumValues<T>().firstOrNull { it.name == p.getString(key, null) } ?: default
+
+    private fun load(): Settings {
+        val d = Settings()
+        return Settings(
+            language = enum("language", d.language),
+            speak = p.getBoolean("speak", d.speak),
+            volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
+            restSeconds = p.getInt("restSeconds", d.restSeconds),
+            barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
+            celebrate = p.getBoolean("celebrate", d.celebrate),
+            remindersOn = p.getBoolean("remindersOn", d.remindersOn),
+            trainingDays = p.getString("trainingDays", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.trainingDays,
+            reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
+            inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
+            backupUri = p.getString("backupUri", null),
+            backupProvider = enum("backupProvider", d.backupProvider),
+        )
+    }
+
+    fun update(change: (Settings) -> Settings) {
+        val s = change(_settings.value)
+        p.edit()
+            .putString("language", s.language.name)
+            .putBoolean("speak", s.speak)
+            .putBoolean("volumeKeyMic", s.volumeKeyMic)
+            .putInt("restSeconds", s.restSeconds)
+            .putFloat("barWeight", s.barWeight.toFloat())
+            .putBoolean("celebrate", s.celebrate)
+            .putBoolean("remindersOn", s.remindersOn)
+            .putString("trainingDays", s.trainingDays.sorted().joinToString(","))
+            .putInt("reminderMinute", s.reminderMinute)
+            .putInt("inactivityDays", s.inactivityDays)
+            .putString("backupUri", s.backupUri)
+            .putString("backupProvider", s.backupProvider.name)
+            .apply()
+        _settings.value = s
+    }
+}
+
+/** API keys, encrypted at rest and excluded from Android's cloud backup. */
+class Secrets(private val context: Context) {
+    private val store: SharedPreferences? by lazy {
+        // A restored or damaged keystore makes the old file unreadable; start clean and let the user paste the key again.
+        runCatching { open() }.recoverCatching {
+            context.deleteSharedPreferences("secrets")
+            open()
+        }.getOrNull()
+    }
+
+    private fun open() = EncryptedSharedPreferences.create(
+        context,
+        "secrets",
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+    )
+
+    private fun get(key: String) = runCatching { store?.getString(key, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    var gemini: String?
+        get() = get("gemini")
+        set(value) { store?.edit()?.putString("gemini", value?.trim())?.apply() }
+
+    fun backupKey(p: BackupProvider) = get("backup_${p.name}")
+    fun setBackupKey(p: BackupProvider, value: String?) { store?.edit()?.putString("backup_${p.name}", value?.trim())?.apply() }
+}

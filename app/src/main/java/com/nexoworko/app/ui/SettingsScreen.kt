@@ -1,0 +1,118 @@
+package com.nexoworko.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nexoworko.app.BuildConfig
+import com.nexoworko.app.data.BackupProvider
+import com.nexoworko.app.data.Settings
+import com.nexoworko.app.data.VoiceLanguage
+import com.nexoworko.app.data.formatSeconds
+import com.nexoworko.app.data.trim
+import java.time.LocalDate
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNotifications: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var note by remember { mutableStateOf("") }
+    var aiStatus by remember { mutableStateOf<List<String>>(emptyList()) }
+    var keysChanged by remember { mutableIntStateOf(0) }
+    var importing by remember { mutableStateOf<Uri?>(null) }
+    val fileName = "nexoworko-${LocalDate.now()}.json"
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let { u -> vm.export(u) { m -> note = m } } }
+    val auto = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let { u -> vm.enableAutoBackup(u) { m -> note = m } } }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
+
+    fun paste(save: (String) -> Unit) {
+        val key = clipboard.getText()?.text?.trim().orEmpty()
+        // Keys are one unbroken string; anything else on the clipboard is a mistake.
+        if (key.length !in 20..300 || key.any { it.isWhitespace() }) { aiStatus = listOf("The clipboard does not hold an API key"); return }
+        save(key)
+        keysChanged++
+        aiStatus = listOf("Key saved. Testing…")
+        vm.testAi { aiStatus = it }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Title("Settings", onBack)
+
+        Heading("Voice language")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            VoiceLanguage.entries.forEach { l -> Choice(l.label + if (l.needsAi) " (AI)" else "", l == s.language) { vm.changeSettings { it.copy(language = l) } } }
+        }
+        Text("English and Norwegian work without AI. Languages marked (AI) need a key below. The app answers in English.", fontSize = 16.sp, color = Muted)
+        ToggleTile("Talk back", s.speak, { on -> vm.changeSettings { it.copy(speak = on) } }, sub = "Reads your sets out loud")
+        ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")
+
+        Heading("Workout")
+        Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
+        Panel { SmallStepper(s.barWeight.trim(), "kg barbell", { vm.changeSettings { it.copy(barWeight = (it.barWeight - 2.5).coerceAtLeast(0.0)) } }, { vm.changeSettings { it.copy(barWeight = (it.barWeight + 2.5).coerceAtMost(50.0)) } }) }
+        ToggleTile("Celebrate records", s.celebrate, { on -> vm.changeSettings { it.copy(celebrate = on) } })
+
+        Heading("Reminders")
+        ToggleTile("Remind me to train", s.remindersOn, { on -> vm.changeSettings { it.copy(remindersOn = on) }; if (on) onNeedNotifications() })
+        if (s.remindersOn) {
+            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex().chunked(4).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (i, d) ->
+                        val on = i + 1 in s.trainingDays
+                        BigButton(d, { vm.changeSettings { it.copy(trainingDays = if (on) it.trainingDays - (i + 1) else it.trainingDays + (i + 1)) } }, Modifier.weight(1f), color = if (on) Accent else CardHigh, height = 64.dp, fontSize = 18.sp)
+                    }
+                }
+            }
+            Panel { SmallStepper("%02d:%02d".format(s.reminderMinute / 60, s.reminderMinute % 60), "reminder time", { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 1410) % 1440) } }, { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 30) % 1440) } }) }
+            Panel { SmallStepper(if (s.inactivityDays == 0) "Off" else "${s.inactivityDays} days", "nudge me after a break of", { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays - 1).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays + 1).coerceAtMost(30)) } }) }
+        }
+
+        Heading("AI")
+        Text("Plain phrases are read by the app itself. If that fails, your words and a short recent log go to Gemini, then to the backup. Turning speech into text is done by Android's own speech service.", fontSize = 16.sp, color = Muted)
+        val hasGemini = remember(keysChanged) { vm.hasGeminiKey() }
+        val hasBackup = remember(keysChanged, s.backupProvider) { vm.hasBackupKey() }
+        BigButton(if (hasGemini) "✓ GEMINI KEY" else "PASTE GEMINI KEY", { paste(vm::setGeminiKey) }, Modifier.fillMaxWidth(), icon = Icons.Filled.ContentPaste, sub = if (hasGemini) "tap to replace from clipboard" else "copy it first, then tap")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BackupProvider.entries.forEach { p -> BigButton(p.label, { vm.changeSettings { it.copy(backupProvider = p) } }, Modifier.weight(if (p == BackupProvider.OPENROUTER) 1.4f else 1f), color = if (p == s.backupProvider) Accent else CardHigh, height = 64.dp, fontSize = 15.sp) }
+        }
+        BigButton(if (hasBackup) "✓ ${s.backupProvider.label.uppercase()} KEY" else "PASTE ${s.backupProvider.label.uppercase()} KEY", { paste(vm::setBackupKey) }, Modifier.fillMaxWidth(), icon = Icons.Filled.ContentPaste, sub = "backup if Gemini is down")
+        if (hasGemini || hasBackup) BigButton("TEST AI", { aiStatus = listOf("Testing…"); vm.testAi { aiStatus = it } }, Modifier.fillMaxWidth())
+        aiStatus.forEach { Text(it, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+
+        Heading("Your data")
+        BigButton(if (s.backupUri != null) "✓ AUTO BACKUP" else "AUTO BACKUP", { auto.launch("nexoworko-backup.json") }, Modifier.fillMaxWidth(), sub = if (s.backupUri != null) "after every workout · tap to move" else "pick where to save after workouts")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("EXPORT", { export.launch(fileName) }, Modifier.weight(1f), icon = Icons.Filled.Upload, fontSize = 17.sp)
+            BigButton("IMPORT", { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, Modifier.weight(1f), icon = Icons.Filled.Download, fontSize = 17.sp)
+        }
+        if (note.isNotEmpty()) Text(note, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("nexoworko ${BuildConfig.VERSION_NAME}", Modifier.padding(vertical = 16.dp), fontSize = 15.sp, color = Muted)
+    }
+    importing?.let { uri ->
+        Confirm("Replace everything?", "The backup replaces all workouts on this phone.", "REPLACE", onNo = { importing = null }) { importing = null; vm.import(uri) { note = it } }
+    }
+}

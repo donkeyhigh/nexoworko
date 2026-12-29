@@ -1,0 +1,209 @@
+package com.nexoworko.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexoworko.app.ui.Accent
+import com.nexoworko.app.ui.Background
+import com.nexoworko.app.ui.CalendarScreen
+import com.nexoworko.app.ui.Card
+import com.nexoworko.app.ui.CelebrationOverlay
+import com.nexoworko.app.ui.ExerciseDetailScreen
+import com.nexoworko.app.ui.ExercisesScreen
+import com.nexoworko.app.ui.GymViewModel
+import com.nexoworko.app.ui.HomeScreen
+import com.nexoworko.app.ui.Ink
+import com.nexoworko.app.ui.Muted
+import com.nexoworko.app.ui.NexoTheme
+import com.nexoworko.app.ui.SessionScreen
+import com.nexoworko.app.ui.SettingsScreen
+import com.nexoworko.app.ui.StatsScreen
+import com.nexoworko.app.ui.WorkoutScreen
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Calendar : Screen
+    data object Exercises : Screen
+    data object Progress : Screen
+    data object Workout : Screen
+    data object Picker : Screen
+    data object Settings : Screen
+    data class Detail(val id: String) : Screen
+    data class SessionView(val id: Long) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    private val vm: GymViewModel by viewModels()
+    private var workoutVisible = false
+
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.micPressed()
+    }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
+        setContent { NexoTheme { CompositionLocalProvider(LocalContentColor provides Ink) { Root() } } }
+    }
+
+    /** Debug builds accept a phrase from adb, because the emulator has no usable microphone. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (BuildConfig.DEBUG) intent.getStringExtra("say")?.let { vm.handle(listOf(it)) }
+    }
+
+    private fun mic() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.micPressed()
+        else askMic.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun notifications() {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Volume up works as a physical talk button, so logging needs no touch at all. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && workoutVisible && vm.settings.value.volumeKeyMic) {
+            if (event.repeatCount == 0) mic()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && workoutVisible && vm.settings.value.volumeKeyMic) true else super.onKeyUp(keyCode, event)
+
+    override fun onStart() {
+        super.onStart()
+        (application as App).visible = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as App).visible = false
+        vm.stopListening()
+    }
+
+    @Composable
+    private fun Root() {
+        val data by vm.data.collectAsStateWithLifecycle()
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        val settings by vm.settings.collectAsStateWithLifecycle()
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val screen = stack.last()
+        val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        val go: (Screen) -> Unit = { stack.add(it) }
+
+        // Reopen the app straight into a running workout.
+        LaunchedEffect(data.loaded) { if (data.active != null && stack.size == 1) go(Screen.Workout) }
+        // A voice command can end the workout while its screen is open.
+        LaunchedEffect(data.active == null) {
+            if (data.loaded && data.active == null && ui.exerciseId == null && ui.plan == null && screen == Screen.Workout && stack.size > 1) {
+                kotlinx.coroutines.delay(400)
+                if (vm.data.value.active == null) back()
+            }
+        }
+        DisposableEffect(screen) {
+            workoutVisible = screen == Screen.Workout
+            if (workoutVisible) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { }
+        }
+        BackHandler(stack.size > 1) { back() }
+
+        Box(Modifier.fillMaxSize().background(Background)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Box(Modifier.weight(1f)) {
+                    if (data.loaded) when (screen) {
+                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Settings) })
+                        Screen.Calendar -> CalendarScreen(data, settings) { go(Screen.SessionView(it)) }
+                        Screen.Exercises -> ExercisesScreen(data, vm, false, null) { go(Screen.Detail(it)) }
+                        Screen.Progress -> StatsScreen(data) { go(Screen.Detail(it)) }
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, ::mic, back)
+                        Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
+                        Screen.Settings -> SettingsScreen(vm, settings, back, ::notifications)
+                        is Screen.Detail -> ExerciseDetailScreen(data, screen.id, back) { go(Screen.SessionView(it)) }
+                        is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
+                    }
+                }
+                if (screen != Screen.Workout && screen != Screen.Picker) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
+            }
+            ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
+        }
+    }
+
+    private val tabs = listOf(
+        Triple(Screen.Home, "Train", Icons.Filled.FitnessCenter),
+        Triple(Screen.Calendar, "Calendar", Icons.Filled.CalendarMonth),
+        Triple(Screen.Exercises, "Exercises", Icons.AutoMirrored.Filled.List),
+        Triple(Screen.Progress, "Progress", Icons.AutoMirrored.Filled.TrendingUp),
+    )
+
+    @Composable
+    private fun NavBar(current: Screen, onSelect: (Screen) -> Unit) {
+        Row(Modifier.fillMaxWidth().height(76.dp).background(Card)) {
+            tabs.forEach { (screen: Screen, label: String, icon: ImageVector) ->
+                val on = screen == current
+                val color: Color = if (on) Accent else Muted
+                Column(
+                    Modifier.weight(1f).height(76.dp).selectable(on, role = Role.Tab) { onSelect(screen) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, null, Modifier.size(32.dp), tint = color)
+                    Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Black else FontWeight.Medium, color = color)
+                }
+            }
+        }
+    }
+}

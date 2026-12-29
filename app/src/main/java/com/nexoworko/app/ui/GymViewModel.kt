@@ -1,0 +1,624 @@
+package com.nexoworko.app.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.nexoworko.app.App
+import com.nexoworko.app.ai.AiResult
+import com.nexoworko.app.data.Backup
+import com.nexoworko.app.data.BuiltInPlans
+import com.nexoworko.app.data.Catalog
+import com.nexoworko.app.data.CustomExercise
+import com.nexoworko.app.data.CustomPlan
+import com.nexoworko.app.data.Equipment
+import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Muscle
+import com.nexoworko.app.data.Plan
+import com.nexoworko.app.data.PrType
+import com.nexoworko.app.data.Session
+import com.nexoworko.app.data.SessionSummary
+import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.Settings
+import com.nexoworko.app.data.Stats
+import com.nexoworko.app.data.VoiceLanguage
+import com.nexoworko.app.data.VoiceNote
+import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.toDate
+import com.nexoworko.app.data.trim
+import com.nexoworko.app.notify.Alarms
+import com.nexoworko.app.voice.Command
+import com.nexoworko.app.voice.CommandParser
+import com.nexoworko.app.voice.ParseContext
+import com.nexoworko.app.voice.ParsedSet
+import com.nexoworko.app.voice.Speaker
+import com.nexoworko.app.voice.VoiceInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Everything in the database, indexed for the screens. */
+@Immutable
+data class GymData(
+    val loaded: Boolean = false,
+    val exercises: List<Exercise> = Catalog.builtIn,
+    val sessions: List<Session> = emptyList(),
+    val sets: List<SetEntry> = emptyList(),
+    val plans: List<Plan> = BuiltInPlans.all,
+    val notes: List<VoiceNote> = emptyList(),
+) {
+    val exerciseById = exercises.associateBy { it.id }
+    val sessionById = sessions.associateBy { it.id }
+    val setsBySession = sets.groupBy { it.sessionId }
+    val setsByExercise = sets.groupBy { it.exerciseId }
+    val active: Session? = sessions.firstOrNull { it.endedAt == null }
+
+    fun factor(id: String) = exerciseById[id]?.loadFactor ?: 1
+    fun history(e: Exercise): List<SessionSummary> = Stats.history(e, setsByExercise[e.id].orEmpty(), sessionById)
+    fun volume(sets: List<SetEntry>) = sets.filter { !it.warmup }.sumOf { it.weightKg * it.reps * factor(it.exerciseId) }
+}
+
+enum class VoicePhase { IDLE, LISTENING, THINKING }
+
+data class Celebration(val exercise: String, val types: List<PrType>, val value: String, val line: String)
+
+data class WorkoutUi(
+    val exerciseId: String? = null,
+    val weight: Double = 20.0,
+    val reps: Int = 8,
+    val seconds: Int = 60,
+    val distance: Double = 0.0,
+    val warmup: Boolean = false,
+    /** Said out loud but still half a set. */
+    val draft: Command.Draft? = null,
+    val plan: Plan? = null,
+    val restEndsAt: Long? = null,
+    val restTotal: Int = 0,
+    val phase: VoicePhase = VoicePhase.IDLE,
+    val heard: String = "",
+    val message: String = "",
+    val problem: Boolean = false,
+    val celebration: Celebration? = null,
+    /** Undo steps, newest last. */
+    val batches: List<List<Long>> = emptyList(),
+)
+
+class GymViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as App
+    private val dao = app.dao
+    private val voice = VoiceInput(app)
+    private val speaker = Speaker(app)
+    private val sfx = app.sfx
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private var thinking: Job? = null
+    /** Every write goes through here, so two quick taps cannot open two sessions. */
+    private val writes = Mutex()
+    private val noteRetry = Mutex()
+
+    val settings: StateFlow<Settings> = app.prefs.settings
+    val ui = MutableStateFlow(WorkoutUi())
+
+    val data: StateFlow<GymData> = combine(
+        dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(), dao.voiceNotes(),
+    ) { sessions, sets, custom, plans, notes ->
+        GymData(true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan), notes)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
+
+    private val parser: StateFlow<CommandParser> = combine(data, settings) { d, s -> d.exercises to (s.language == VoiceLanguage.NORWEGIAN) }
+        .let { flow ->
+            var cached: Pair<Pair<List<Exercise>, Boolean>, CommandParser>? = null
+            flow.map { key ->
+                cached?.takeIf { it.first == key }?.second ?: CommandParser(key.first, key.second).also { cached = key to it }
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, CommandParser(Catalog.builtIn))
+
+    init {
+        viewModelScope.launch {
+            closeForgottenSessions()
+            val d = data.first { it.loaded }
+            // Pick the plan up again after Android has closed the app mid-workout.
+            d.active?.let { s -> ui.update { it.copy(plan = d.plans.firstOrNull { p -> p.name == s.name }) } }
+            d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
+            retryNotes()
+        }
+    }
+
+    private fun toExercise(c: CustomExercise): Exercise? {
+        val muscle = Muscle.entries.firstOrNull { it.name == c.muscle } ?: return null
+        val equipment = Equipment.entries.firstOrNull { it.name == c.equipment } ?: return null
+        return Catalog.custom(c.id, c.name, muscle, equipment)
+    }
+
+    private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
+
+    /** Ends sessions nobody finished, at the time of their last set. */
+    private suspend fun closeForgottenSessions() {
+        val sets = dao.allSets().groupBy { it.sessionId }
+        for (s in dao.openSessions()) {
+            val last = sets[s.id]?.lastOrNull()?.createdAt ?: s.startedAt
+            if (System.currentTimeMillis() - last < FORGOTTEN_MS) continue
+            if (sets[s.id].isNullOrEmpty() && dao.allVoiceNotes().none { it.sessionId == s.id }) dao.deleteSession(s.id)
+            else dao.update(s.copy(endedAt = last))
+        }
+    }
+
+    // ---- Session -------------------------------------------------------------------------------------------------
+
+    private suspend fun ensureSession(fasted: Boolean = false, name: String = ""): Session = writes.withLock {
+        dao.openSessions().firstOrNull() ?: Session(startedAt = System.currentTimeMillis(), fasted = fasted, name = name)
+            .let { it.copy(id = dao.insert(it)) }
+    }
+
+    fun startWorkout(fasted: Boolean, plan: Plan? = null) {
+        ui.update { it.copy(plan = plan, message = "", problem = false, batches = emptyList(), warmup = false) }
+        viewModelScope.launch { ensureSession(fasted, plan?.name.orEmpty()) }
+        plan?.exerciseIds?.firstOrNull()?.let(::select)
+    }
+
+    fun setFasted(session: Session, on: Boolean) = viewModelScope.launch { dao.update(session.copy(fasted = on)) }
+
+    fun finishWorkout() {
+        voice.cancel()
+        stopRest()
+        thinking?.cancel()
+        ui.update { WorkoutUi(celebration = it.celebration) }
+        viewModelScope.launch {
+            writes.withLock {
+                for (s in dao.openSessions()) {
+                    val empty = dao.allSets().none { it.sessionId == s.id } && dao.allVoiceNotes().none { it.sessionId == s.id }
+                    if (empty) dao.deleteSession(s.id) else dao.update(s.copy(endedAt = System.currentTimeMillis()))
+                }
+            }
+            retryNotes()
+            autoBackup()
+        }
+    }
+
+    fun deleteSession(id: Long) = viewModelScope.launch {
+        if (data.value.active?.id == id) { stopRest(); ui.value = WorkoutUi() }
+        dao.deleteSession(id)
+    }
+
+    fun savePlan(name: String, exerciseIds: List<String>) = viewModelScope.launch {
+        dao.put(CustomPlan("plan-${System.currentTimeMillis()}", name.trim().ifEmpty { "My plan" }, exerciseIds.joinToString(",")))
+    }
+
+    fun deletePlan(id: String) = viewModelScope.launch { dao.deletePlan(id) }
+
+    // ---- Exercise and inputs ---------------------------------------------------------------------------------------
+
+    fun select(exerciseId: String) {
+        val d = data.value
+        val e = d.exerciseById[exerciseId] ?: return
+        val history = d.history(e)
+        val today = d.active?.let { s -> history.firstOrNull { it.sessionId == s.id } }?.sets?.lastOrNull()
+        // Start from the first working set last time, because that is what comes next.
+        val last = today ?: history.firstOrNull()?.sets?.let { l -> l.firstOrNull { !it.warmup } ?: l.first() }
+        ui.update {
+            it.copy(
+                exerciseId = exerciseId,
+                weight = last?.weightKg ?: if (e.kind == Kind.WEIGHT) 20.0 else 0.0,
+                reps = last?.reps?.takeIf { r -> r > 0 } ?: 8,
+                seconds = last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
+                distance = last?.distanceKm ?: 0.0,
+                draft = null, warmup = false, message = "", heard = "", problem = false,
+            )
+        }
+    }
+
+    fun setWeight(v: Double) = ui.update { it.copy(weight = v.coerceIn(0.0, CommandParser.MAX_KG)) }
+    fun setReps(v: Int) = ui.update { it.copy(reps = v.coerceIn(1, CommandParser.MAX_REPS.toInt())) }
+    fun setSeconds(v: Int) = ui.update { it.copy(seconds = v.coerceIn(5, 86_400)) }
+    fun setDistance(v: Double) = ui.update { it.copy(distance = v.coerceIn(0.0, 500.0)) }
+    fun toggleWarmup() = ui.update { it.copy(warmup = !it.warmup) }
+
+    fun addExercise(name: String, muscle: Muscle, equipment: Equipment, onAdded: (String) -> kotlin.Unit) {
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return
+        data.value.exercises.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { onAdded(it.id); return }
+        val id = "custom-${Catalog.slug(clean)}-${System.currentTimeMillis().toString(36)}"
+        viewModelScope.launch {
+            dao.put(CustomExercise(id, clean, muscle.name, equipment.name))
+            data.first { id in it.exerciseById }
+            onAdded(id)
+        }
+    }
+
+    fun nextExercise() {
+        val u = ui.value
+        val ids = u.plan?.exerciseIds.orEmpty()
+        val next = ids.getOrNull(ids.indexOf(u.exerciseId) + 1)
+        when {
+            u.plan == null -> feedback("Say or pick the next exercise")
+            next == null || u.exerciseId !in ids && ids.isEmpty() -> feedback("That was the last one. Finish when ready", speak = true)
+            else -> { select(next); feedback("Next: ${data.value.exerciseById[next]?.name}", speak = true) }
+        }
+    }
+
+    // ---- Logging -------------------------------------------------------------------------------------------------
+
+    fun logFromButtons() {
+        val u = ui.value
+        val e = data.value.exerciseById[u.exerciseId] ?: return
+        val set = when (e.kind) {
+            Kind.CARDIO -> ParsedSet(e.id, seconds = u.seconds, distanceKm = u.distance, warmup = u.warmup)
+            Kind.TIMED -> ParsedSet(e.id, u.weight, seconds = u.seconds, warmup = u.warmup)
+            else -> ParsedSet(e.id, u.weight, u.reps, warmup = u.warmup)
+        }
+        viewModelScope.launch { log(listOf(set)) }
+    }
+
+    /** Repeats the latest set of this exercise: from this session, otherwise the matching set from last time. */
+    fun logSame() {
+        val d = data.value
+        val e = d.exerciseById[ui.value.exerciseId] ?: return feedback("Pick an exercise first", problem = true)
+        val template = sameAsLast(d, e) ?: return feedback("No earlier ${e.name} to repeat", problem = true, speak = true)
+        viewModelScope.launch {
+            log(listOf(ParsedSet(e.id, template.weightKg, template.reps, template.seconds, template.distanceKm, template.warmup)))
+        }
+    }
+
+    fun sameAsLast(d: GymData, e: Exercise): SetEntry? {
+        val history = d.history(e)
+        val active = d.active?.id
+        val today = history.firstOrNull { it.sessionId == active }?.sets.orEmpty()
+        val before = history.firstOrNull { it.sessionId != active }?.sets.orEmpty()
+        // Follow last time's sets one by one until today differs from it, then repeat today's latest.
+        val following = today.indices.all { i ->
+            before.getOrNull(i)?.let { b -> b.weightKg == today[i].weightKg && b.reps == today[i].reps && b.seconds == today[i].seconds } == true
+        }
+        return if (following) before.getOrNull(today.size) ?: today.lastOrNull() else today.lastOrNull()
+    }
+
+    private suspend fun log(parsed: List<ParsedSet>) {
+        val session = ensureSession()
+        val d = data.value
+        val ids = mutableListOf<Long>()
+        val records = mutableListOf<Triple<Exercise, SetEntry, Set<PrType>>>()
+        // Read the history straight from the database; the screen state may lag behind a quick second tap.
+        val known = dao.allSets().toMutableList()
+        var at = System.currentTimeMillis()
+        for (p in parsed) {
+            val e = d.exerciseById[p.exerciseId] ?: continue
+            val entry = SetEntry(0, session.id, p.exerciseId, p.weightKg, p.reps, p.seconds, p.distanceKm, p.warmup, at++)
+            val saved = entry.copy(id = dao.insert(entry))
+            Stats.records(saved, known.filter { it.exerciseId == e.id }, e.kind).takeIf { it.isNotEmpty() }?.let { records += Triple(e, saved, it) }
+            known += saved
+            ids += saved.id
+        }
+        val last = parsed.lastOrNull() ?: return
+        val e = d.exerciseById[last.exerciseId] ?: return
+        val summary = if (parsed.map { it.exerciseId }.distinct().size > 1) "Logged ${parsed.size} sets"
+        else (if (parsed.size > 1) "${parsed.size} sets · " else "") + SetEntry(
+            0, 0, last.exerciseId, last.weightKg, last.reps, last.seconds, last.distanceKm, createdAt = 0,
+        ).describe(e.kind)
+        ui.update {
+            it.copy(
+                exerciseId = e.id,
+                weight = last.weightKg,
+                reps = last.reps.takeIf { r -> r > 0 } ?: it.reps,
+                seconds = last.seconds.takeIf { s -> s > 0 } ?: it.seconds,
+                distance = last.distanceKm,
+                draft = null, warmup = false, batches = (it.batches + listOf(ids.toList())).takeLast(30),
+            )
+        }
+        sfx.tick()
+        val big = records.lastOrNull { r -> r.third.any { it.big } }
+        if (big != null && settings.value.celebrate) {
+            val line = HYPE.random()
+            ui.update {
+                it.copy(celebration = Celebration(big.first.name, big.third.filter { t -> t.big }, big.second.describe(big.first.kind), line))
+            }
+            sfx.bigRecord()
+            feedback("✓ $summary")
+            // Let the fanfare land before talking over it.
+            viewModelScope.launch { kotlinx.coroutines.delay(1700); say("New personal record! $line") }
+        } else if (records.isNotEmpty()) {
+            sfx.smallRecord()
+            feedback("✓ $summary · Rep record!", speak = true, spoken = "${spoken(last, e, parsed.size)}. Rep record!")
+        } else {
+            feedback("✓ $summary", speak = true, spoken = spoken(last, e, parsed.size))
+        }
+        if (e.kind != Kind.CARDIO && !last.warmup) startRest(settings.value.restSeconds)
+    }
+
+    private fun spoken(s: ParsedSet, e: Exercise, count: Int): String = when (e.kind) {
+        Kind.CARDIO, Kind.TIMED -> "${e.name} logged"
+        else -> (if (count > 1) "$count sets, " else "") + (if (s.weightKg > 0) "${s.weightKg.trim()} kilos, " else "") + "${s.reps} reps"
+    }
+
+    fun undo() {
+        val u = ui.value
+        viewModelScope.launch {
+            val active = dao.openSessions().firstOrNull()?.id
+            val ids = u.batches.lastOrNull() ?: dao.allSets().lastOrNull { it.sessionId == active }?.let { listOf(it.id) }
+            if (ids == null) return@launch feedback("Nothing to undo")
+            dao.deleteSets(ids)
+            ui.update { it.copy(batches = it.batches.dropLast(1), celebration = null) }
+            stopRest()
+            feedback(if (ids.size == 1) "Removed the last set" else "Removed ${ids.size} sets", speak = true)
+        }
+    }
+
+    fun deleteSet(id: Long) = viewModelScope.launch {
+        dao.deleteSets(listOf(id))
+        ui.update { u -> u.copy(batches = u.batches.map { it - id }.filter { it.isNotEmpty() }) }
+    }
+
+    fun updateSet(set: SetEntry) = viewModelScope.launch { dao.update(set) }
+
+    fun dismissCelebration() = ui.update { it.copy(celebration = null) }
+
+    // ---- Rest ----------------------------------------------------------------------------------------------------
+
+    fun startRest(seconds: Int) {
+        if (seconds <= 0) return
+        val end = System.currentTimeMillis() + seconds * 1000L
+        ui.update { it.copy(restEndsAt = end, restTotal = seconds) }
+        Alarms.startRest(app, end)
+    }
+
+    fun extendRest() {
+        val end = ui.value.restEndsAt ?: return
+        startRest((((end - System.currentTimeMillis()) / 1000).toInt()).coerceAtLeast(0) + 30)
+    }
+
+    fun stopRest() {
+        ui.update { it.copy(restEndsAt = null) }
+        Alarms.cancelRest(app)
+    }
+
+    /** The countdown reached zero on screen. The alarm makes the noise. */
+    fun restElapsed() = ui.update { it.copy(restEndsAt = null) }
+
+    // ---- Voice ---------------------------------------------------------------------------------------------------
+
+    fun micPressed() {
+        when (ui.value.phase) {
+            VoicePhase.LISTENING -> voice.finish()
+            VoicePhase.THINKING -> {
+                thinking?.cancel()
+                ui.update { it.copy(phase = VoicePhase.IDLE) }
+            }
+            VoicePhase.IDLE -> listen()
+        }
+    }
+
+    private val listener = object : VoiceInput.Listener {
+        override fun onPartial(text: String) { ui.update { it.copy(heard = text) } }
+        override fun onHeard(alternatives: List<String>) = handle(alternatives)
+        override fun onProblem(message: String, retrying: Boolean) {
+            ui.update { it.copy(phase = if (retrying) VoicePhase.LISTENING else VoicePhase.IDLE, message = message, problem = !retrying) }
+        }
+    }
+
+    private fun listen() {
+        speaker.stop()
+        dismissCelebration()
+        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", message = "", problem = false) }
+        voice.start(settings.value.language.tag, listener)
+    }
+
+    fun stopListening() {
+        if (ui.value.phase != VoicePhase.LISTENING) return
+        voice.cancel()
+        ui.update { it.copy(phase = VoicePhase.IDLE) }
+    }
+
+    /** Entry point for recognised speech and for typed text. */
+    fun handle(alternatives: List<String>) {
+        val text = alternatives.firstOrNull() ?: return
+        ui.update { it.copy(phase = VoicePhase.THINKING, heard = text, problem = false) }
+        val u = ui.value
+        val latest = data.value.active?.let { s -> data.value.setsBySession[s.id]?.lastOrNull { it.exerciseId == u.exerciseId } }
+        val ctx = when {
+            u.draft != null -> ParseContext(u.draft.exerciseId, u.draft.weightKg, u.draft.reps)
+            u.exerciseId == null -> ParseContext()
+            // Without a set today, "8 reps" uses the weight on screen.
+            else -> ParseContext(u.exerciseId, latest?.weightKg ?: u.weight, latest?.reps ?: u.reps)
+        }
+        thinking = viewModelScope.launch {
+            val command = if (settings.value.language.needsAi) Command.Unclear else withContext(Dispatchers.Default) {
+                // Only trust a lower-ranked alternative when it is a complete set or a command.
+                val all = alternatives.map { parser.value.parse(it, ctx) }
+                all.first().takeIf { it !is Command.Unclear && it !is Command.Select } ?: all.firstOrNull { it is Command.Log } ?: all.first()
+            }
+            run(command, text)
+            if (ui.value.phase == VoicePhase.THINKING) ui.update { it.copy(phase = VoicePhase.IDLE) }
+        }
+    }
+
+    private suspend fun run(c: Command, text: String) {
+        val d = data.value
+        when (c) {
+            is Command.Log -> log(c.sets)
+            is Command.Select -> {
+                ensureSession()
+                select(c.exerciseId)
+                val e = d.exerciseById.getValue(c.exerciseId)
+                val last = d.history(e).firstOrNull { it.sessionId != d.active?.id }?.best
+                feedback(e.name, speak = true, spoken = e.name + (last?.let { ". Last time ${it.describe(e.kind).replace("×", "times").replace("kg", "kilos")}" } ?: ""))
+            }
+            is Command.Draft -> {
+                if (ui.value.exerciseId != c.exerciseId) select(c.exerciseId)
+                ui.update { it.copy(draft = c, weight = c.weightKg ?: it.weight, reps = c.reps ?: it.reps) }
+                feedback(if (c.reps == null) "${c.weightKg?.trim()} kg. How many reps?" else "${c.reps} reps. What weight?", speak = true)
+            }
+            is Command.AskLast -> answerLast(d, d.exerciseById.getValue(c.exerciseId))
+            is Command.AskBest -> answerBest(d, d.exerciseById.getValue(c.exerciseId))
+            is Command.Fasted -> {
+                val s = ensureSession(c.on)
+                dao.update(s.copy(fasted = c.on))
+                feedback(if (c.on) "Fasted session" else "Not fasted", speak = true)
+            }
+            is Command.Rest -> { startRest(c.seconds.coerceIn(5, 3600)); feedback("Resting ${c.seconds} seconds") }
+            Command.Same -> logSame()
+            Command.Undo -> undo()
+            Command.Next -> nextExercise()
+            Command.Finish -> { finishWorkout(); say("Workout saved. Great job.") }
+            Command.Unclear -> askAi(text)
+        }
+    }
+
+    private fun answerLast(d: GymData, e: Exercise) {
+        val last = d.history(e).firstOrNull { it.sessionId != d.active?.id }
+        if (last == null) return feedback("No earlier ${e.name} yet", speak = true)
+        val sets = last.sets.filter { !it.warmup }.ifEmpty { last.sets }.joinToString(", ") { it.describe(e.kind) }
+        feedback("${e.name} last time: $sets", speak = true, spoken = "${e.name} last time: ${sets.replace("×", "times").replace("kg", "kilos")}")
+    }
+
+    private fun answerBest(d: GymData, e: Exercise) {
+        val best = Stats.best(d.setsByExercise[e.id].orEmpty()) ?: return feedback("No ${e.name} logged yet", speak = true)
+        val text = "${e.name} best: ${best.describe(e.kind)}"
+        feedback(text, speak = true, spoken = text.replace("×", "times").replace("kg", "kilos"))
+    }
+
+    private fun recentLog(d: GymData): String = d.sessions.take(12).joinToString("\n") { s ->
+        val lines = d.setsBySession[s.id].orEmpty().filter { !it.warmup }.groupBy { it.exerciseId }.map { (id, sets) ->
+            val kind = d.exerciseById[id]?.kind ?: Kind.WEIGHT
+            "$id: " + sets.joinToString(", ") { it.describe(kind) }
+        }
+        "${s.startedAt.toDate()}${if (s.fasted) " fasted" else ""} | ${lines.joinToString("; ")}"
+    }
+
+    private suspend fun askAi(text: String) {
+        val d = data.value
+        when (val r = app.ai.interpret(text, d.exercises, ui.value.exerciseId, recentLog(d))) {
+            is AiResult.Ok -> {
+                if (r.answer.sets.isNotEmpty()) log(r.answer.sets) else feedback(r.answer.reply.orEmpty(), speak = true)
+                viewModelScope.launch { retryNotes() }
+            }
+            AiResult.NotUnderstood -> feedback("Didn't get that. Try \"bench press 80 kilos 8 reps\"", problem = true, speak = true, spoken = "Didn't get that. Say it again")
+            is AiResult.Unavailable -> if (text.any { it.isDigit() }) {
+                // It sounded like a set, so keep the words.
+                val session = ensureSession()
+                dao.insert(VoiceNote(0, session.id, ui.value.exerciseId, text, System.currentTimeMillis()))
+                feedback("Saved your words for later (${r.reason})", problem = true, speak = true, spoken = "I saved that for later")
+            } else {
+                feedback("Didn't get that. ${r.reason}", problem = true, speak = true, spoken = "Didn't get that")
+            }
+        }
+    }
+
+    /** Sends stored words through the AI again and puts the sets into the session where they were spoken. */
+    suspend fun retryNotes() {
+        if (!app.ai.configured || !noteRetry.tryLock()) return
+        try {
+            for (n in dao.allVoiceNotes()) {
+                when (val r = app.ai.interpret(n.text, data.value.exercises, n.exerciseId, "")) {
+                    is AiResult.Ok -> if (r.answer.sets.isNotEmpty()) {
+                        dao.resolveNote(n.id, r.answer.sets.mapIndexed { i, p ->
+                            SetEntry(0, n.sessionId, p.exerciseId, p.weightKg, p.reps, p.seconds, p.distanceKm, p.warmup, n.createdAt + i)
+                        })
+                    }
+                    AiResult.NotUnderstood -> Unit
+                    is AiResult.Unavailable -> return
+                }
+            }
+        } finally {
+            noteRetry.unlock()
+        }
+    }
+
+    fun deleteNote(id: Long) = viewModelScope.launch { dao.deleteNote(id) }
+
+    private fun feedback(text: String, speak: Boolean = false, problem: Boolean = false, spoken: String = text) {
+        ui.update { it.copy(message = text, problem = problem) }
+        if (speak) say(spoken)
+    }
+
+    private fun say(text: String) {
+        if (settings.value.speak && ui.value.phase != VoicePhase.LISTENING) speaker.say(text)
+    }
+
+    // ---- Settings and backup -------------------------------------------------------------------------------------
+
+    fun changeSettings(change: (Settings) -> Settings) {
+        app.prefs.update(change)
+        Alarms.scheduleDaily(app)
+    }
+
+    fun hasGeminiKey() = app.secrets.gemini != null
+    fun hasBackupKey() = app.secrets.backupKey(settings.value.backupProvider) != null
+    fun setGeminiKey(v: String) { app.secrets.gemini = v; app.ai.forgetModels() }
+    fun setBackupKey(v: String) { app.secrets.setBackupKey(settings.value.backupProvider, v); app.ai.forgetModels() }
+    fun testAi(onResult: (List<String>) -> kotlin.Unit) = viewModelScope.launch {
+        onResult(app.ai.test())
+        retryNotes()
+    }
+
+    private suspend fun snapshot() = Backup(
+        createdAt = System.currentTimeMillis(), sessions = dao.allSessions(), sets = dao.allSets(),
+        exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
+    )
+
+    private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {
+        val text = json.encodeToString(snapshot())
+        app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+    }
+
+    fun export(uri: Uri, onDone: (String) -> kotlin.Unit) = viewModelScope.launch {
+        onDone(runCatching { writeTo(uri) }.fold({ "Backup saved" }, { "Backup failed: ${it.message}" }))
+    }
+
+    /** Picks the file that is refreshed after every workout. */
+    fun enableAutoBackup(uri: Uri, onDone: (String) -> kotlin.Unit) = viewModelScope.launch {
+        val result = runCatching {
+            app.contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+            writeTo(uri)
+        }
+        if (result.isSuccess) changeSettings { it.copy(backupUri = uri.toString()) }
+        onDone(result.fold({ "Auto backup is on" }, { "Auto backup failed: ${it.message}" }))
+    }
+
+    private suspend fun autoBackup() {
+        val uri = settings.value.backupUri ?: return
+        runCatching { writeTo(Uri.parse(uri)) }.onFailure { feedback("Auto backup failed. Check it in Settings", problem = true) }
+    }
+
+    fun import(uri: Uri, onDone: (String) -> kotlin.Unit) = viewModelScope.launch {
+        val result = runCatching {
+            val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
+            val backup = json.decodeFromString<Backup>(text)
+            require(backup.app == "nexoworko" && backup.version == 1) { "this is not a nexoworko backup" }
+            val sessionIds = backup.sessions.map { it.id }.toSet()
+            require(backup.sets.all { it.sessionId in sessionIds }) { "the file is damaged" }
+            stopRest()
+            writes.withLock { dao.restore(backup) }
+            ui.value = WorkoutUi()
+            backup.sessions.size
+        }
+        onDone(result.fold({ "Restored $it workouts" }, { "Nothing changed: ${it.message}" }))
+    }
+
+    override fun onCleared() {
+        voice.cancel()
+        speaker.shutdown()
+    }
+
+    private companion object {
+        const val FORGOTTEN_MS = 4 * 60 * 60 * 1000L
+        val HYPE = listOf(
+            "You're the man!", "Absolute unit!", "Somebody stop this guy!", "The bar fears you!", "Built different!",
+            "Legend status!", "That weight never stood a chance!", "Beast mode confirmed!", "Call the fire department, you're on fire!",
+        )
+    }
+}
