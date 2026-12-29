@@ -17,6 +17,8 @@ object Guide {
             Line("8 reps", "8 reps", "Same weight as last"),
             Line("squat 3 sets of 5 at 100 kilos", "knebøy 3 sett med 5 reps på 100 kilo", "Logs several sets"),
             Line("bench press 60 for 10 then 80 for 8", "benkpress 60 kilo 10 reps og så 80 kilo 8 reps", "Different sets in one go"),
+            Line("yesterday at 6 pm I did bench press 80 kilos 8 reps", "i går klokka 18 tok jeg benkpress 80 kilo 8 reps", "Logged at that time"),
+            Line("squat 100 kilos 5 reps two hours ago", "knebøy 100 kilo 5 reps for to timer siden", "Also \"this morning\" or \"on Monday\""),
             Line("warm up bench press 40 kilos 10 reps", "oppvarming benkpress 40 kilo 10 reps", "Kept out of averages and records"),
             Line("bench press 180 pounds 8 reps", "benkpress 180 pounds 8 reps", "Pounds are converted"),
             Line("plank 60 seconds", "planke 60 sekunder", "Time instead of reps"),

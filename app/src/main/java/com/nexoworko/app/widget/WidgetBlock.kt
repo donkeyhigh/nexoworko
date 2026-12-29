@@ -20,6 +20,10 @@ enum class WidgetBlock(val label: String, val about: String, val button: Boolean
     STREAK("Streak", "weeks in a row", false, WidgetPage.PROGRESS, 2, 1),
     RECORD("Latest record", "your newest best", false, WidgetPage.PROGRESS, 2, 1),
     CHART("Lifted per week", "the last 8 weeks", false, WidgetPage.PROGRESS, 4, 2),
+    DONE("Log by voice", "say what you did", true, WidgetPage.TRAIN, 2, 1),
+    AGAIN("Last set again", "logs it once more", true, WidgetPage.TRAIN, 2, 1),
+    OFTEN_1("Done most", "log your top exercise", true, WidgetPage.TRAIN, 2, 1),
+    OFTEN_2("Done second most", "log the next one", true, WidgetPage.TRAIN, 2, 1),
 }
 
 object WidgetLayout {

@@ -118,9 +118,9 @@ fun PickScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onHow: (Stri
 
 private fun number(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
 
-/** Fills in what to do of [e], or what was just done. Without [onAdd] it only writes down what was done. */
+/** Fills in what to do of [e], or what was just done. Without [onAdd] it only writes down what was done. With [asks] both buttons lead on to a question. */
 @Composable
-fun TodoDialog(data: GymData, e: Exercise, onClose: () -> Unit, onAdd: ((Todo) -> Unit)?, onDone: (Todo) -> Unit) {
+fun TodoDialog(data: GymData, e: Exercise, onClose: () -> Unit, onAdd: ((Todo) -> Unit)?, asks: Boolean = false, onDone: (Todo) -> Unit) {
     val old = remember { data.todo(e.id)?.takeUnless { onAdd == null || data.isDone(it) } }
     val start = remember { old ?: data.newTodo(e) }
     val hints = remember { data.weightHints(e) }
@@ -165,9 +165,12 @@ fun TodoDialog(data: GymData, e: Exercise, onClose: () -> Unit, onAdd: ((Todo) -
         },
         confirmButton = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (onAdd == null) BigButton(if (n == 1) "ADD THE SET" else "ADD THE SETS", { todo?.let(onDone) }, Modifier.fillMaxWidth(), color = Accent, enabled = todo != null)
+                if (asks) {
+                    BigButton("ALREADY COMPLETED", { todo?.let(onDone) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, color = Accent, enabled = todo != null)
+                    BigButton("ADD TO…", { todo?.let { onAdd?.invoke(it) } }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, sub = "today, every week or a plan", enabled = todo != null)
+                } else if (onAdd == null) BigButton(if (n == 1) "ADD THE SET" else "ADD THE SETS", { todo?.let(onDone) }, Modifier.fillMaxWidth(), color = Accent, enabled = todo != null)
                 else BigButton(if (old == null) "ADD TO MY LIST" else "SAVE", { todo?.let(onAdd) }, Modifier.fillMaxWidth(), color = Accent, enabled = todo != null)
-                if (onAdd != null) BigButton("ALREADY DONE", { todo?.let(onDone) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, sub = "log it now", enabled = todo != null)
+                if (onAdd != null && !asks) BigButton("ALREADY DONE", { todo?.let(onDone) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, sub = "log it now", enabled = todo != null)
             }
         },
     )

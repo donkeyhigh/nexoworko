@@ -65,6 +65,7 @@ class ProgressWidget : GymWidget(listOf(WidgetBlock.WEEK, WidgetBlock.STREAK))
 class QuoteWidget : GymWidget(listOf(WidgetBlock.QUOTE))
 class DashboardWidget : GymWidget(listOf(WidgetBlock.START, WidgetBlock.TALK, WidgetBlock.WEEK, WidgetBlock.LAST, WidgetBlock.QUOTE))
 class FastWidget : GymWidget(listOf(WidgetBlock.FAST, WidgetBlock.FAST_LOG))
+class DoneWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.AGAIN, WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2))
 /** Shows a [Setup] the user has made. Any number can be placed. */
 class CustomWidget : GymWidget(emptyList())
 
@@ -77,6 +78,10 @@ object Widgets {
     const val TALK = "com.nexoworko.app.TALK"
     const val START = "com.nexoworko.app.START"
     const val SAME = "com.nexoworko.app.SAME"
+    /** For the log of what is done. These never start a workout. */
+    const val DONE = "com.nexoworko.app.DONE"
+    const val AGAIN = "com.nexoworko.app.AGAIN"
+    const val PICK = "com.nexoworko.app.PICK"
     const val PLAN = "com.nexoworko.app.PLAN"
     const val FASTING = "com.nexoworko.app.FASTING"
     const val LAST_MONTH = "com.nexoworko.app.LAST_MONTH"
@@ -89,7 +94,7 @@ object Widgets {
     private const val ENTRY = "com.nexoworko.app.WidgetEntry"
 
     val ready: List<Pair<String, GymWidget>> = listOf(
-        "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Progress" to ProgressWidget(),
+        "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Log what is done" to DoneWidget(), "Progress" to ProgressWidget(),
         "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
 
@@ -176,6 +181,8 @@ object Widgets {
         val current = activeSets.lastOrNull()?.let { data.exerciseById[it.exerciseId] }
         val same = current?.let { data.sameAsLast(it) }
         val last = data.sessions.firstOrNull { it.endedAt != null }
+        val lastSet = data.sets.lastOrNull()
+        val often = data.often(2)
         val trained = data.sets.map { it.createdAt.toDate() }.toSet()
         val volumes = Stats.weekly(data.sets, data::factor, today, 8).map { it.volume }
         val record = Stats.latestRecord(data.sets)
@@ -234,6 +241,17 @@ object Widgets {
         WidgetBlock.SAME ->
             if (f.same == null || f.current == null) button(c, R.drawable.ic_widget_repeat, "SAME", "after your first set", open(c, START), w, h, dark = true)
             else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), open(c, SAME), w, h, dark = true)
+        WidgetBlock.DONE -> button(c, R.drawable.ic_widget_mic, "LOG IT", "say what you did", open(c, DONE), w, h)
+        WidgetBlock.AGAIN -> {
+            val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
+            if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "AGAIN", "after your first set", open(c, DONE), w, h, dark = true)
+            else button(c, R.drawable.ic_widget_repeat, "AGAIN", "${e.name} ${f.lastSet.describe(e.kind)}", open(c, AGAIN), w, h, dark = true)
+        }
+        WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2 -> {
+            val e = f.often.getOrNull(if (tile.block == WidgetBlock.OFTEN_1) 0 else 1)
+            if (e == null) button(c, R.drawable.ic_widget_search, "FIND", "exercises", open(c, EXERCISES), w, h, dark = true)
+            else button(c, R.drawable.ic_widget_play, e.name, f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.describe(e.kind) ?: "log it", open(c, PICK, e.id), w, h, dark = true)
+        }
         WidgetBlock.PLAN -> {
             val plan = f.data.plans.firstOrNull { it.id == tile.arg }
             button(c, R.drawable.ic_widget_play, plan?.name ?: "Plan", if (plan == null) "deleted" else "${plan.exerciseIds.size} exercises", open(c, PLAN, tile.arg), w, h, dark = true)

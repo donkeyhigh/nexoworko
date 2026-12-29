@@ -126,7 +126,8 @@ fun WorkoutTimeDialog(old: Session?, day: LocalDate, onClose: () -> Unit, onSave
     val now = remember { System.currentTimeMillis() }
     // A new one was over an hour before now, or at five in the afternoon on another day.
     var start by remember { mutableLongStateOf(old?.startedAt ?: if (day == now.toDate()) now - Fasting.HOUR else day.atTime(17, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
-    var minutes by remember { mutableIntStateOf(old?.endedAt?.let { ((it - old.startedAt) / Fasting.MINUTE).toInt() } ?: 60) }
+    // One told in a single sentence has no length yet.
+    var minutes by remember { mutableIntStateOf(old?.endedAt?.let { ((it - old.startedAt) / Fasting.MINUTE).toInt().takeIf { m -> m > 0 } ?: 5 } ?: 60) }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
     val running = old != null && old.endedAt == null
     // Whole minutes are shown, so untouched ones keep their seconds.

@@ -7,6 +7,34 @@ import java.time.ZoneId
 object WorkoutLog {
     class Totals(val workouts: Int, val days: Int, val sets: Int, val volume: Double, val time: Long)
 
+    /** Sets with less than this between them belong to the same workout. */
+    const val GAP = 2 * Fasting.HOUR
+
+    /** When the last thing in it was done. An end long after the last set was written by the user, so it counts. */
+    fun lastIn(s: Session, sets: List<SetEntry>): Long {
+        val set = sets.maxOfOrNull { it.createdAt } ?: return s.endedAt ?: s.startedAt
+        return s.endedAt?.takeIf { it - set > 46 * Fasting.MINUTE } ?: set
+    }
+
+    /** The workout that something done at [at] belongs to, or null when it starts a new one. */
+    fun sessionFor(at: Long, sessions: List<Session>, setsOf: (Long) -> List<SetEntry>): Session? = sessions.mapNotNull { s ->
+        val sets = setsOf(s.id)
+        val from = minOf(s.startedAt, sets.minOfOrNull { it.createdAt } ?: s.startedAt)
+        val until = lastIn(s, sets)
+        (s to if (at < from) from - at else (at - until).coerceAtLeast(0)).takeIf { it.second <= GAP }
+    }.minWithOrNull(compareBy({ it.second }, { -it.first.startedAt }))?.first
+
+    /** Sets that are alike and follow each other, as one line. */
+    fun lines(sets: List<SetEntry>): List<List<SetEntry>> {
+        val out = mutableListOf<MutableList<SetEntry>>()
+        for (s in sets) {
+            val l = out.lastOrNull()?.last()
+            if (l != null && l.exerciseId == s.exerciseId && l.weightKg == s.weightKg && l.reps == s.reps && l.seconds == s.seconds && l.distanceKm == s.distanceKm && l.warmup == s.warmup) out.last() += s
+            else out += mutableListOf(s)
+        }
+        return out
+    }
+
     /** Why a workout cannot have been from [start] to [end], or null. */
     fun problem(start: Long, end: Long?, now: Long): String? = when {
         start > now -> "The start is in the future"

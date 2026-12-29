@@ -6,6 +6,8 @@
     <string name="widget_start_about">Starts or continues a workout</string>
     <string name="widget_quick">Quick log</string>
     <string name="widget_quick_about">Talk, or log the same set again</string>
+    <string name="widget_done">Log what is done</string>
+    <string name="widget_done_about">Say it, repeat it, or pick what you do most</string>
     <string name="widget_progress">Progress</string>
     <string name="widget_progress_about">This week and your streak</string>
     <string name="widget_quote">Quote of the day</string>

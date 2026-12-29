@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import com.nexoworko.app.BuildConfig
 import com.nexoworko.app.ai.ApiKeys
 import com.nexoworko.app.data.BackupProvider
@@ -121,14 +122,20 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
         BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), sub = "what you have, and how heavy")
         Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
         Panel { SmallStepper(Units.shown(s.barWeight).trim(), "${Units.weight.label} barbell", { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, false, 2.5, 5.0)) } }, { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, true, 2.5, 5.0).coerceAtMost(50.0)) } }) }
-        ToggleTile("Lock screen controls", s.lockScreen, { on -> vm.changeSettings { it.copy(lockScreen = on) }; if (on) onNeedNotifications() }, sub = "Rest timer and \"same again\"")
         ToggleTile("Stay on the lock screen", s.overLock, { on -> vm.changeSettings { it.copy(overLock = on) } }, sub = "The big buttons without unlocking, while you train")
         ToggleTile("Celebrate records", s.celebrate, { on -> vm.changeSettings { it.copy(celebrate = on) } })
 
-        Heading("Reminders")
-        ToggleTile("Remind me to train", s.remindersOn, { on -> vm.changeSettings { it.copy(remindersOn = on) }; if (on) onNeedNotifications() })
-        if (s.remindersOn) {
-            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex().chunked(4).forEach { row ->
+        Heading("Notifications")
+        fun switch(on: Boolean, change: (Settings) -> Settings) { vm.changeSettings(change); if (on) onNeedNotifications() }
+        ToggleTile("All notifications", s.notifications, { on -> switch(on) { it.copy(notifications = on) } }, sub = if (s.notifications) "Off silences every one of them" else "Your choices are kept for later")
+        if (s.notifications) {
+            // Android has the last word, and says nothing when it turns them down.
+            val allowed = remember(focused) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+            if (!allowed) BigButton("BLOCKED BY ANDROID", { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)) } }, Modifier.fillMaxWidth(), color = Warm, sub = "tap to allow notifications")
+            ToggleTile("Rest is over", s.restNotice, { on -> switch(on) { it.copy(restNotice = on) } }, sub = "When the app is not on screen")
+            ToggleTile("Running workout", s.lockScreen, { on -> switch(on) { it.copy(lockScreen = on) } }, sub = "Rest timer and \"same again\" on the lock screen")
+            ToggleTile("Training days", s.remindersOn, { on -> switch(on) { it.copy(remindersOn = on) } }, sub = "Reminds you on the days you pick")
+            if (s.remindersOn) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex().chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (i, d) ->
                         val on = i + 1 in s.trainingDays
@@ -136,12 +143,13 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
                     }
                 }
             }
-            Panel { SmallStepper("%02d:%02d".format(s.reminderMinute / 60, s.reminderMinute % 60), "reminder time", { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 1410) % 1440) } }, { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 30) % 1440) } }) }
-            Panel { SmallStepper(if (s.inactivityDays == 0) "Off" else "${s.inactivityDays} days", "nudge me after a break of", { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays - 1).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays + 1).coerceAtMost(30)) } }) }
+            ToggleTile("After a break", s.nudgeOn, { on -> switch(on) { it.copy(nudgeOn = on) } }, sub = "When you have not trained for some days")
+            if (s.nudgeOn) Panel { SmallStepper(if (s.inactivityDays == 1) "1 day" else "${s.inactivityDays} days", "without a workout", { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays - 1).coerceAtLeast(1)) } }, { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays + 1).coerceAtMost(30)) } }) }
+            if (s.remindersOn || s.nudgeOn) Panel { SmallStepper("%02d:%02d".format(s.reminderMinute / 60, s.reminderMinute % 60), "time for reminders", { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 1410) % 1440) } }, { vm.changeSettings { it.copy(reminderMinute = (it.reminderMinute + 30) % 1440) } }) }
+            ToggleTile("Fasting goal", s.fastNotice, { on -> switch(on) { it.copy(fastNotice = on) } }, sub = "When a fast reaches ${s.fastGoal} h")
+            ToggleTile("Weekly report", s.weeklyReport, { on -> switch(on) { it.copy(weeklyReport = on) } }, sub = "Sunday at 18:00")
+            ToggleTile("Monthly report", s.monthlyReport, { on -> switch(on) { it.copy(monthlyReport = on) } }, sub = "The 1st at 10:00")
         }
-
-        ToggleTile("Weekly report", s.weeklyReport, { on -> vm.changeSettings { it.copy(weeklyReport = on) }; if (on) onNeedNotifications() }, sub = "Sunday at 18:00")
-        ToggleTile("Monthly report", s.monthlyReport, { on -> vm.changeSettings { it.copy(monthlyReport = on) }; if (on) onNeedNotifications() }, sub = "The 1st at 10:00")
 
         Heading("AI")
         Text("Plain phrases are read by the app itself. If that fails, your words and a short recent log go to Gemini, then to the backup. Turning speech into text is done by Android's own speech service.", fontSize = 16.sp, color = Muted)

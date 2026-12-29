@@ -17,13 +17,17 @@ data class ParsedSet(
 )
 
 sealed interface Command {
-    data class Log(val sets: List<ParsedSet>) : Command
+    /** [at] is when it was done, if that was said. */
+    data class Log(val sets: List<ParsedSet>, val at: SaidTime.At? = null) : Command
     /** The user named an exercise and nothing else. */
     data class Select(val exerciseId: String) : Command
     /** Only a part of a set was given; keep it and ask for the rest. [loaded] means weights were used, without saying how heavy. */
     data class Draft(
         val exerciseId: String?, val weightKg: Double?, val reps: Int?, val sets: Int = 1,
         val seconds: Int? = null, val distanceKm: Double? = null, val loaded: Boolean = false, val warmup: Boolean = false,
+        /** What the exercise was called, when that could be several or none. The answer is remembered for next time. */
+        val said: String = "",
+        val at: SaidTime.At? = null,
     ) : Command {
         /** What to ask for next. [e] is the exercise of [exerciseId]. */
         fun missing(e: Exercise?): Need? = when {
@@ -104,7 +108,11 @@ data class ParseContext(
  * Turns everyday gym phrases into commands without any network.
  * It prefers [Command.Unclear] to a guess: a wrong entry in the log is worse than a second try.
  */
-class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = false, private val pounds: Boolean = false) {
+class CommandParser(
+    exercises: List<Exercise>, private val norwegian: Boolean = false, private val pounds: Boolean = false,
+    /** The user's own words for an exercise, with its id. They only count when no exercise is named. */
+    learned: List<Pair<String, String>> = emptyList(),
+) {
 
     private val byId = exercises.associateBy { it.id }
     private val phrases: List<Pair<List<String>, Exercise>> = exercises
@@ -112,8 +120,32 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         .filter { it.first.isNotEmpty() }
         .distinctBy { it.first }
         .sortedByDescending { it.first.size }
+    private val sizes = phrases.map { it.first.size }.distinct()
+    private val bySize = phrases.groupBy { it.first.size }
+    /** Long names by their words in any order: "shoulder dumbbell press" is no other exercise. */
+    private val loose = bySize.filterKeys { it >= 3 }.mapValues { (_, l) -> l.asReversed().associate { it.first.sorted() to it.second } }
+    private val own = learned.mapNotNull { (words, id) -> byId[id]?.let { e -> stemAll(normalize(words)).takeIf { it.isNotEmpty() }?.let { it to e } } }.sortedByDescending { it.first.size }
 
-    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = coached(text) ?: parse(read(text), ctx)
+    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = past(text, ctx) ?: coached(text) ?: parse(read(text), ctx)
+
+    /** Sets that were done earlier, with the time taken out of the sentence. */
+    private fun past(text: String, ctx: ParseContext): Command? {
+        val (rest, at) = SaidTime.split(text) ?: return null
+        return when (val c = parse(read(rest), ctx)) {
+            is Command.Log -> c.copy(at = at)
+            is Command.Draft -> c.copy(at = at)
+            is Command.Select -> Command.Draft(c.exerciseId, null, null, at = at)
+            else -> null
+        }
+    }
+
+    /** Reads a set with a name nobody knows, so the user can be asked which exercise it was. */
+    fun unnamed(text: String): Command.Draft? {
+        val split = SaidTime.split(text)
+        val words = read(split?.text ?: text)
+        if (words.isEmpty() || splitClauses(words).size > 1 || control(words, ParseContext()) != null) return null
+        return (clause(words, ParseContext(), lenient = true) as? Command.Draft)?.takeIf { it.exerciseId == null && it.said.isNotEmpty() }?.copy(at = split?.at)
+    }
 
     private fun coached(text: String): Command? =
         if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.opensKit(text)) Command.Open(Target.KIT) else if (Coach.wanted(text)) Command.Coach else howTo(text)
@@ -357,22 +389,31 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
     }
 
     private fun matchExercise(stems: List<String>): Pair<Exercise, IntRange>? {
-        for ((phrase, exercise) in phrases) {
-            if (phrase.size > stems.size) continue
-            for (i in 0..stems.size - phrase.size) {
-                if (stems.subList(i, i + phrase.size) == phrase) return exercise to (i until i + phrase.size)
+        for (size in sizes) {
+            if (size > stems.size) continue
+            for ((phrase, exercise) in bySize.getValue(size)) for (i in 0..stems.size - size) {
+                if (stems.subList(i, i + size) == phrase) return exercise to (i until i + size)
             }
+            val any = loose[size] ?: continue
+            for (i in 0..stems.size - size) any[stems.subList(i, i + size).sorted()]?.let { return it to (i until i + size) }
         }
         return null
+    }
+
+    /** One of the user's own words. "With barbell" tells what was used, and not what was done. */
+    private fun matchOwn(stems: List<String>): Pair<Exercise, IntRange>? = own.firstNotNullOfOrNull { (phrase, e) ->
+        (0..stems.size - phrase.size).firstOrNull { i -> stems.subList(i, i + phrase.size) == phrase && stems.getOrNull(i - 1) !in WITH }?.let { e to (it until it + phrase.size) }
     }
 
     private enum class Unit { NONE, KG, REPS, SETS, SEC, KM }
     private data class Qty(val value: Double, val unit: Unit, val prep: String?, val nextPrep: String?)
 
-    private fun clause(words: List<String>, ctx: ParseContext): Command {
-        val match = matchExercise(stemAll(words))
+    private fun clause(words: List<String>, ctx: ParseContext, lenient: Boolean = false): Command {
+        val match = matchExercise(stemAll(words)) ?: matchOwn(stemAll(words))
         val rest = if (match == null) words else words.filterIndexed { i, _ -> i !in match.second }
-        val exerciseId = match?.first?.id ?: ctx.exerciseId
+        // "12 sets of barbells" names something, but not which exercise. The one before is only a guess.
+        val gearOnly = if (match != null) emptyList() else words.filterIndexed { i, w -> w in GEAR && words.getOrNull(i - 1) !in WITH }
+        val exerciseId = match?.first?.id ?: ctx.exerciseId.takeIf { gearOnly.isEmpty() && !lenient }
         val exercise = exerciseId?.let(byId::get)
         // A second exercise in the same clause, or words nobody recognises, means this is not a plain set.
         if (match != null && matchExercise(stemAll(rest)) != null) return Command.Unclear
@@ -400,8 +441,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             }
             i++
         }
+        if (lenient && match == null) {
+            val name = rest.filter { it.toDoubleOrNull() == null && it !in UNITS && it !in FILLER && it !in PREPOSITIONS && it != "weights" }
+            if (name.size !in 1..4 || name.any { it in NO_NAME }) return Command.Unclear
+            return (nameless(quantities, warmup, loaded) as? Command.Draft)?.copy(said = name.joinToString(" ") { stem(it) }) ?: Command.Unclear
+        }
         if (unknown.isNotEmpty()) return Command.Unclear
-        if (exercise == null) return nameless(quantities, warmup, loaded)
+        if (exercise == null) return nameless(quantities, warmup, loaded).let { if (it is Command.Draft) it.copy(said = gearOnly.joinToString(" ") { w -> stem(w) }) else it }
         if (quantities.isEmpty()) return when {
             match == null -> Command.Unclear
             // Done, and not only chosen.
@@ -421,7 +467,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
     private fun gear(w: String, e: Exercise?): Boolean = when (w) {
         "dumbbell", "dumbbells" -> e == null || e.kind == Kind.BODYWEIGHT || e.equipment == Equipment.DUMBBELL
         "kettlebell", "kettlebells" -> e == null || e.kind == Kind.BODYWEIGHT || e.equipment == Equipment.KETTLEBELL
-        "barbell" -> e?.equipment == Equipment.BARBELL
+        "barbell", "barbells" -> e == null || e.equipment == Equipment.BARBELL
         else -> false
     }
 
@@ -430,10 +476,11 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         fun one(u: Unit) = q.filter { it.unit == u }.sumOf { it.value }.takeIf { it > 0 }
         if (q.isEmpty() || q.any { it.unit == Unit.NONE } || q.filter { it.unit != Unit.SEC }.groupBy { it.unit }.any { it.value.size > 1 }) return Command.Unclear
         val kg = one(Unit.KG)
-        val reps = one(Unit.REPS)
-        val sets = (one(Unit.SETS) ?: 1.0).toInt()
         val sec = one(Unit.SEC)
         val km = one(Unit.KM)
+        val many = one(Unit.SETS)?.takeIf { it > SETS_OR_REPS && sec == null && km == null && one(Unit.REPS) == null }
+        val reps = one(Unit.REPS) ?: many
+        val sets = (one(Unit.SETS).takeIf { many == null } ?: 1.0).toInt()
         val fits = plausible(kg, reps) && sets in 1..MAX_SETS && (sec ?: 0.0) <= 24 * 3600 && (km ?: 0.0) <= 500 && (reps == null || sec == null && km == null)
         return if (fits && (reps != null || kg != null || sec != null || km != null)) Command.Draft(null, kg, reps?.toInt(), sets, sec?.toInt(), km, loaded, warmup) else Command.Unclear
     }
@@ -510,6 +557,8 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         val bodyweight = e.kind == Kind.BODYWEIGHT
         val out = mutableListOf<ParsedSet>()
         for (g in groups) {
+            // Nobody means twelve sets by "12 sets of squats".
+            if (g.reps == null && (g.sets ?: 0.0) > SETS_OR_REPS) { g.reps = g.sets; g.sets = null }
             val weight = g.weight ?: if (loaded) null else if (bodyweight) 0.0 else ctx.weightKg
             val reps = g.reps ?: ctx.reps?.takeIf { groups.size == 1 && ctx.weightKg == null }?.toDouble()
             if (weight == null || reps == null) {
@@ -536,6 +585,15 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         private const val LB = 0.45359237
         const val MAX_REPS = 300.0
         const val MAX_SETS = 12
+        /** More sets than this without reps are taken as the reps of one set. */
+        private const val SETS_OR_REPS = 6
+        private val WITH = setOf("with", "using")
+        private val GEAR = setOf("barbell", "barbells", "dumbbell", "dumbbells", "kettlebell", "kettlebells")
+        /** Words that make it a question or a wish, and not the name of an exercise. */
+        private val NO_NAME = setOf(
+            "what", "whats", "how", "when", "why", "who", "where", "should", "could", "can", "would", "want", "have", "has", "need", "help", "more", "less", "same", "not", "no", "you", "me", "we", "if",
+            "plan", "week", "month", "goal", "fast", "fasting", "rest", "then", "than", "last", "next", "hva", "hvor", "kan", "vil", "skal", "bor", "har", "hvordan", "ikke",
+        )
 
         private val WEIGHT_PREPS = setOf("at", "with", "plus", "using")
         private val REP_PREPS = setOf("for", "x", "of")

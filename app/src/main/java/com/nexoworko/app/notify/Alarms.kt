@@ -96,14 +96,21 @@ object Alarms {
         NotificationManagerCompat.from(c).cancel(REST.hashCode())
     }
 
+    /** Takes away what is already shown of the kinds the user has turned off. */
+    fun hideUnwanted(c: Context) {
+        val s = (c.applicationContext as App).prefs.settings.value
+        val on = mapOf(REST to s.restNotice, DAILY to (s.remindersOn || s.nudgeOn), WEEKLY to s.weeklyReport, MONTHLY to s.monthlyReport, FAST to s.fastNotice)
+        on.forEach { (tag, wanted) -> if (!s.notifications || !wanted) NotificationManagerCompat.from(c).cancel(tag.hashCode()) }
+    }
+
     fun scheduleDaily(c: Context) {
         val s = (c.applicationContext as App).prefs.settings.value
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, DAILY))
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, WEEKLY))
-        if (s.weeklyReport) set(c, nextReport(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), WEEKLY)
+        if (s.notifications && s.weeklyReport) set(c, nextReport(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), WEEKLY)
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, MONTHLY))
-        if (s.monthlyReport) set(c, nextMonth(LocalDateTime.now(), c.applicationContext.let { it as App }.prefs.monthTold).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), MONTHLY)
-        if (!s.remindersOn) return
+        if (s.notifications && s.monthlyReport) set(c, nextMonth(LocalDateTime.now(), c.applicationContext.let { it as App }.prefs.monthTold).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), MONTHLY)
+        if (!s.notifications || !s.remindersOn && !s.nudgeOn) return
         val time = LocalDate.now().atTime(s.reminderMinute / 60, s.reminderMinute % 60)
         val next = if (time.isAfter(LocalDateTime.now())) time else time.plusDays(1)
         set(c, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), DAILY)
@@ -136,7 +143,7 @@ object Alarms {
             at > System.currentTimeMillis() -> { nm.cancel(FAST.hashCode()); set(c, at, FAST) }
             at != app.prefs.fastTold -> {
                 app.prefs.fastTold = at
-                if (!changed && s.fastNotice) notify(c, FAST, "Fasting goal reached", "${s.fastGoal} h done. Stop the fast, or keep going.")
+                if (!changed && s.fastNotice && s.notifications) notify(c, FAST, "Fasting goal reached", "${s.fastGoal} h done. Stop the fast, or keep going.")
             }
         }
     }
@@ -249,7 +256,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val app = context.applicationContext as App
         when (intent.action) {
             // A banner would cover the top buttons, so the open app only makes a sound.
-            Alarms.REST -> if (app.visible) app.sfx.restOver() else Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.").also { gym(app) { restOver() } }
+            Alarms.REST -> if (app.visible) app.sfx.restOver() else {
+                if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", "Next set. You've got this.")
+                gym(app) { restOver() }
+            }
             Alarms.SAME -> gym(app) { logSame() }
             Alarms.EXTEND -> gym(app) { extendRest() }
             Alarms.SKIP -> gym(app) { skipRest() }
@@ -292,7 +302,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val s = app.prefs.settings.value
-                        Alarms.reminderText(LocalDate.now(), app.dao.lastSessionStart()?.toDate(), s.trainingDays, s.inactivityDays, PlanMaker.on(LocalDate.now(), app.dao.allWeek(), app.dao.allBodyGoals().firstOrNull()))
+                        Alarms.reminderText(LocalDate.now(), app.dao.lastSessionStart()?.toDate(), if (s.remindersOn) s.trainingDays else emptySet(), if (s.nudgeOn) s.inactivityDays else 0, PlanMaker.on(LocalDate.now(), app.dao.allWeek(), app.dao.allBodyGoals().firstOrNull()))
                             ?.let { Alarms.notify(context, Alarms.DAILY, it.first, it.second) }
                         Alarms.scheduleDaily(context)
                     } finally {

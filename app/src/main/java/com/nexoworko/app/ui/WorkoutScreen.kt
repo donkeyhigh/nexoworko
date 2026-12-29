@@ -270,10 +270,11 @@ private fun ExerciseCard(vm: GymViewModel, data: GymData, exercise: Exercise?, o
 /** Asks for what was left out. It covers the exercise card, so the buttons below stay put. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Question(vm: GymViewModel, data: GymData, draft: Command.Draft, ui: WorkoutUi, onWrite: () -> Unit, modifier: Modifier) = Column(
+internal fun Question(vm: GymViewModel, data: GymData, draft: Command.Draft, ui: WorkoutUi, onWrite: () -> Unit, modifier: Modifier) = Column(
     // Takes the taps, or they would reach the buttons of the card behind it.
     modifier.clip(RoundedCornerShape(22.dp)).background(Card).pointerInput(Unit) { detectTapGestures { } }.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
+    var picking by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f)) {
             Text(data.question(draft), fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -286,12 +287,14 @@ private fun Question(vm: GymViewModel, data: GymData, draft: Command.Draft, ui: 
     }
     FlowRow(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         data.hints(draft).forEach { (label, filled) -> BigButton(label, { vm.fill(filled) }, height = 64.dp, fontSize = 18.sp, color = CardHigh) }
+        if (draft.missing(data.exerciseById[draft.exerciseId]) == Need.EXERCISE) BigButton("OTHER…", { picking = true }, height = 64.dp, fontSize = 18.sp, color = Accent)
     }
+    if (picking) ExerciseDialog(data, "Which exercise was it?", onClose = { picking = false }) { picking = false; vm.fill(draft.copy(exerciseId = it.id)) }
 }
 
 /** For when talking does not work: write it, or correct what was heard. */
 @Composable
-private fun WriteDialog(ui: WorkoutUi, onClose: () -> Unit, onSend: (String, Boolean) -> Unit) {
+internal fun WriteDialog(ui: WorkoutUi, onClose: () -> Unit, onSend: (String, Boolean) -> Unit) {
     var text by remember { mutableStateOf(TextFieldValue()) }
     var fixing by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -320,7 +323,7 @@ private fun WriteDialog(ui: WorkoutUi, onClose: () -> Unit, onSend: (String, Boo
 
 /** Large keys like those for a PIN, for questions that only a number can answer. */
 @Composable
-private fun NumberDialog(data: GymData, draft: Command.Draft, need: Need, onClose: () -> Unit, onDone: (Command.Draft) -> Unit) {
+internal fun NumberDialog(data: GymData, draft: Command.Draft, need: Need, onClose: () -> Unit, onDone: (Command.Draft) -> Unit) {
     var text by remember { mutableStateOf("") }
     val cardio = data.exerciseById[draft.exerciseId]?.kind == Kind.CARDIO
     val n = text.toDoubleOrNull()
@@ -376,24 +379,24 @@ private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, onWrite: () -> 
 }
 
 @Composable
-private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onWrite: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?) {
+internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onWrite: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?, hint: String = "Say \"${Units.example}\" · more ›") {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
-        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"${Units.example}\" · more ›" }
+        VoicePhase.IDLE -> ui.message.ifEmpty { hint }
     }
     val teach = ui.teach.takeIf { ui.phase == VoicePhase.IDLE }
-    val hint = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
+    val hinting = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
     Row(
         Modifier.fillMaxWidth().height(64.dp)
-            .then(if (hint) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier)
+            .then(if (hinting) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier)
             .then(if (onOpen != null && ui.phase == VoicePhase.IDLE) Modifier.clickable(onClickLabel = "Read all of it", onClick = onOpen) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text, Modifier.weight(1f), fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            color = if (ui.problem) Warm else if (hint) Muted else Ink,
+            color = if (ui.problem) Warm else if (hinting) Muted else Ink,
             maxLines = if (teach != null) 3 else 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (ui.phase == VoicePhase.IDLE && it.hasVisualOverflow) onTooLong() },
         )
@@ -403,7 +406,7 @@ private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Un
 }
 
 @Composable
-fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
+fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier, idle: String = "TAP & TALK", small: String = "Ask \"What can I say?\" for help..") {
     val listening = ui.phase == VoicePhase.LISTENING
     val color by animateColorAsState(if (listening && ui.handsFree) Cool else if (listening) Danger else if (ui.phase == VoicePhase.THINKING) Warm else Accent, label = "mic")
     val pulse = if (listening) {
@@ -412,7 +415,7 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
     val label = when (ui.phase) {
         VoicePhase.LISTENING -> if (ui.handsFree) "HANDS-FREE" else "LISTENING"
         VoicePhase.THINKING -> "THINKING"
-        VoicePhase.IDLE -> "TAP & TALK"
+        VoicePhase.IDLE -> idle
     }
     Column(
         modifier.clip(RoundedCornerShape(30.dp)).background(color).clickable(role = Role.Button, onClickLabel = label, onClick = onMic),
@@ -421,7 +424,7 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
         Icon(if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, label, Modifier.size(92.dp).scale(pulse), tint = OnAccent)
         Text(label, fontSize = 26.sp, fontWeight = FontWeight.Black, color = OnAccent)
         // The empty line keeps the microphone in place while it listens.
-        Text(if (ui.phase == VoicePhase.IDLE) "Ask \"What can I say?\" for help.." else "", Modifier.padding(horizontal = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OnAccent, textAlign = TextAlign.Center)
+        Text(if (ui.phase == VoicePhase.IDLE) small else "", Modifier.padding(horizontal = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OnAccent, textAlign = TextAlign.Center)
     }
 }
 

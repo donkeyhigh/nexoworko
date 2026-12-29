@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,7 @@ import com.nexoworko.app.voice.Command
 import com.nexoworko.app.ui.Accent
 import com.nexoworko.app.ui.Backdrop
 import com.nexoworko.app.ui.CalendarScreen
+import com.nexoworko.app.ui.ToldBar
 import com.nexoworko.app.ui.CelebrationOverlay
 import com.nexoworko.app.ui.CommandEditScreen
 import com.nexoworko.app.calendar.PhoneCalendar
@@ -132,6 +135,8 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
     private val vm: GymViewModel get() = (application as App).gym
     private var workoutVisible = false
+    /** Volume up talks on the start screen too, where everything said is logged. */
+    private var talkKey = false
     private var widgetAction by mutableStateOf<Intent?>(null)
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -184,7 +189,7 @@ class MainActivity : ComponentActivity() {
 
     /** Volume up works as a physical talk button, so logging needs no touch at all. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && workoutVisible && vm.settings.value.volumeKeyMic) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && talkKey && vm.settings.value.volumeKeyMic) {
             if (event.repeatCount == 0) mic()
             return true
         }
@@ -192,7 +197,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && workoutVisible && vm.settings.value.volumeKeyMic) true else super.onKeyUp(keyCode, event)
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && talkKey && vm.settings.value.volumeKeyMic) true else super.onKeyUp(keyCode, event)
 
     override fun onStart() {
         super.onStart()
@@ -215,6 +220,8 @@ class MainActivity : ComponentActivity() {
         val settings by vm.settings.collectAsStateWithLifecycle()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val screen = stack.last()
+        // The exercise being filled in on the start screen. A widget can choose it too.
+        var picked by rememberSaveable { mutableStateOf<String?>(null) }
         val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         val go: (Screen) -> Unit = { stack.add(it) }
 
@@ -237,6 +244,14 @@ class MainActivity : ComponentActivity() {
                 Widgets.EXERCISE -> if (arg in vm.data.value.exerciseById) {
                     if (running) { open(listOf(Screen.Home, Screen.Workout)); vm.select(arg) } else open(listOf(Screen.Exercises, Screen.Detail(arg)))
                 }
+                // What is done goes into the log. No workout is started.
+                Widgets.DONE, Widgets.AGAIN, Widgets.PICK -> {
+                    open(listOf(Screen.Home))
+                    vm.setAtLog(true)
+                    if (action.action == Widgets.DONE && vm.ui.value.phase == VoicePhase.IDLE) mic()
+                    if (action.action == Widgets.AGAIN) vm.logAgain(null)
+                    if (action.action == Widgets.PICK) picked = arg.takeIf { it in vm.data.value.exerciseById }
+                }
                 else -> {
                     if (!running) vm.startWorkout(fasted = false, chosen = vm.data.value.plans.firstOrNull { action.action == Widgets.PLAN && it.id == arg })
                     open(listOf(Screen.Home, Screen.Workout))
@@ -254,7 +269,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         DisposableEffect(screen) {
+            vm.setAtLog(screen == Screen.Home)
             workoutVisible = screen == Screen.Workout
+            talkKey = workoutVisible || screen == Screen.Home
             if (workoutVisible) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else vm.endHandsFree()
             if (!workoutVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -302,8 +319,8 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {
-                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Plans) }, ::notifications)
-                        Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }, { go(Screen.Log) }) { go(Screen.SessionView(it)) }
+                        Screen.Home -> HomeScreen(vm, data, ui, picked, { picked = it }, ::mic, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Plans) }, ::notifications)
+                        Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Detail(it)) }) { go(Screen.SessionView(it)) }
                         Screen.Fasting -> FastingScreen(vm, data, ::notifications, back)
                         is Screen.Report -> ReportScreen(vm, data, screen.back, back, { go(Screen.Log) }, { go(Screen.Fasting) }) { go(Screen.BodyLog(Measure.WEIGHT)) }
                         Screen.Records -> RecordsScreen(data, back) { go(Screen.Detail(it)) }
@@ -331,11 +348,12 @@ class MainActivity : ComponentActivity() {
                         Screen.Guide -> GuideScreen(data, settings, back, { go(Screen.Commands) }) { go(Screen.CommandEditor(it)) }
                         is Screen.CommandEditor -> CommandEditScreen(vm, data, ui, screen.command, back, ::withMic)
                         is Screen.Detail -> ExerciseDetailScreen(vm, data, screen.id, back) { go(Screen.SessionView(it)) }
-                        is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
+                        is Screen.SessionView -> SessionScreen(vm, data, screen.id, back, { if (stack.last() != Screen.SessionView(it)) go(Screen.SessionView(it)) }) { go(Screen.Detail(it)) }
                     } }
                 }
                 if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.Todo && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
+            ui.told?.takeIf { screen != Screen.Workout && ui.draft == null && ui.celebration == null }?.let { ToldBar(it, vm, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 76.dp)) }
             // Never in the middle of a workout; the start screen keeps the button.
             if (data.loaded) UpdatePrompt(vm, busy = data.active != null)
             ui.confirm?.let { c ->

@@ -38,11 +38,17 @@ data class Settings(
     /** Only what can be done with the equipment under My equipment. */
     val onlyMine: Boolean = false,
     val celebrate: Boolean = true,
+    /** Off silences every notification. The choices below are kept for when it is turned on again. */
+    val notifications: Boolean = true,
+    /** Tell when the rest is over and the app is not on screen. */
+    val restNotice: Boolean = true,
+    /** On training days. */
     val remindersOn: Boolean = false,
+    /** After [inactivityDays] without a workout. */
+    val nudgeOn: Boolean = false,
     /** ISO weekdays, Monday = 1. */
     val trainingDays: Set<Int> = setOf(1, 3, 5),
     val reminderMinute: Int = 17 * 60,
-    /** 0 turns the "you have been away" nudge off. */
     val inactivityDays: Int = 4,
     val weeklyReport: Boolean = true,
     /** Last month in short, on the first. */
@@ -96,10 +102,14 @@ class Prefs(context: Context) {
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
             onlyMine = p.getBoolean("onlyMine", d.onlyMine),
             celebrate = p.getBoolean("celebrate", d.celebrate),
+            notifications = p.getBoolean("notifications", d.notifications),
+            restNotice = p.getBoolean("restNotice", d.restNotice),
             remindersOn = p.getBoolean("remindersOn", d.remindersOn),
+            // It used to come with the reminders, with 0 days for off.
+            nudgeOn = p.getBoolean("nudgeOn", p.getBoolean("remindersOn", d.remindersOn) && p.getInt("inactivityDays", d.inactivityDays) > 0),
             trainingDays = p.getString("trainingDays", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.trainingDays,
             reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
-            inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
+            inactivityDays = p.getInt("inactivityDays", d.inactivityDays).takeIf { it > 0 } ?: d.inactivityDays,
             weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
             monthlyReport = p.getBoolean("monthlyReport", d.monthlyReport),
             fastGoal = p.getInt("fastGoal", d.fastGoal),
@@ -125,7 +135,10 @@ class Prefs(context: Context) {
             .putFloat("barWeight", s.barWeight.toFloat())
             .putBoolean("onlyMine", s.onlyMine)
             .putBoolean("celebrate", s.celebrate)
+            .putBoolean("notifications", s.notifications)
+            .putBoolean("restNotice", s.restNotice)
             .putBoolean("remindersOn", s.remindersOn)
+            .putBoolean("nudgeOn", s.nudgeOn)
             .putString("trainingDays", s.trainingDays.sorted().joinToString(","))
             .putInt("reminderMinute", s.reminderMinute)
             .putInt("inactivityDays", s.inactivityDays)

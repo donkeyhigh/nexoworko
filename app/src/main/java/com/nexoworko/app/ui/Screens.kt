@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -130,17 +131,18 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit, onNeedNotifications: () -> Unit) {
+fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit, onNeedNotifications: () -> Unit) {
     val fasted = data.fast != null
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
     Page {
         item { Title("nexoworko") { IconTile(Icons.Filled.Settings, "Settings", onSettings) } }
         item { UpdateCard(vm, always = false) }
+        item(key = "log") { LogPanel(vm, data, ui, picked, onPicked, onMic, onTeach, onGuide, onSession, onLog) }
         item {
             BigButton(
                 if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
-                Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 150.dp, fontSize = 30.sp,
+                Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 96.dp, fontSize = 26.sp,
                 sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } }
                     ?: data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
             )
@@ -219,6 +221,7 @@ fun SessionRow(data: GymData, id: Long, onClick: () -> Unit) {
     RowCard(onClick) {
         Column(Modifier.weight(1f)) {
             Text(s.startedAt.toDate().pretty() + if (s.name.isNotEmpty()) " · ${s.name}" else "", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(data.clock(id, androidx.compose.ui.platform.LocalContext.current), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Cool)
             Text(
                 sets.map { it.exerciseId }.distinct().mapNotNull { data.exerciseById[it]?.name }.joinToString(", ").ifEmpty { "No sets" },
                 fontSize = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -418,8 +421,8 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                     }
                 }
                 val listed = data.todo(id)?.takeUnless(data::isDone)
-                BigButton(if (listed == null) "ADD TO MY LIST" else "ON MY LIST", { listing = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, sub = listed?.describe(e.kind) ?: "with sets, reps and weight")
-                if (listing) TodoDialog(data, e, { listing = false }, { vm.addTodo(it); listing = false }) { vm.addTodo(it, done = true); listing = false }
+                BigButton("LOG OR ADD", { listing = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, sub = listed?.let { "on your list: ${it.describe(e.kind)}" } ?: "done already, or to do later")
+                if (listing) DoneDialog(vm, data, e) { listing = false }
                 val goal = data.goals[id]
                 if (goal != null) GoalPanel(e.name, goal, sets, showName = false) { aiming = true }
                 else BigButton("SET A GOAL", { aiming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Flag)
@@ -555,7 +558,7 @@ internal fun LineChart(points: List<Pair<LocalDate, Double>>, goal: Double? = nu
 // ---- Calendar --------------------------------------------------------------------------------------------------------
 
 @Composable
-fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: () -> Unit, onWeek: () -> Unit, onStart: (WeekDay) -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onSession: (Long) -> Unit) {
+fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: () -> Unit, onWeek: () -> Unit, onStart: (WeekDay) -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onExercise: (String) -> Unit, onSession: (Long) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -639,6 +642,7 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
                 BigButton("TRAINING LOG", onLog, Modifier.weight(1f), fontSize = 17.sp, sub = "totals and history")
             }
         }
+        item { MonthPanel(data, ym, onExercise) }
         item {
             val problem by vm.calendarProblem.collectAsStateWithLifecycle()
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -699,9 +703,12 @@ private fun ShareButton(data: GymData, sessionId: Long, label: String) {
 // ---- One session -----------------------------------------------------------------------------------------------------
 
 @Composable
-fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit, onExercise: (String) -> Unit) {
-    val s = data.sessionById[id] ?: return
+fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit, onCopied: (Long) -> Unit, onExercise: (String) -> Unit) {
+    val s = data.sessionById[id]
+    // Undoing or deleting the last set takes the workout with it.
+    if (s == null) { androidx.compose.runtime.LaunchedEffect(Unit) { onBack() }; return }
     val sets = data.setsBySession[id].orEmpty()
+    var again by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SetEntry?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -712,6 +719,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
         item { Title(s.startedAt.toDate().pretty() + if (s.name.isNotEmpty()) " · ${s.name}" else "", onBack) { IconTile(Icons.Filled.Edit, "Change day, time and name", { timing = true }) } }
         item {
             Panel {
+                Text(data.clock(id, androidx.compose.ui.platform.LocalContext.current), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Cool)
                 Row {
                     val minutes = (((s.endedAt ?: System.currentTimeMillis()) - s.startedAt) / 60_000).toInt()
                     Stat("$minutes", "minutes", Modifier.weight(0.8f))
@@ -736,13 +744,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                     }
                 }
             }
-            items(list, key = { it.id }) { set ->
-                RowCard({ editing = set }) {
-                    Text(set.describe(e?.kind ?: Kind.WEIGHT), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    if (set.warmup) Text("warm-up", Modifier.padding(end = 10.dp), fontSize = 16.sp, color = Warm)
-                    Icon(Icons.Filled.Edit, "Edit", tint = Muted)
-                }
-            }
+            item(key = "s$exerciseId") { Panel(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { SetLines(vm, e?.kind ?: Kind.WEIGHT, list) { editing = it } } }
         }
         val notes = data.notes.filter { it.sessionId == id }
         if (notes.isNotEmpty()) {
@@ -754,9 +756,11 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                 }
             }
         }
-        if (sets.isNotEmpty()) item { BigButton("SAVE AS PLAN", { naming = true }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Filled.Save) }
+        if (sets.isNotEmpty()) item { BigButton("LOG IT AGAIN", { again = true }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Filled.ContentCopy, sub = "the same workout, now or another day") }
+        if (sets.isNotEmpty()) item { BigButton("SAVE AS PLAN", { naming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Save) }
         item { BigButton("DELETE WORKOUT", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger) }
     }
+    if (again) WhenDialog("When did you do it again?", { again = false }) { at -> again = false; vm.copyWorkout(id, at, onCopied) }
     if (deleting) Confirm("Delete workout?", "All ${sets.size} sets are removed for good.", "DELETE", onNo = { deleting = false }) { deleting = false; onBack(); vm.deleteSession(id) }
     if (timing) WorkoutTimeDialog(s, s.startedAt.toDate(), { timing = false }) { start, end, name -> timing = false; vm.changeWorkout(s, start, end, name) }
     if (picking) ExerciseDialog(data, "What did you do?", onClose = { picking = false }) { picking = false; adding = it }
