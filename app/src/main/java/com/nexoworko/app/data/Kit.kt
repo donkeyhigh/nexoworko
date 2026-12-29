@@ -141,7 +141,7 @@ object Kits {
     }
 
     /** Common first choices when something has to be replaced, for somebody who may be new to it. */
-    private val first = "Bodyweight Squat;Push-Up;Glute Bridge;Superman;Goblet Squat;Dumbbell Row;Dumbbell Bench Press;Dumbbell Romanian Deadlift;Dumbbell Shoulder Press;Lateral Raise;Dumbbell Curl;Bench Dip;Bodyweight Reverse Lunge;Bird Dog;Incline Push-Up;Sliding Leg Curl;Bodyweight Calf Raise;Plank;Dead Bug;Side Plank;Crunch"
+    val first: List<String> = "Bodyweight Squat;Push-Up;Glute Bridge;Superman;Goblet Squat;Dumbbell Row;Dumbbell Bench Press;Dumbbell Romanian Deadlift;Dumbbell Shoulder Press;Lateral Raise;Dumbbell Curl;Bench Dip;Bodyweight Reverse Lunge;Bird Dog;Incline Push-Up;Sliding Leg Curl;Bodyweight Calf Raise;Plank;Dead Bug;Side Plank;Crunch"
         .split(";").map(Catalog::slug)
 
     /** Exercises to do instead of [e] when its equipment is missing: the same muscle first, then a related one. */
@@ -158,6 +158,17 @@ object Kits {
 /** The user's equipment as the rest of the app sees it. When it is not [on], everything is available, as in a gym. */
 class MyKit(val on: Boolean = false, val rows: List<OwnedKit> = emptyList(), private val bar: Double = 20.0) {
     val owned: Map<Kit, List<Load>> = rows.filter { it.owned }.mapNotNull { r -> Kit.entries.firstOrNull { it.name == r.kit }?.let { it to r.list } }.toMap()
+
+    /** The weights the user picked as usual for this kind of equipment, lightest first. */
+    fun usual(q: Equipment): List<Double> = rows.firstOrNull { it.kit == usualKey(q) }?.list.orEmpty().map { it.kg }.sorted()
+
+    /** Weights the user owns that fit [e], also when [on] is off. Bars take so many that they are left to [weights]. */
+    fun loose(e: Exercise): List<Double> = when (e.equipment) {
+        Equipment.DUMBBELL -> if (Kits.needs(e).any { Kit.KETTLEBELLS in it }) listOf(Kit.DUMBBELLS, Kit.KETTLEBELLS) else listOf(Kit.DUMBBELLS)
+        Equipment.KETTLEBELL -> listOf(Kit.KETTLEBELLS)
+        Equipment.BODYWEIGHT -> listOf(Kit.DUMBBELLS, Kit.KETTLEBELLS, Kit.PLATES)
+        else -> emptyList()
+    }.flatMap { owned[it].orEmpty() }.map { it.kg }.distinct().sorted()
 
     private fun owns(k: Kit) = k in owned || k == Kit.BENCH && Kit.INCLINE in owned
     fun has(e: Exercise): Boolean = !on || Kits.needs(e).let { n -> n.isEmpty() || n.any { all -> all.all(::owns) } }
@@ -231,10 +242,14 @@ class MyKit(val on: Boolean = false, val rows: List<OwnedKit> = emptyList(), pri
     override fun equals(other: Any?) = other is MyKit && other.on == on && other.rows == rows && other.bar == bar
     override fun hashCode() = rows.hashCode() * 31 + bar.hashCode() + on.hashCode()
 
-    private companion object {
-        const val MOST = 250_000
+    companion object {
+        /** Usual weights share the table with the equipment, under a name no [Kit] has. */
+        const val USUAL = "USUAL_"
+        fun usualKey(q: Equipment) = USUAL + q.name
+
+        private const val MOST = 250_000
         /** What a fairly strong person needs to grow, as a part of the body weight. */
-        val share = mapOf(
+        private val share = mapOf(
             Muscle.CHEST to 0.7, Muscle.BACK to 0.7, Muscle.SHOULDERS to 0.4, Muscle.BICEPS to 0.3, Muscle.TRICEPS to 0.3, Muscle.QUADS to 1.0, Muscle.HAMSTRINGS to 1.0, Muscle.GLUTES to 1.0,
         )
     }

@@ -1,6 +1,7 @@
 package com.nexoworko.app.voice
 
 import com.nexoworko.app.ai.Coach
+import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Kind
@@ -19,8 +20,28 @@ sealed interface Command {
     data class Log(val sets: List<ParsedSet>) : Command
     /** The user named an exercise and nothing else. */
     data class Select(val exerciseId: String) : Command
-    /** Only half a set was given; keep it and ask for the rest. */
-    data class Draft(val exerciseId: String, val weightKg: Double?, val reps: Int?) : Command
+    /** Only a part of a set was given; keep it and ask for the rest. [loaded] means weights were used, without saying how heavy. */
+    data class Draft(
+        val exerciseId: String?, val weightKg: Double?, val reps: Int?, val sets: Int = 1,
+        val seconds: Int? = null, val distanceKm: Double? = null, val loaded: Boolean = false, val warmup: Boolean = false,
+    ) : Command {
+        /** What to ask for next. [e] is the exercise of [exerciseId]. */
+        fun missing(e: Exercise?): Need? = when {
+            e == null -> Need.EXERCISE
+            (e.kind == Kind.CARDIO || e.kind == Kind.TIMED) && seconds == null && distanceKm == null -> Need.TIME
+            weightKg == null && (e.kind == Kind.WEIGHT || loaded && e.kind != Kind.CARDIO) -> Need.WEIGHT
+            (e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT) && reps == null -> Need.REPS
+            else -> null
+        }
+
+        /** The finished sets, once nothing is missing. */
+        fun parsed(e: Exercise): List<ParsedSet> {
+            val counted = e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT
+            return List(sets) { ParsedSet(e.id, if (e.kind == Kind.CARDIO) 0.0 else weightKg ?: 0.0, if (counted) reps ?: 0 else 0, if (counted) 0 else seconds ?: 0, if (counted) 0.0 else distanceKm ?: 0.0, warmup) }
+        }
+    }
+    /** A follow-up on the set [from]: it should have been [to], or, with [again], [to] was done next. */
+    data class Edit(val from: ParsedSet, val to: ParsedSet, val again: Boolean) : Command
     data class AskLast(val exerciseId: String) : Command
     /** How the exercise is done. */
     data class HowTo(val exerciseId: String) : Command
@@ -54,6 +75,9 @@ sealed interface Command {
     /** Not understood with confidence. The text goes on to the AI. */
     data object Unclear : Command
 }
+
+/** A part of a set that was not said. */
+enum class Need(val label: String) { EXERCISE("exercise"), WEIGHT("weight"), REPS("reps"), TIME("time") }
 
 /**
  * What may be acted on when the microphone opened by itself. Unclear speech is probably somebody else, and
@@ -111,7 +135,8 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         val sets = mutableListOf<ParsedSet>()
         var current = ctx
         var last: Command = Command.Unclear
-        for (part in splitClauses(words)) {
+        val clauses = splitClauses(words)
+        for (part in clauses) {
             val r = clause(part, current)
             when (r) {
                 is Command.Log -> {
@@ -119,7 +144,8 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                     current = r.sets.last().let { ParseContext(it.exerciseId, it.weightKg, it.reps) }
                 }
                 is Command.Select -> current = ParseContext(r.exerciseId)
-                is Command.Draft -> current = ParseContext(r.exerciseId, r.weightKg, r.reps)
+                // More than one set would be forgotten on the way to the next clause.
+                is Command.Draft -> if (r.sets > 1 && part !== clauses.last()) return Command.Unclear else current = ParseContext(r.exerciseId, r.weightKg, r.reps)
                 else -> return Command.Unclear
             }
             last = r
@@ -130,6 +156,110 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             else -> Command.Unclear
         }
     }
+
+    /** Reads [text] as the answer to what is missing in [d], or null when it is something else. */
+    fun answer(text: String, d: Command.Draft): Command.Draft? {
+        val e = d.exerciseId?.let(byId::get)
+        val missing = d.missing(e) ?: return null
+        val words = read(text)
+        if (missing == Need.EXERCISE) {
+            val (found, at) = matchExercise(stemAll(words)) ?: return null
+            return d.copy(exerciseId = found.id).takeIf { words.filterIndexed { i, _ -> i !in at }.all { it in FILLER || it in ANSWER } }
+        }
+        if (missing == Need.WEIGHT && words.joinToString(" ") in NO_WEIGHT) return d.copy(weightKg = 0.0)
+        val core = words.filter { it !in FILLER && it !in PREPOSITIONS && it !in ANSWER }
+        val found = mutableListOf<Pair<Double, Unit>>()
+        var i = 0
+        while (i < core.size) {
+            val n = core[i++].toDoubleOrNull() ?: return null
+            val unit = UNITS[core.getOrNull(i)]
+            if (unit != null) i++
+            found += n * (unit?.second ?: 1.0) to (unit?.first ?: Unit.NONE)
+        }
+        val (value, unit) = found.firstOrNull() ?: return null
+        val single = found.size == 1
+        return when (missing) {
+            Need.WEIGHT -> (if (unit == Unit.NONE) bare(value) else value).takeIf { single && (unit == Unit.NONE || unit == Unit.KG) && plausible(it, null) }?.let { d.copy(weightKg = it) }
+            Need.REPS -> value.takeIf { single && (unit == Unit.NONE || unit == Unit.REPS) && plausible(null, it) }?.let { d.copy(reps = it.toInt()) }
+            else -> {
+                if (found.any { it.second != Unit.SEC && it.second != Unit.KM } && !(single && unit == Unit.NONE)) return null
+                val sec = if (unit == Unit.NONE) value * (if (e?.kind == Kind.CARDIO) 60 else 1) else found.filter { it.second == Unit.SEC }.sumOf { it.first }
+                val km = found.firstOrNull { it.second == Unit.KM }?.first ?: 0.0
+                d.copy(seconds = sec.toInt().takeIf { it > 0 }, distanceKm = km.takeIf { it > 0 }).takeIf { sec <= 24 * 3600 && km <= 500 && (sec >= 1 || km > 0) }
+            }
+        }
+    }
+
+    /** "No, I meant 12" or "same with 5 kilos more", seen from the [last] set. Null when it is something else. */
+    fun followUp(text: String, last: ParsedSet): Command.Edit? {
+        val e = byId[last.exerciseId] ?: return null
+        val counted = e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT
+        val s = read(text).joinToString(" ")
+        // "5 kg more" needs no "same" in front of it.
+        MORE.matchEntire(s)?.let { m ->
+            val (amount, word, way, late) = m.destructured
+            // "One more" is another set.
+            if (s == "1 more") return null
+            val sign = if ((way + late).trim() in setOf("less", "lighter", "fewer")) -1 else 1
+            val n = amount.toDouble() * sign
+            val unit = UNITS[word.ifEmpty { null }]
+            val heavy = (way + late).trim() in setOf("heavier", "lighter")
+            val to = when {
+                unit?.first == Unit.KG || unit == null && (heavy || counted && last.weightKg > 0) -> last.copy(weightKg = last.weightKg + if (unit == null) bare(n) else n * unit.second)
+                unit?.first == Unit.REPS || unit == null && counted -> if (counted) last.copy(reps = last.reps + n.toInt()) else return null
+                unit?.first == Unit.SEC || unit == null && last.seconds > 0 -> last.copy(seconds = last.seconds + (n * (unit?.second ?: 1.0)).toInt())
+                unit?.first == Unit.KM -> last.copy(distanceKm = last.distanceKm + n * unit.second)
+                else -> return null
+            }
+            return Command.Edit(last, to, true).takeIf { sane(to, e) }
+        }
+        val again = AGAIN.find(s)
+        val rest = when {
+            again != null -> s.substring(again.range.last + 1)
+            else -> FIX.find(s)?.let { s.substring(it.range.last + 1) } ?: return null
+        }.trim()
+        // "Not 10 but 12", "12 not 10": the wrong number tells which one is meant.
+        val old = NOT.find(rest)?.groupValues?.get(1)?.toDouble()
+        val words = rest.replace(NOT, " ").split(" ").filter { it.isNotEmpty() && it != "but" }
+        val match = matchExercise(stemAll(words))
+        val other = match?.first ?: e
+        if ((other.kind == Kind.WEIGHT || other.kind == Kind.BODYWEIGHT) != counted) return null
+        val numbers = words.filterIndexed { i, _ -> match == null || i !in match.second }.filter { it !in FILLER && it !in ANSWER }
+        val base = last.copy(exerciseId = other.id)
+        val count = numbers.count { it.toDoubleOrNull() != null }
+        val to = when {
+            count == 0 -> base.takeIf { match != null && numbers.isEmpty() }
+            count > 1 -> (clause(listOf("it") + numbers, ParseContext(other.id)) as? Command.Log)?.sets?.singleOrNull()?.copy(warmup = last.warmup)
+            else -> {
+                val left = numbers.filter { it !in PREPOSITIONS }
+                val n = left.firstOrNull()?.toDoubleOrNull()
+                val unit = UNITS[left.getOrNull(1)]
+                if (n == null || left.size > (if (unit == null) 1 else 2)) null
+                else when (unit?.first ?: which(n, old, last, counted)) {
+                    Unit.KG -> base.copy(weightKg = if (unit == null) bare(n) else n * unit.second)
+                    Unit.REPS -> base.copy(reps = n.toInt()).takeIf { counted && n % 1.0 == 0.0 }
+                    Unit.SEC -> base.copy(seconds = (n * (unit?.second ?: if (e.kind == Kind.CARDIO) 60.0 else 1.0)).toInt()).takeIf { !counted }
+                    Unit.KM -> base.copy(distanceKm = n * (unit?.second ?: 1.0)).takeIf { !counted }
+                    else -> null
+                }
+            }
+        } ?: return null
+        return Command.Edit(last, to, again != null).takeIf { to != last && sane(to, other) }
+    }
+
+    /** What a number without a unit is about: the one it replaces, or the closest one. */
+    private fun which(n: Double, old: Double?, last: ParsedSet, counted: Boolean): Unit? {
+        val weight = if (pounds) last.weightKg / LB else last.weightKg
+        val values = listOf(
+            Unit.REPS to last.reps.toDouble().takeIf { counted }, Unit.KG to weight, Unit.KM to last.distanceKm.takeIf { !counted },
+            Unit.SEC to (last.seconds / if (byId[last.exerciseId]?.kind == Kind.CARDIO) 60.0 else 1.0).takeIf { !counted },
+        ).mapNotNull { (u, v) -> v?.takeIf { it > 0 }?.let { u to it } }
+        if (old != null) return values.firstOrNull { Math.abs(it.second - old) < 0.6 }?.first
+        return values.minByOrNull { Math.abs(Math.log(n.coerceAtLeast(0.1) / it.second)) }?.first
+    }
+
+    private fun sane(s: ParsedSet, e: Exercise): Boolean = s.weightKg in 0.0..MAX_KG && s.seconds in 0..86_400 && s.distanceKm in 0.0..500.0 &&
+        if (e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT) s.reps in 1..MAX_REPS.toInt() else s.seconds > 0 || s.distanceKm > 0
 
     /** Finds an exercise by name for the search box, best match first. */
     fun findExercise(text: String): Exercise? = matchExercise(stemAll(read(text)))?.first
@@ -197,7 +327,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                 // "5 km in 25 minutes" means at most, which a goal here cannot say.
                 !it.warmup && !(it.distanceKm > 0 && it.seconds > 0)
             }?.let(Command::SetGoal)
-            is Command.Draft -> c.weightKg?.takeIf { it > 0 }?.let { Command.SetGoal(ParsedSet(c.exerciseId, it, 1)) }
+            is Command.Draft -> c.weightKg?.takeIf { it > 0 }?.let { Command.SetGoal(ParsedSet(c.exerciseId ?: exercise, it, 1)) }
             else -> null
         } ?: Command.Unclear
     }
@@ -225,13 +355,15 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         val match = matchExercise(stemAll(words))
         val rest = if (match == null) words else words.filterIndexed { i, _ -> i !in match.second }
         val exerciseId = match?.first?.id ?: ctx.exerciseId
-        val exercise = exerciseId?.let(byId::get) ?: return Command.Unclear
+        val exercise = exerciseId?.let(byId::get)
         // A second exercise in the same clause, or words nobody recognises, means this is not a plain set.
         if (match != null && matchExercise(stemAll(rest)) != null) return Command.Unclear
 
         val warmup = rest.any { it == "warmup" }
         val quantities = mutableListOf<Qty>()
         val unknown = mutableListOf<String>()
+        // "With weights", but not how heavy.
+        val loaded = rest.indices.any { rest[it] == "weights" || rest[it] == "weight" && rest.getOrNull(it - 1) == "with" && rest.getOrNull(it + 1)?.toDoubleOrNull() == null || gear(rest[it], exercise) }
         var prep: String? = null
         var i = 0
         while (i < rest.size) {
@@ -246,30 +378,63 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                 prep = null
             } else {
                 if (w in PREPOSITIONS) prep = w
-                else if (w !in FILLER) unknown += w
+                else if (w !in FILLER && w != "weights" && !gear(w, exercise)) unknown += w
             }
             i++
         }
         if (unknown.isNotEmpty()) return Command.Unclear
-        if (quantities.isEmpty()) return if (match != null) Command.Select(exercise.id) else Command.Unclear
+        if (exercise == null) return nameless(quantities, warmup, loaded)
+        if (quantities.isEmpty()) return when {
+            match == null -> Command.Unclear
+            // Done, and not only chosen.
+            loaded || rest.any { it == "did" } -> Command.Draft(exercise.id, null, null, loaded = loaded, warmup = warmup)
+            else -> Command.Select(exercise.id)
+        }
+        // "10 squats" counts squats, where "80 squats" would hardly do.
+        if (match != null && match.second.first > 0 && quantities.size == 1 && quantities[0].let { it.unit == Unit.NONE && it.prep == null && it.value <= 30 } && words[match.second.first - 1].toDoubleOrNull() != null)
+            quantities[0] = quantities[0].copy(unit = Unit.REPS)
+        if (loaded && quantities.size == 1 && quantities[0].let { it.unit == Unit.NONE && it.prep == null }) quantities[0] = quantities[0].copy(unit = Unit.REPS)
 
-        return if (exercise.kind == Kind.CARDIO || exercise.kind == Kind.TIMED) timed(exercise, quantities, warmup)
-        else weighted(exercise, quantities, warmup, if (match == null || exercise.id == ctx.exerciseId) ctx else ParseContext())
+        return if (exercise.kind == Kind.CARDIO || exercise.kind == Kind.TIMED) timed(exercise, quantities, warmup, loaded)
+        else weighted(exercise, quantities, warmup, loaded, if (match == null || exercise.id == ctx.exerciseId) ctx else ParseContext())
     }
 
-    private fun timed(e: Exercise, q: List<Qty>, warmup: Boolean): Command {
+    /** "With dumbbells" after an exercise that is done with them, or without any weight. Otherwise it may be another exercise. */
+    private fun gear(w: String, e: Exercise?): Boolean = when (w) {
+        "dumbbell", "dumbbells" -> e == null || e.kind == Kind.BODYWEIGHT || e.equipment == Equipment.DUMBBELL
+        "kettlebell", "kettlebells" -> e == null || e.kind == Kind.BODYWEIGHT || e.equipment == Equipment.KETTLEBELL
+        "barbell" -> e?.equipment == Equipment.BARBELL
+        else -> false
+    }
+
+    /** Numbers without an exercise. Every one must say what it is, or it could be anything. */
+    private fun nameless(q: List<Qty>, warmup: Boolean, loaded: Boolean): Command {
+        fun one(u: Unit) = q.filter { it.unit == u }.sumOf { it.value }.takeIf { it > 0 }
+        if (q.isEmpty() || q.any { it.unit == Unit.NONE } || q.filter { it.unit != Unit.SEC }.groupBy { it.unit }.any { it.value.size > 1 }) return Command.Unclear
+        val kg = one(Unit.KG)
+        val reps = one(Unit.REPS)
+        val sets = (one(Unit.SETS) ?: 1.0).toInt()
+        val sec = one(Unit.SEC)
+        val km = one(Unit.KM)
+        val fits = plausible(kg, reps) && sets in 1..MAX_SETS && (sec ?: 0.0) <= 24 * 3600 && (km ?: 0.0) <= 500 && (reps == null || sec == null && km == null)
+        return if (fits && (reps != null || kg != null || sec != null || km != null)) Command.Draft(null, kg, reps?.toInt(), sets, sec?.toInt(), km, loaded, warmup) else Command.Unclear
+    }
+
+    private fun timed(e: Exercise, q: List<Qty>, warmup: Boolean, loaded: Boolean): Command {
         val seconds = q.filter { it.unit == Unit.SEC }.sumOf { it.value }.toInt()
         val km = q.firstOrNull { it.unit == Unit.KM }?.value ?: 0.0
         val kg = q.firstOrNull { it.unit == Unit.KG }?.value ?: 0.0
         val sets = (q.firstOrNull { it.unit == Unit.SETS }?.value ?: 1.0).toInt()
-        if (q.any { it.unit == Unit.REPS || it.unit == Unit.NONE } || (seconds == 0 && km == 0.0)) return Command.Unclear
+        if (q.any { it.unit == Unit.REPS || it.unit == Unit.NONE }) return Command.Unclear
         if (seconds > 24 * 3600 || km > 500 || kg > MAX_KG || sets !in 1..MAX_SETS) return Command.Unclear
+        val draft = Command.Draft(e.id, kg.takeIf { it > 0 }, null, sets, seconds.takeIf { it > 0 }, km.takeIf { it > 0 }, loaded, warmup)
+        if (draft.missing(e) != null) return draft
         return Command.Log(List(sets) { ParsedSet(e.id, kg, seconds = seconds, distanceKm = km, warmup = warmup) })
     }
 
     private class Group(var weight: Double? = null, var inherited: Boolean = false, var reps: Double? = null, var sets: Double? = null)
 
-    private fun weighted(e: Exercise, q: List<Qty>, warmup: Boolean, ctx: ParseContext): Command {
+    private fun weighted(e: Exercise, q: List<Qty>, warmup: Boolean, loaded: Boolean, ctx: ParseContext): Command {
         val groups = mutableListOf(Group())
         val explicitWeight = q.any { it.unit == Unit.KG || (it.unit == Unit.NONE && it.prep in WEIGHT_PREPS) }
 
@@ -327,11 +492,11 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         val bodyweight = e.kind == Kind.BODYWEIGHT
         val out = mutableListOf<ParsedSet>()
         for (g in groups) {
-            val weight = g.weight ?: if (bodyweight) 0.0 else ctx.weightKg
+            val weight = g.weight ?: if (loaded) null else if (bodyweight) 0.0 else ctx.weightKg
             val reps = g.reps ?: ctx.reps?.takeIf { groups.size == 1 && ctx.weightKg == null }?.toDouble()
             if (weight == null || reps == null) {
-                val onlyOne = groups.size == 1 && g.sets == null
-                return if (onlyOne && plausible(weight, reps)) Command.Draft(e.id, weight, reps?.toInt()) else Command.Unclear
+                val sets = (g.sets ?: 1.0).toInt()
+                return if (groups.size == 1 && sets in 1..MAX_SETS && plausible(weight, reps)) Command.Draft(e.id, weight.takeUnless { bodyweight && it == 0.0 }, reps?.toInt(), sets, loaded = loaded, warmup = warmup) else Command.Unclear
             }
             val sets = (g.sets ?: 1.0).toInt()
             if (!plausible(weight, reps) || sets !in 1..MAX_SETS) return Command.Unclear
@@ -368,6 +533,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             "on", "in", "to", "now", "set", "ok", "okay", "um", "uh", "warmup", "was", "it", "please", "today", "exercise", "start",
             "weight", "bodyweight", "body", "working", "work", "all", "right", "so", "that", "is", "another",
         )
+
+        private val MORE = Regex("(?:(?:the )?same(?: again| weight| thing| set)? )?(?:but |and |with |then )*(\\d+(?:\\.\\d+)?)(?: (kg|lb|rep|sec|min|km))? (more|less|fewer|heavier|lighter)(?: rep)?()")
+        private val AGAIN = Regex("^(?:the )?same(?: again| weight| thing| set| exercise)? (?:but |and )*(?=(?:with|at|for|but|x|\\d))(?:with )?")
+        private val FIX = Regex("^(?:(?:no|sorry|wait|oops|not that) )*(?:(?:i (?:meant|mean|said)|(?:make|change) (?:it|that)(?: to)?|(?:it|that|they) (?:was|were|should be|should have been)|should be|correction)\\b(?: to)?|(?<=no |sorry |wait |oops )(?=\\d|not \\d)|(?=not \\d))")
+        private val NOT = Regex("\\bnot (\\d+(?:\\.\\d+)?)(?: (?:kg|lb|rep|sec|min|km))?\\b")
+        private val ANSWER = setOf("they", "were", "weighed", "weigh", "about", "around", "both", "maybe", "it", "for")
+        private val NO_WEIGHT = setOf("no weight", "no weights", "none", "nothing", "bodyweight", "just bodyweight", "only bodyweight", "without weight", "without weights")
 
         private val UNITS: Map<String?, Pair<Unit, Double>> = mapOf(
             "kg" to (Unit.KG to 1.0),

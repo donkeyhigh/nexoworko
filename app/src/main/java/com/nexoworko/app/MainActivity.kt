@@ -74,6 +74,8 @@ import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.ui.HomeScreen
 import com.nexoworko.app.ui.InjuriesScreen
 import com.nexoworko.app.ui.KitScreen
+import com.nexoworko.app.ui.PickScreen
+import com.nexoworko.app.ui.TodoScreen
 import com.nexoworko.app.ui.Ink
 import com.nexoworko.app.ui.UpdatePrompt
 import com.nexoworko.app.ui.Muted
@@ -102,6 +104,7 @@ sealed interface Screen {
     data object Week : Screen
     data object Body : Screen
     data object Kit : Screen
+    data object Todo : Screen
     /** Edits [command]; one without an id is new. */
     data class CommandEditor(val command: CustomCommand) : Screen
     data class Detail(val id: String) : Screen
@@ -277,8 +280,9 @@ class MainActivity : ComponentActivity() {
                         Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }) { go(Screen.SessionView(it)) }
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }, { go(Screen.Kit) }) { go(Screen.Detail(it)) }
                         Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
-                        Screen.Picker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { vm.select(it); back() }
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(if (data.todos.isEmpty()) Screen.Picker else Screen.Todo) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
+                        Screen.Picker -> PickScreen(vm, data, back, { go(Screen.Detail(it)) }) { stack.remove(Screen.Picker); if (Screen.Todo !in stack) go(Screen.Todo) }
+                        Screen.Todo -> TodoScreen(vm, data, back, { go(Screen.Picker) }, { go(Screen.Detail(it)) }, back)
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
                         Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }, { go(Screen.Kit) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
                         Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.Settings) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
@@ -296,7 +300,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
                     } }
                 }
-                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
+                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.Todo && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
             // Never in the middle of a workout; the start screen keeps the button.
             if (data.loaded) UpdatePrompt(vm, busy = data.active != null)

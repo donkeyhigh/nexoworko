@@ -65,6 +65,9 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
     val coach by vm.coach.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    // The last question is being corrected.
+    var fixing by rememberSaveable { mutableStateOf(false) }
+    val mine = coach.turns.indexOfLast { it.mine }
     var replacing by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val choice = Week.choice(coach.draft)
@@ -77,7 +80,7 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
     fun use() { if (data.week.isEmpty()) { vm.useDraft(); onWeek() } else replacing = true }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Title("AI coach", onBack) { if (coach.turns.isNotEmpty()) IconTile(Icons.Filled.Delete, "Clear the talk", vm::clearCoach) }
+        Title("AI coach", onBack) { if (coach.turns.isNotEmpty()) IconTile(Icons.Filled.Delete, "Clear the talk", { vm.clearCoach(); fixing = false }) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 if (!vm.hasAi) Panel {
@@ -98,6 +101,7 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                             .background(if (t.mine) Cool else Card).padding(horizontal = 16.dp, vertical = 12.dp),
                         fontSize = 18.sp, lineHeight = 24.sp, color = if (t.mine) OnAccent else if (t.problem) Warm else Ink,
                     )
+                    if (i == mine && !fixing) BigButton("CORRECT IT", { vm.stopListening(); text = t.text; fixing = true }, height = 60.dp, fontSize = 16.sp, icon = Icons.Filled.Edit)
                     t.exercises.mapNotNull(data.exerciseById::get).forEach { e ->
                         BigButton(e.name, { onExercise(e.id) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 18.sp, sub = e.muscle.label + if (data.risk(e) == Risk.CAREFUL) " · go light" else "")
                     }
@@ -118,18 +122,22 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                         }
                         Text("Want something else? Just say it, like \"make Friday shorter\".", Modifier.padding(top = 8.dp), fontSize = 16.sp, color = Muted)
                     }
-                    BigButton("NO THANKS", vm::dropDraft, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+                    BigButton("NO THANKS", vm::dropWeekDraft, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
                 }
             }
             item { if (coach.turns.any { !it.mine }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
         }
         if (listening || problem.isNotEmpty()) Text(if (listening) ui.heard.ifEmpty { "Listening…" } else problem, Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (listening) Ink else Warm)
+        if (fixing) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Correct the text and send it again", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+            BigButton("CANCEL", { fixing = false; text = "" }, height = 60.dp, fontSize = 16.sp)
+        }
         if (vm.hasAi) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 text, { text = it.take(1500) }, Modifier.weight(1f), textStyle = TextStyle(fontSize = 19.sp, color = Ink), maxLines = 4,
                 placeholder = { Text(if (choice != null) "Say or write your pick" else "Ask the coach", fontSize = 18.sp, color = Muted) },
             )
-            if (text.isNotBlank()) IconTile(Icons.AutoMirrored.Filled.Send, "Send", { if (!coach.busy) { vm.askCoach(text); text = "" } }, color = Accent, tint = OnAccent)
+            if (text.isNotBlank()) IconTile(Icons.AutoMirrored.Filled.Send, "Send", { if (fixing) { vm.correctCoach(text); fixing = false; text = "" } else if (!coach.busy) { vm.askCoach(text); text = "" } }, color = Accent, tint = OnAccent)
             else IconTile(
                 if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, if (listening) "Stop listening" else "Talk to the coach",
                 { if (!coach.busy) { problem = ""; withMic { vm.listenOnce({ vm.askCoach(it, aloud = true) }) { problem = it } } } },

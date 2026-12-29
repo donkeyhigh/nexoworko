@@ -75,7 +75,8 @@ fun GymData.explain(c: Command, text: String): String {
             }
         }.joinToString("; ")
         is Command.Select -> "Goes to ${name(c.exerciseId)}"
-        is Command.Draft -> "Goes to ${name(c.exerciseId)}, then asks for the ${if (c.reps == null) "reps" else "weight"}"
+        is Command.Draft -> (if (c.exerciseId == null) "Asks for the " else "Goes to ${name(c.exerciseId)}, then asks for the ") + (c.missing(exerciseById[c.exerciseId])?.label ?: "rest")
+        is Command.Edit -> if (c.again) "Logs the last set again with a change" else "Corrects the last set"
         is Command.HowTo -> "Shows how to do ${name(c.exerciseId)}"
         is Command.AskLast -> "Tells you your last ${name(c.exerciseId)}"
         is Command.AskBest -> "Tells you your best ${name(c.exerciseId)}"

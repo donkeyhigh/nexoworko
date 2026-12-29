@@ -37,6 +37,27 @@ class KitTest {
     private val nothing = own()
     private val dumbbells = own(Kit.DUMBBELLS to listOf(Load(10.0, 2), Load(5.0, 2), Load(16.0, 1)))
 
+    @Test fun `suggested weights start with the usual ones and include all that is owned`() {
+        fun usual(q: Equipment, vararg kg: Double) = OwnedKit(MyKit.usualKey(q)).with(kg.map { Load(it, 1) })
+        val curl = exercise("Dumbbell Curl")
+        val many = (1..12).map { Load(it * 2.0, 2) }
+        for (on in listOf(true, false)) {
+            val kit = MyKit(on, listOf(OwnedKit(Kit.DUMBBELLS.name).with(many), usual(Equipment.DUMBBELL, 12.0, 9.0)))
+            val data = GymData(kit = kit)
+            val hints = data.weightHints(curl)
+            assertEquals(listOf(9.0, 12.0), hints.take(2))
+            assertTrue(many.all { it.kg in hints } && hints.size == 13)
+            assertTrue("usual weights are no equipment", kit.owned.keys == setOf(Kit.DUMBBELLS))
+        }
+        assertEquals(12.0, GymData(kit = MyKit(rows = listOf(usual(Equipment.BARBELL, 40.0, 12.0)))).firstWeight(exercise("Squat")), 0.0)
+        // Few or none of one's own still gives a real choice.
+        for (kit in listOf(MyKit(), dumbbells, nothing)) Catalog.builtIn.filter { it.equipment != Equipment.CARDIO }.forEach { e ->
+            val hints = GymData(kit = kit).weightHints(e)
+            assertTrue(e.name, hints.size >= 8 && hints.distinct().size == hints.size && hints.all { it > 0 })
+        }
+        assertTrue(GymData(kit = dumbbells).weightHints(curl).containsAll(listOf(5.0, 10.0, 16.0)))
+    }
+
     @Test fun `every exercise with equipment knows what it needs`() {
         val ids = Catalog.builtIn.map { it.id }.toSet()
         assertEquals(emptySet<String>(), Kits.named - ids)

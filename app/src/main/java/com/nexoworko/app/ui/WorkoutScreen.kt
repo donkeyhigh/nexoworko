@@ -45,6 +45,21 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.nexoworko.app.voice.Command
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.automirrored.filled.List
@@ -95,6 +110,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+    var writing by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
     val exercise = ui.exerciseId?.let { data.exerciseById[it] }
@@ -116,10 +132,12 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         var open by remember(ui.message, ui.teach) { mutableStateOf(true) }
         Box {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExerciseCard(data, exercise, onPick, onInjuries, onHow) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
-                Feedback(ui, onTeach, onGuide, { long = true }, if (long) ({ open = true }) else null)
+                ExerciseCard(vm, data, exercise, onPick, onInjuries, onHow) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
+                Feedback(ui, onTeach, onGuide, { writing = true }, { long = true }, if (long) ({ open = true }) else null)
             }
-            if (long && open && ui.phase == VoicePhase.IDLE) LongAnswer(ui, onTeach, Modifier.matchParentSize()) { open = false }
+            val draft = ui.draft
+            if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.matchParentSize())
+            else if (long && open && ui.phase == VoicePhase.IDLE) LongAnswer(ui, onTeach, { writing = true }, Modifier.matchParentSize()) { open = false }
         }
 
         if (buttons && exercise != null) {
@@ -152,23 +170,24 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
                 BigButton("BUTTONS", { vm.setButtons(true); if (exercise == null) onPick() }, b, icon = Icons.Filled.TouchApp, height = 72.dp, fontSize = 16.sp)
             }
             if (ui.plan != null) BigButton("NEXT", vm::nextExercise, b, icon = Icons.Filled.SkipNext, height = 72.dp, fontSize = if (buttons) 15.sp else 17.sp, stacked = buttons)
-            else BigButton("EXERCISES", onPick, b, icon = Icons.AutoMirrored.Filled.List, height = 72.dp, fontSize = if (buttons) 14.sp else 16.sp, stacked = buttons)
+            else BigButton(if (data.todos.isEmpty()) "EXERCISES" else "LIST ${data.todos.count(data::isDone)}/${data.todos.size}", onPick, b, icon = Icons.AutoMirrored.Filled.List, height = 72.dp, fontSize = if (buttons) 14.sp else 16.sp, stacked = buttons)
         }
     }
 
+    if (writing) WriteDialog(ui, { writing = false }) { text, instead -> writing = false; vm.write(text, instead) }
     if (finishing) {
         val sets = session?.let { data.setsBySession[it.id] }.orEmpty()
         Confirm(
             "Finish workout?",
-            if (sets.isEmpty()) "Nothing is logged, so this session will not be saved."
-            else "${sets.size} sets · ${sets.distinctBy { it.exerciseId }.size.let { if (it == 1) "1 exercise" else "$it exercises" }} · ${Units.total(data.volume(sets))} lifted",
+            (if (sets.isEmpty()) "Nothing is logged, so this session will not be saved."
+            else "${sets.size} sets · ${sets.distinctBy { it.exerciseId }.size.let { if (it == 1) "1 exercise" else "$it exercises" }} · ${Units.total(data.volume(sets))} lifted") + data.todos.count { !data.isDone(it) }.let { if (it == 0) "" else "\n\n$it on your list ${if (it == 1) "is" else "are"} not done and will wait for next time." },
             "FINISH", danger = false, onNo = { finishing = false },
         ) { finishing = false; vm.finishWorkout(); onFinish() }
     }
 }
 
 @Composable
-private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onSuperset: () -> Unit) = Box {
+private fun ExerciseCard(vm: GymViewModel, data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onSuperset: () -> Unit) = Box {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Frost).heightIn(min = 158.dp)
             .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
@@ -181,6 +200,9 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
         }
         val warning = data.warning(exercise)
         val beside = Modifier.padding(end = 62.dp)
+        val listed = data.todo(exercise.id)
+        // Room for the check mark beside the question mark.
+        val low = if (listed != null) Modifier.padding(end = 138.dp) else beside
         data.partner(exercise.id)?.let { Text("Superset with ${it.name}", beside, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         val history = remember(data, exercise.id) { data.history(exercise) }
         val today = history.firstOrNull { it.sessionId == data.active?.id }
@@ -191,14 +213,14 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
         if (today != null) {
             Text(
                 "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.short(exercise.kind) },
-                beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             // At most five lines, so the buttons below stay where they are.
             if (before != null && today.best != null && warning == null) {
                 val d = Stats.delta(today, before)
                 val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
                 else d.weight to "${Units.massChange(d.weight)}   ${d.reps.toDouble().signed()} reps"
-                Text("vs last: ${main.second}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
+                Text("vs last: ${main.second}", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
             val step = Stats.suggestWeight(before, exercise)
@@ -206,35 +228,93 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
             val top = before?.sets?.filter { !it.warmup }?.maxOfOrNull { it.weightKg } ?: 0.0
             val known = data.kit.weights(exercise) != null
             val heavier = if (step != null && known) data.kit.next(exercise, top, true) else step
-            if (step != null && heavier == null) Text("Heaviest you have. Add reps", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+            if (step != null && heavier == null) Text("Heaviest you have. Add reps", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
             val lighter = if (step == null) Stats.lighterWeight(history, exercise)?.let { data.kit.fit(exercise, it) }?.takeIf { it < top } else null
-            if (heavier != null) Text("Ready for ${Units.mass(heavier)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
-            if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (heavier != null) Text("Ready for ${Units.mass(heavier)}", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val target = data.target(exercise.id)?.takeIf { data.superset.isEmpty() }
-        if (target != null) {
+        if (listed != null) {
+            val done = data.isDone(listed)
+            Text(
+                if (done) "✓ ${listed.describe(exercise.kind)}" else "${listed.count(data.setsByExercise[exercise.id].orEmpty())} of ${listed.describe(exercise.kind)}".takeIf { exercise.kind != Kind.CARDIO } ?: listed.describe(exercise.kind),
+                low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (done) Accent else Cool, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        } else if (target != null) {
             val (day, item) = target
             Text("Plan ${item.describe()} · ${item.done(data.daySets(day))} of ${item.sets} done", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val goal = data.goals[exercise.id]
-        if (goal != null && target == null && warning == null && data.superset.isEmpty()) {
+        if (goal != null && target == null && listed == null && warning == null && data.superset.isEmpty()) {
             val sets = data.setsByExercise[exercise.id].orEmpty()
             Text("Goal ${goal.describe()} · ${goal.left(sets)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (warning != null) {
             val hurt = data.risk(exercise) != Risk.OK
-            Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", beside.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", low.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (exercise != null) {
         val on = data.superset.isNotEmpty()
         IconTile(if (on) Icons.Filled.LinkOff else Icons.Filled.Link, if (on) "End superset" else "Superset with another exercise", onSuperset, Modifier.align(Alignment.TopEnd).padding(6.dp), color = if (on) Cool else CardHigh, tint = if (on) OnAccent else Ink)
         if (exercise.id in HowTos.all) IconTile(Icons.Filled.QuestionMark, "How to do ${exercise.name}", { onHow(exercise.id) }, Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 6.dp))
+        data.todo(exercise.id)?.let { TodoCheck(vm, data, it, exercise, Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = if (exercise.id in HowTos.all) 76.dp else 6.dp)) }
     }
 }
 
+/** Asks for what was left out. It covers the exercise card, so the buttons below stay put. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, modifier: Modifier, onClose: () -> Unit) = Column(
+private fun Question(vm: GymViewModel, data: GymData, draft: Command.Draft, ui: WorkoutUi, onWrite: () -> Unit, modifier: Modifier) = Column(
+    // Takes the taps, or they would reach the buttons of the card behind it.
+    modifier.clip(RoundedCornerShape(22.dp)).background(Card).pointerInput(Unit) { detectTapGestures { } }.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(data.question(draft), fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // While it listens, show what it hears. A misheard answer is asked for again.
+            val heard = if (ui.phase == VoicePhase.LISTENING) ui.heard.ifEmpty { "Listening…" } else if (ui.problem) ui.message else data.known(draft)
+            if (heard.isNotEmpty()) Text(heard, fontSize = 15.sp, color = if (ui.problem) Warm else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconTile(Icons.Filled.Keyboard, "Write the answer", onWrite)
+        IconTile(Icons.Filled.Close, "Never mind", vm::dropDraft)
+    }
+    FlowRow(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        data.hints(draft).forEach { (label, filled) -> BigButton(label, { vm.fill(filled) }, height = 64.dp, fontSize = 18.sp, color = CardHigh) }
+    }
+}
+
+/** For when talking does not work: write it, or correct what was heard. */
+@Composable
+private fun WriteDialog(ui: WorkoutUi, onClose: () -> Unit, onSend: (String, Boolean) -> Unit) {
+    var text by remember { mutableStateOf(TextFieldValue()) }
+    var fixing by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val send = { if (text.text.isNotBlank()) onSend(text.text, fixing) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (fixing) "Correct it" else "Write it", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), textStyle = TextStyle(fontSize = 20.sp, color = Ink), maxLines = 4,
+                    placeholder = { Text("Bench press ${Units.example}", fontSize = 18.sp, color = Muted) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
+                )
+                if (ui.said.isNotEmpty() && !fixing) {
+                    Text("Last: \"${ui.said}\"", fontSize = 17.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    BigButton("CORRECT THAT", { fixing = true; text = TextFieldValue(ui.said, TextRange(ui.said.length)) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+                }
+                if (fixing && ui.saidSets.isNotEmpty()) Text(if (ui.saidSets.size == 1) "The set it logged is replaced." else "The ${ui.saidSets.size} sets it logged are replaced.", fontSize = 17.sp, color = Cool)
+            }
+        },
+        confirmButton = { BigButton("SEND", { send() }, Modifier.fillMaxWidth(), color = Accent, enabled = text.text.isNotBlank()) },
+    )
+}
+
+@Composable
+private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, onWrite: () -> Unit, modifier: Modifier, onClose: () -> Unit) = Column(
     modifier.clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Close", onClick = onClose).padding(horizontal = 16.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
@@ -251,11 +331,12 @@ private fun LongAnswer(ui: WorkoutUi, onTeach: (String) -> Unit, modifier: Modif
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Tap to close", Modifier.weight(1f), fontSize = 15.sp, color = Muted)
         ui.teach?.let { BigButton("TEACH THIS", { onTeach(it) }, height = 64.dp, fontSize = 16.sp, color = Accent) }
+        IconTile(Icons.Filled.Keyboard, "Write instead", onWrite, Modifier.padding(start = 8.dp))
     }
 }
 
 @Composable
-private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?) {
+private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit, onWrite: () -> Unit, onTooLong: () -> Unit, onOpen: (() -> Unit)?) {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
@@ -276,7 +357,8 @@ private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Un
             maxLines = if (teach != null) 3 else 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (ui.phase == VoicePhase.IDLE && it.hasVisualOverflow) onTooLong() },
         )
-        if (teach != null) BigButton("TEACH THIS", { onTeach(teach) }, height = 64.dp, fontSize = 16.sp, color = Accent)
+        if (teach != null) BigButton("TEACH", { onTeach(teach) }, height = 64.dp, fontSize = 16.sp, color = Accent)
+        IconTile(Icons.Filled.Keyboard, "Write instead", onWrite)
     }
 }
 

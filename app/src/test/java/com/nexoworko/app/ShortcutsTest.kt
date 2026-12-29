@@ -91,10 +91,12 @@ class ShortcutsTest {
 
     @Test fun `the guide only lists what the app understands`() {
         val ctx = ParseContext("bench-press", 80.0, 8)
+        val last = com.nexoworko.app.voice.ParsedSet("bench-press", 80.0, 8)
+        fun CommandParser.read(s: String) = followUp(s, last) ?: parse(s, ctx)
         Guide.groups.filter { !it.needsAi }.flatMap { it.lines }.forEach {
-            assertNotEquals(it.english, Command.Unclear, parser.parse(it.english, ctx))
-            assertNotEquals(it.norwegian, Command.Unclear, norwegian.parse(it.norwegian, ctx))
-            assertEquals(it.english, parser.parse(it.english, ctx)::class, norwegian.parse(it.norwegian, ctx)::class)
+            assertNotEquals(it.english, Command.Unclear, parser.read(it.english))
+            assertNotEquals(it.norwegian, Command.Unclear, norwegian.read(it.norwegian))
+            assertEquals(it.english, parser.read(it.english)::class, norwegian.read(it.norwegian)::class)
         }
     }
 

@@ -24,6 +24,8 @@ object Guide {
         )),
         Group("Repeat and undo", listOf(
             Line("same again", "samme igjen", "Repeats the last set"),
+            Line("no, I meant 12", "nei, jeg mente 12", "Corrects the last set"),
+            Line("same with 5 kilos more", "samme med 5 kilo mer", "Logs it again, heavier"),
             Line("undo", "angre", "Removes the last set"),
         )),
         Group("Find your way", listOf(

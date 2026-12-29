@@ -3,6 +3,7 @@ package com.nexoworko.app.ai
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.BackupProvider
+import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParsedSet
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** [coach] means it was a wish for a plan or advice, which [AiClient.coach] answers. */
-data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String, val coach: Boolean = false)
+data class AiAnswer(val sets: List<ParsedSet>, val reply: String?, val source: String, val coach: Boolean = false, /** A set with something left out, to ask about. */ val ask: Command.Draft? = null, /** The sets take the place of the ones logged last. */ val replace: Boolean = false)
 
 sealed interface AiResult {
     data class Ok(val answer: AiAnswer) : AiResult
@@ -42,7 +43,7 @@ sealed interface AiResult {
 }
 
 @Serializable
-internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null, val coach: Boolean = false)
+internal data class AiReply(val sets: List<AiSet> = emptyList(), val reply: String? = null, val coach: Boolean = false, val missing: List<String> = emptyList(), val replace: Boolean = false)
 
 @Serializable
 internal data class AiSet(
@@ -88,9 +89,10 @@ class AiClient(
         exercises: List<Exercise>,
         currentExercise: String?,
         recent: String,
+        talk: String = "",
     ): AiResult {
         if (!configured) return AiResult.Unavailable("No AI key in Settings")
-        val system = prompt(exercises, currentExercise, recent)
+        val system = prompt(exercises, currentExercise, recent, talk)
         val errors = mutableListOf<String>()
         val raw = withContext(Dispatchers.IO) {
             withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors) ?: askBackup(system, text, errors) }
@@ -251,6 +253,15 @@ class AiClient(
             val r = runCatching { json.decodeFromString<AiReply>(raw.substring(start, end + 1)) }.getOrNull() ?: return null
             if (r.coach) return AiAnswer(emptyList(), null, source, coach = true)
             if (r.sets.size > 40) return null
+            if (r.missing.isNotEmpty()) {
+                // Only questions about one exercise make sense; the first set stands for all of them.
+                val s = r.sets.firstOrNull()?.takeIf { r.sets.map { x -> x.exerciseId }.distinct().size == 1 && r.sets.size <= CommandParser.MAX_SETS } ?: return null
+                val noWeight = "weight" in r.missing
+                return AiAnswer(emptyList(), null, source, ask = Command.Draft(
+                    s.exerciseId.takeIf { it in validIds }, s.weightKg?.takeIf { !noWeight && it in 0.0..CommandParser.MAX_KG }, s.reps?.takeIf { "reps" !in r.missing && it in 1..CommandParser.MAX_REPS.toInt() },
+                    r.sets.size, s.seconds?.takeIf { it in 1..86_400 }, s.distanceKm?.takeIf { it > 0 && it <= 500 }, loaded = noWeight, warmup = s.warmup ?: false,
+                ))
+            }
             val sets = r.sets.map { s ->
                 val set = ParsedSet(
                     s.exerciseId, s.weightKg ?: 0.0, s.reps ?: 0, s.seconds ?: 0, s.distanceKm ?: 0.0, s.warmup ?: false,
@@ -263,23 +274,27 @@ class AiClient(
                 set
             }
             val reply = r.reply?.trim()?.take(600)?.takeIf { it.isNotEmpty() }
-            return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source)
+            return if (sets.isEmpty() && reply == null) null else AiAnswer(sets, reply, source, replace = r.replace && sets.isNotEmpty())
         }
 
-        internal fun prompt(exercises: List<Exercise>, current: String?, recent: String) = """
+        internal fun prompt(exercises: List<Exercise>, current: String?, recent: String, talk: String = "") = """
             You turn speech from someone working out into gym log entries. The text comes from speech recognition and may be
             misheard, and it may be in any language. Answer with one JSON object and nothing else:
-            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false}
+            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false,"missing":[],"replace":false}
             Rules:
             - One object in "sets" for each set performed. "3 sets of 8" is three objects.
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
             - weight_kg is in kilograms and distance_km in kilometers, so convert. A weight said without a unit is in ${Units.weight.spoken}. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
             - If no exercise is mentioned, use the current exercise.
             - Goals, plans and wishes are not sets that were performed. Leave "sets" empty for them.
-            - Never invent weights or reps. If something needed is missing or unclear, leave "sets" empty and set "reply" to null.
+            - Never invent weights or reps. If a set was done but something needed was not said, still give the sets with null for it, and list what is missing in "missing": "exercise", "weight", "reps" or "time". The app then asks. Weights that were used without saying how heavy count as missing "weight".
+            - If you cannot make sense of the words, leave "sets" and "missing" empty and set "reply" to null.
             - If the user wants a workout plan or routine, or advice about pain, weight or what to train, set "coach" to true and leave the rest empty.
             - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, with weights in ${Units.weight.spoken}, at most
               two short sentences, using only the recent log. If the log does not hold the answer, say so.
+            - The user may follow up on the conversation below, such as "no, the other one", "I meant 12" or "and two more like that". Work out what they mean from it. If they correct what was logged last, give the complete corrected sets and set "replace" to true. Something new keeps "replace" false.
+            Conversation so far, newest last:
+            ${talk.ifEmpty { "none" }}
             Current exercise: ${current ?: "none"}
             Recent log, newest first:
             ${recent.ifEmpty { "empty" }}

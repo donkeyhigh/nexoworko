@@ -136,7 +136,8 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
             BigButton(
                 if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
                 Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 150.dp, fontSize = 30.sp,
-                sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } },
+                sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } }
+                    ?: data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
             )
         }
         data.today()?.let { day -> item { TodayCard(vm, data, day, onWeek, if (active != null) null else ({ vm.startWorkout(fasted, day.plan()); onWorkout() })) } }
@@ -382,6 +383,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             var resting by remember { mutableStateOf(false) }
             var noting by remember { mutableStateOf(false) }
             var aiming by remember { mutableStateOf(false) }
+            var listing by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!data.kit.has(e)) Panel {
                     Text("Needs ${data.kit.missing(e).joinToString(" and ") { it.label.lowercase() }}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Warm)
@@ -401,6 +403,9 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                         IconTile(Icons.Filled.Delete, "Delete note", { vm.deletePain(n.id) })
                     }
                 }
+                val listed = data.todo(id)?.takeUnless(data::isDone)
+                BigButton(if (listed == null) "ADD TO MY LIST" else "ON MY LIST", { listing = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, sub = listed?.describe(e.kind) ?: "with sets, reps and weight")
+                if (listing) TodoDialog(data, e, { listing = false }, { vm.addTodo(it); listing = false }) { vm.addTodo(it, done = true); listing = false }
                 val goal = data.goals[id]
                 if (goal != null) GoalPanel(e.name, goal, sets, showName = false) { aiming = true }
                 else BigButton("SET A GOAL", { aiming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Flag)
