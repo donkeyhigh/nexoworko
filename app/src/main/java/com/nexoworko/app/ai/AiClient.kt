@@ -100,7 +100,7 @@ class AiClient(
         suspend fun line(name: String, hasKey: Boolean, ask: suspend (MutableList<String>) -> Pair<String, String>?): String {
             if (!hasKey) return "$name: no key"
             val errors = mutableListOf<String>()
-            return ask(errors)?.let { "$name: works (${it.second})" } ?: "$name: ${errors.lastOrNull() ?: "no answer"}"
+            return ask(errors)?.let { "$name: works (${it.second})" } ?: errors.lastOrNull() ?: "$name: no answer"
         }
         listOf(
             line("Gemini", geminiKey() != null) { askGemini(system, "ping", it) },
