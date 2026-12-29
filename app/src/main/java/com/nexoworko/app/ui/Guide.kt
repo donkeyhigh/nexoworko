@@ -33,6 +33,7 @@ object Guide {
             Line("end superset", "avslutt supersett", "Back to one exercise"),
             Line("what can I say", "hva kan jeg si", "Opens this list"),
             Line("my commands", "mine kommandoer", "Opens your own commands"),
+            Line("my equipment", "utstyret mitt", "Opens the list of what you have"),
             Line("my week", "ukeplanen min", "Opens your week plan"),
             Line("body goals", "kroppsmål", "Opens weight, waist and other measurements"),
             Line("finish workout", "avslutt økten", "Saves the workout"),

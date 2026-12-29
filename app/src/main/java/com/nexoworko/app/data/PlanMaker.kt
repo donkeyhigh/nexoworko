@@ -24,7 +24,8 @@ object PlanMaker {
     }
     internal val all = listOf(fullA, fullB, fullC, upperA, lowerA, upperB, lowerB, core).flatMap { it.ids }
 
-    fun week(goal: BodyGoal, exercises: Map<String, Exercise>, unsafe: (Exercise) -> Boolean, instead: (Exercise) -> List<Exercise>): List<WeekDay> {
+    /** [light] tells which exercises are so easy to load that they need more reps. */
+    fun week(goal: BodyGoal, exercises: Map<String, Exercise>, unsafe: (Exercise) -> Boolean, instead: (Exercise) -> List<Exercise>, light: (Exercise) -> Boolean = { false }): List<WeekDay> {
         val level = goal.level
         // Growing takes fewer and heavier reps than getting leaner.
         val reps = if (goal.list.any { it.to > it.from }) 8 else 12
@@ -35,7 +36,7 @@ object PlanMaker {
             val items = day.ids.mapNotNull(exercises::get).mapNotNull { e ->
                 val safe = if (!unsafe(e)) e else instead(e).firstOrNull { !unsafe(it) && it.id !in used && it.kind != Kind.CARDIO } ?: return@mapNotNull null
                 if (!used.add(safe.id)) null
-                else if (safe.kind == Kind.TIMED) PlanItem(safe.id, 3, seconds = 30) else PlanItem(safe.id, 3, reps)
+                else if (safe.kind == Kind.TIMED) PlanItem(safe.id, 3, seconds = 30) else PlanItem(safe.id, 3, if (light(safe)) 15 else reps)
             }
             WeekDay(n, day.title, "All sets with good form, then a $walk").with(items)
         }

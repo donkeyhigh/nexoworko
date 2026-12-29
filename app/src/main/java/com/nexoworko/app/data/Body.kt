@@ -82,15 +82,15 @@ object BodyPlan {
         else -> c.measure.up
     }
 
-    /** The slowest change decides. */
-    fun weeks(changes: List<Change>, factor: Double): Double = changes.maxOfOrNull { abs(it.to - it.from) / rate(it) / factor } ?: 0.0
+    /** The slowest change decides. [speed] is what the equipment allows, where 1 is a full gym. */
+    fun weeks(changes: List<Change>, factor: Double, speed: (Change) -> Double = { 1.0 }): Double = changes.maxOfOrNull { abs(it.to - it.from) / rate(it) / factor / speed(it) } ?: 0.0
 
-    fun end(changes: List<Change>, effort: Effort, today: LocalDate): LocalDate = today.plusDays(ceil(weeks(changes, effort.factor) * 7).toLong().coerceAtLeast(1))
+    fun end(changes: List<Change>, effort: Effort, today: LocalDate, speed: (Change) -> Double = { 1.0 }): LocalDate = today.plusDays(ceil(weeks(changes, effort.factor, speed) * 7).toLong().coerceAtLeast(1))
 
     /** The least effort that gets there by [end], or null when nothing healthy does. */
-    fun effortFor(changes: List<Change>, today: LocalDate, end: LocalDate): Effort? {
+    fun effortFor(changes: List<Change>, today: LocalDate, end: LocalDate, speed: (Change) -> Double = { 1.0 }): Effort? {
         val days = end.toEpochDay() - today.toEpochDay()
-        return Effort.entries.firstOrNull { end(changes, it, today).toEpochDay() - today.toEpochDay() <= days }
+        return Effort.entries.firstOrNull { end(changes, it, today, speed).toEpochDay() - today.toEpochDay() <= days }
     }
 
     /** Why these numbers cannot be a goal, or null. */

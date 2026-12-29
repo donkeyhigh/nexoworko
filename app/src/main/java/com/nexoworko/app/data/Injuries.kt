@@ -244,7 +244,7 @@ object Injuries {
         injuries.maxOfOrNull { i -> if (i.exerciseId == e.id) Risk.AVOID else i.bodyPart?.let { risk(e, it) } ?: Risk.OK } ?: Risk.OK
 
     /** What to train when nothing for the same muscle is safe enough. */
-    private val instead = mapOf(
+    internal val instead = mapOf(
         Muscle.CHEST to listOf(Muscle.TRICEPS, Muscle.BACK), Muscle.SHOULDERS to listOf(Muscle.TRICEPS, Muscle.BACK),
         Muscle.TRICEPS to listOf(Muscle.CHEST, Muscle.SHOULDERS), Muscle.BACK to listOf(Muscle.BICEPS, Muscle.SHOULDERS),
         Muscle.BICEPS to listOf(Muscle.BACK, Muscle.SHOULDERS), Muscle.FOREARMS to listOf(Muscle.BICEPS, Muscle.BACK),
@@ -254,7 +254,7 @@ object Injuries {
     )
 
     /** Too demanding to hand to somebody who is hurt, unless they already do them. */
-    private val hard = names("Nordic Curl;Glute Ham Raise;Sissy Squat;Pistol Squat;Jump Squat;Muscle-Up;Handstand Push-Up;Pike Push-Up;L-Sit;Hollow Hold;Inverted Row;Dead Hang").toSet()
+    internal val hard = names("Nordic Curl;Glute Ham Raise;Sissy Squat;Pistol Squat;Jump Squat;Muscle-Up;Handstand Push-Up;Pike Push-Up;L-Sit;Hollow Hold;Inverted Row;Dead Hang").toSet()
 
     /** Up to three gentler exercises: same muscle first, then something else that leaves the injury alone. */
     fun alternatives(e: Exercise, all: List<Exercise>, injuries: List<Injury>, used: Set<String>): List<Exercise> {

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 data class CoachReply(val text: String, val week: List<WeekDay>?, val exercises: List<String>)
 
 /** What the coach may know when it answers. */
-data class CoachFacts(val injuries: String, val avoid: List<String>, val week: String, val talk: String, val recent: String)
+data class CoachFacts(val injuries: String, val avoid: List<String>, val week: String, val talk: String, val recent: String, /** Null when anything may be used. */ val kit: String? = null, val lacking: Set<String> = emptySet())
 
 object Coach {
     @Serializable private data class Reply(val reply: String? = null, val exercises: List<String> = emptyList(), val week: List<Day>? = null)
@@ -56,6 +56,9 @@ object Coach {
 
     private val body = Regex("(show |open )?(my )?(body goals?|(body )?measurements)|(vis |åpne )?kroppsmål(ene)?( mine)?")
     fun opensBody(text: String): Boolean = body.matches(clean(text))
+
+    private val kit = Regex("(show |open )?my (equipment|gear)|(vis |åpne )?(utstyret mitt|mitt utstyr)")
+    fun opensKit(text: String): Boolean = kit.matches(clean(text))
 
     private val rest = Regex("(you|you can|let the ai|let the coach) (choose|decide|pick).*|(choose|decide|pick)( the rest)?( for me)?|surprise me|either|(du|velg|bestem)( kan)?( velge| bestemme)?( resten)?( for meg)?")
 
@@ -127,6 +130,7 @@ object Coach {
         - Be kind and matter-of-fact about weight, never shaming. Suggest steady habits: strength, walking, sleep and ordinary food, about half a kilo a week at most. No crash diets, fasting plans, calorie targets or supplements. If the user seems very young, pregnant, or to have an eating disorder, do not help with weight loss; suggest talking to a doctor or someone they trust.
         - Only answer about training, health habits and this app.
         What hurts now: ${f.injuries.ifEmpty { "nothing reported" }}
+        Equipment: ${f.kit?.let { "the user only has: $it. Use nothing else, and mind which weights there are" } ?: "unknown"}
         Avoid: ${f.avoid.joinToString(", ").ifEmpty { "nothing" }}
         Week plan so far: ${f.week.ifEmpty { "none" }}
         Recent log, newest first:
@@ -134,6 +138,6 @@ object Coach {
         Conversation so far:
         ${f.talk.ifEmpty { "none" }}
         Exercises (id):
-        ${exercises.filter { it.id !in f.avoid }.joinToString(", ") { it.id }}
+        ${exercises.filter { it.id !in f.avoid && it.id !in f.lacking }.joinToString(", ") { it.id }}
     """.trimIndent()
 }

@@ -35,6 +35,8 @@ data class Settings(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val restSeconds: Int = 90,
     val barWeight: Double = 20.0,
+    /** Only what can be done with the equipment under My equipment. */
+    val onlyMine: Boolean = false,
     val celebrate: Boolean = true,
     val remindersOn: Boolean = false,
     /** ISO weekdays, Monday = 1. */
@@ -76,6 +78,7 @@ class Prefs(context: Context) {
             distanceUnit = enum("distanceUnit", d.distanceUnit),
             restSeconds = p.getInt("restSeconds", d.restSeconds),
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
+            onlyMine = p.getBoolean("onlyMine", d.onlyMine),
             celebrate = p.getBoolean("celebrate", d.celebrate),
             remindersOn = p.getBoolean("remindersOn", d.remindersOn),
             trainingDays = p.getString("trainingDays", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.trainingDays,
@@ -101,6 +104,7 @@ class Prefs(context: Context) {
             .putString("distanceUnit", s.distanceUnit.name)
             .putInt("restSeconds", s.restSeconds)
             .putFloat("barWeight", s.barWeight.toFloat())
+            .putBoolean("onlyMine", s.onlyMine)
             .putBoolean("celebrate", s.celebrate)
             .putBoolean("remindersOn", s.remindersOn)
             .putString("trainingDays", s.trainingDays.sorted().joinToString(","))

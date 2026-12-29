@@ -89,7 +89,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
     fun parse(text: String, ctx: ParseContext = ParseContext()): Command = coached(text) ?: parse(read(text), ctx)
 
     private fun coached(text: String): Command? =
-        if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.wanted(text)) Command.Coach else howTo(text)
+        if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.opensKit(text)) Command.Open(Target.KIT) else if (Coach.wanted(text)) Command.Coach else howTo(text)
 
     private fun howTo(text: String): Command? {
         val said = text.lowercase()

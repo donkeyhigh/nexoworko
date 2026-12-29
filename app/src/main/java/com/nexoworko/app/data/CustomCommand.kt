@@ -48,5 +48,5 @@ enum class CommandAction(val label: String, val arg: ArgType = ArgType.NONE) {
 enum class Target(val label: String) {
     CALENDAR("Calendar"), EXERCISES("Exercises"), PROGRESS("Progress"), INJURIES("Injuries"), SETTINGS("Settings"),
     COMMANDS("My commands"), GUIDE("What can I say?"),
-    COACH("AI coach"), WEEK("My week"), BODY("Body goals"),
+    COACH("AI coach"), WEEK("My week"), BODY("Body goals"), KIT("My equipment"),
 }

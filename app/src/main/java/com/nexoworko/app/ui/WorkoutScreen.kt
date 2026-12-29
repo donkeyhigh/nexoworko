@@ -81,6 +81,8 @@ import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.HowTos
 import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Kit
+import com.nexoworko.app.data.MyKit
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
@@ -121,7 +123,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         }
 
         if (buttons && exercise != null) {
-            Steppers(vm, ui, exercise, settings, Modifier.weight(1f))
+            Steppers(vm, data.kit, ui, exercise, settings, Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(
                     if (ui.warmup) "✓ WARM\nUP" else "WARM\nUP?", vm::toggleWarmup, Modifier.weight(1f), height = 96.dp, fontSize = 17.sp,
@@ -199,8 +201,13 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
                 Text("vs last: ${main.second}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
-            val heavier = Stats.suggestWeight(before, exercise)
-            val lighter = if (heavier == null) Stats.lighterWeight(history, exercise) else null
+            val step = Stats.suggestWeight(before, exercise)
+            // With known weights it is the next one there is.
+            val top = before?.sets?.filter { !it.warmup }?.maxOfOrNull { it.weightKg } ?: 0.0
+            val known = data.kit.weights(exercise) != null
+            val heavier = if (step != null && known) data.kit.next(exercise, top, true) else step
+            if (step != null && heavier == null) Text("Heaviest you have. Add reps", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+            val lighter = if (step == null) Stats.lighterWeight(history, exercise)?.let { data.kit.fit(exercise, it) }?.takeIf { it < top } else null
             if (heavier != null) Text("Ready for ${Units.mass(heavier)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -336,7 +343,7 @@ fun RestDialog(vm: GymViewModel, data: GymData, e: Exercise, onClose: () -> Unit
 }
 
 @Composable
-private fun Steppers(vm: GymViewModel, ui: WorkoutUi, e: Exercise, settings: Settings, modifier: Modifier) {
+private fun Steppers(vm: GymViewModel, mine: MyKit, ui: WorkoutUi, e: Exercise, settings: Settings, modifier: Modifier) {
     var plates by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val row = Modifier.weight(1f)
@@ -352,19 +359,22 @@ private fun Steppers(vm: GymViewModel, ui: WorkoutUi, e: Exercise, settings: Set
             else -> {
                 val step = when (e.equipment) { Equipment.DUMBBELL -> 1.0; Equipment.KETTLEBELL -> 2.0; else -> 2.5 }
                 val name = Units.weight.label
+                // Steps go between the weights there are.
+                val kit = mine.takeIf { it.weights(e) != null }
+                fun stepped(up: Boolean) = if (kit != null) kit.next(e, ui.weight, up) ?: ui.weight else Units.stepMass(ui.weight, up, step, 5.0)
                 val unit = when {
                     e.equipment == Equipment.BARBELL -> "$name · plates"
                     e.loadFactor == 2 -> "$name per hand"
                     e.kind == Kind.BODYWEIGHT -> "$name added"
                     else -> name
                 }
-                Stepper(Units.shown(ui.weight).trim(), unit, { vm.setWeight(Units.stepMass(ui.weight, false, step, 5.0)) }, { vm.setWeight(Units.stepMass(ui.weight, true, step, 5.0)) }, row,
+                Stepper(Units.shown(ui.weight).trim(), unit, { vm.setWeight(stepped(false)) }, { vm.setWeight(stepped(true)) }, row,
                     onValue = if (e.equipment == Equipment.BARBELL) ({ plates = true }) else null)
                 Stepper("${ui.reps}", "reps", { vm.setReps(ui.reps - 1) }, { vm.setReps(ui.reps + 1) }, row)
             }
         }
     }
-    if (plates) PlatesDialog(ui.weight, settings.barWeight) { plates = false }
+    if (plates) PlatesDialog(ui.weight, settings.barWeight, mine) { plates = false }
 }
 
 @Composable
@@ -408,11 +418,13 @@ private fun RepeatButton(icon: ImageVector, description: String, onStep: () -> U
 }
 
 @Composable
-private fun PlatesDialog(totalKg: Double, barKg: Double, onClose: () -> Unit) {
+private fun PlatesDialog(totalKg: Double, barKg: Double, kit: MyKit, onClose: () -> Unit) {
     val pounds = Units.weight == WeightUnit.LB
     val total = Units.shown(totalKg)
     val bar = Units.shown(barKg)
-    val (plates, missing) = Stats.plates(total, bar, if (pounds) Stats.POUND_PLATES else Stats.KILO_PLATES)
+    val own = kit.plates(totalKg)?.map(Units::shown)
+    val known = kit.on && !kit.owned[Kit.PLATES].isNullOrEmpty()
+    val (plates, missing) = if (own != null) own to 0.0 else Stats.plates(total, bar, if (pounds) Stats.POUND_PLATES else Stats.KILO_PLATES)
     val scale = if (pounds) 0.45 else 1.0
     val colors = if (pounds) mapOf(45.0 to Color(0xFF3E8BFF), 35.0 to Color(0xFFFFD43B), 25.0 to Color(0xFF40C463)) else mapOf(25.0 to Color(0xFFE5484D), 20.0 to Color(0xFF3E8BFF), 15.0 to Color(0xFFFFD43B), 10.0 to Color(0xFF40C463))
     AlertDialog(
@@ -429,7 +441,8 @@ private fun PlatesDialog(totalKg: Double, barKg: Double, onClose: () -> Unit) {
                     if (plates.isEmpty()) Text("Just the bar", fontSize = 22.sp)
                 }
                 Text(plates.groupBy { it }.map { "${it.value.size} × ${it.key.trim()}" }.joinToString("   "), fontSize = 24.sp, fontWeight = FontWeight.Black)
-                if (missing > 0.001) Text("${missing.trim()} ${Units.weight.label} cannot be loaded with standard plates", fontSize = 16.sp, color = Warm)
+                if (known && own == null) Text("Your own plates cannot make this weight", fontSize = 16.sp, color = Warm)
+                else if (missing > 0.001) Text("${missing.trim()} ${Units.weight.label} cannot be loaded with standard plates", fontSize = 16.sp, color = Warm)
             }
         },
         confirmButton = { BigButton("OK", onClose, Modifier.fillMaxWidth(), color = Accent) },

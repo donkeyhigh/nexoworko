@@ -240,7 +240,7 @@ fun SessionRow(data: GymData, id: Long, onClick: () -> Unit) {
 // ---- Exercise browser and picker -------------------------------------------------------------------------------------
 
 @Composable
-fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onInjuries: () -> Unit = {}, onHow: ((String) -> Unit)? = null, onExercise: (String) -> Unit) {
+fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onInjuries: () -> Unit = {}, onKit: () -> Unit = {}, onHow: ((String) -> Unit)? = null, onExercise: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var muscle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -248,16 +248,19 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     var adding by remember { mutableStateOf(false) }
     var home by rememberSaveable { mutableStateOf(false) }
     val filtered = muscle != null || equipment != null || home
-    val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().take(3).mapNotNull(data.exerciseById::get) }
+    val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get).filter(data.kit::has).take(3) }
     val clear = { muscle = null; equipment = null; home = false; searching = false; query = "" }
 
-    val list = remember(data.exercises, query, muscle, equipment, home) {
+    // The ones there is no equipment for can still be found.
+    var all by rememberSaveable { mutableStateOf(false) }
+    val found = remember(data.exercises, query, muscle, equipment, home) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         data.exercises.filter { e ->
             (!home || e.id in Moves.home) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
                 words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
         }.sortedBy { it.name }
     }
+    val list = if (all) found else found.filter(data.kit::has)
 
     androidx.activity.compose.BackHandler(filtered || searching) { clear() }
     Page {
@@ -282,10 +285,13 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
                 item(key = "h" + m.name) { Heading(m.label) }
                 items(some, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
             } else items(list, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
-            if (list.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
+            val hidden = found.count { !data.kit.has(it) }
+            if (hidden > 0) item { BigButton(if (all) "ONLY MY EQUIPMENT" else "SHOW $hidden MORE", { all = !all }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = if (all) null else "that need other equipment") }
+            if (found.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         } else {
             if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
+            if (!picking) item { BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), icon = Icons.Filled.FitnessCenter, sub = if (data.kit.on) "${data.usable.size} exercises fit" else "show only what you can do") }
             item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment needed") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
@@ -300,7 +306,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
                 }
             }
             item { Heading("By equipment") }
-            items(Equipment.entries.filter { it != Equipment.CARDIO }.chunked(2)) { pair ->
+            items(Equipment.entries.filter { q -> q != Equipment.CARDIO && data.usable.any { it.equipment == q } }.chunked(2)) { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { q -> BigButton(q.label, { equipment = q.name }, Modifier.weight(1f), color = Card) }
                 }
@@ -377,6 +383,11 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             var noting by remember { mutableStateOf(false) }
             var aiming by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!data.kit.has(e)) Panel {
+                    Text("Needs ${data.kit.missing(e).joinToString(" and ") { it.label.lowercase() }}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Warm)
+                    Text("Not ticked under My equipment.", fontSize = 16.sp, color = Muted)
+                    data.replacements(e).take(3).takeIf { it.isNotEmpty() }?.let { Text("Instead: " + it.joinToString(", ") { a -> a.name }, fontSize = 17.sp) }
+                }
                 if (data.risk(e) != Risk.OK) Panel {
                     Text("⚠ ${data.warning(e)}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
                     data.alternatives(e).takeIf { it.isNotEmpty() }?.let { Text("Instead: " + it.joinToString(", ") { a -> a.name }, fontSize = 17.sp) }

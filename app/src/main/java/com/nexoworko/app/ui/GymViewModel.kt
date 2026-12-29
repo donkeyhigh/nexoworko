@@ -35,6 +35,12 @@ import com.nexoworko.app.calendar.Agenda
 import com.nexoworko.app.calendar.PhoneCalendar
 import com.nexoworko.app.data.PlanItem
 import com.nexoworko.app.data.PlanMaker
+import com.nexoworko.app.data.Change
+import com.nexoworko.app.data.Kit
+import com.nexoworko.app.data.Kits
+import com.nexoworko.app.data.Load
+import com.nexoworko.app.data.MyKit
+import com.nexoworko.app.data.OwnedKit
 import com.nexoworko.app.data.Week
 import com.nexoworko.app.data.WeekDay
 import com.nexoworko.app.ai.Coach
@@ -117,6 +123,7 @@ data class GymData(
     /** Oldest first. */
     val measurements: List<Measurement> = emptyList(),
     val bodyGoal: BodyGoal? = null,
+    val kit: MyKit = MyKit(),
 ) {
     /** The latest reading, in kilos or centimeters. */
     fun measured(m: Measure): Double? = if (m == Measure.WEIGHT) bodyWeights.lastOrNull()?.kg else measurements.lastOrNull { it.kind == m.name }?.value
@@ -142,7 +149,26 @@ data class GymData(
     fun partner(id: String?): Exercise? = superset.firstOrNull { it != id && id in superset }?.let(exerciseById::get)
     fun painOf(id: String?): PainNote? = pain.lastOrNull { it.exerciseId == id }
     fun risk(e: Exercise): Risk = Injuries.risk(e, injuries)
-    fun alternatives(e: Exercise): List<Exercise> = Injuries.alternatives(e, exercises, injuries, setsByExercise.keys)
+    fun alternatives(e: Exercise): List<Exercise> = Injuries.alternatives(e, usable, injuries, setsByExercise.keys)
+
+    /** What there is equipment for. */
+    val usable = exercises.filter(kit::has)
+    /** Hurts, or cannot be done with the equipment there is. */
+    fun unfit(e: Exercise): Boolean = risk(e) == Risk.AVOID || !kit.has(e)
+    fun replacements(e: Exercise): List<Exercise> = if (kit.has(e)) alternatives(e) else Kits.instead(e, usable, injuries, setsByExercise.keys)
+    fun speed(c: Change): Double = kit.speed(c, measured(Measure.WEIGHT) ?: 75.0, exercises)
+    private fun light(e: Exercise) = kit.on && e.kind == Kind.BODYWEIGHT && kit.quality(e, 75.0) < 0.5
+    fun planWeek(goal: BodyGoal) = PlanMaker.week(goal, exerciseById, ::unfit, ::replacements, ::light)
+
+    /** A built-in plan with everything swapped that there is no equipment for. Own plans are left alone. */
+    fun fitted(plan: Plan): Plan {
+        if (!kit.on || BuiltInPlans.all.none { it.id == plan.id && it.exerciseIds == plan.exerciseIds }) return plan
+        val used = plan.exerciseIds.filter { exerciseById[it]?.let(kit::has) == true }.toMutableSet()
+        return plan.copy(exerciseIds = plan.exerciseIds.mapNotNull { id ->
+            val e = exerciseById[id]
+            if (e == null || kit.has(e)) id else replacements(e).firstOrNull { it.id !in used }?.id?.also(used::add)
+        })
+    }
 
     /** One line about what to watch out for, or null. */
     fun warning(e: Exercise): String? {
@@ -178,11 +204,11 @@ private fun toExercise(c: CustomExercise): Exercise? {
 
 private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
 
-private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList())
+private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(),
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit,
 )
 
 /** The same view of the database for the widgets, read once. */
@@ -268,8 +294,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     val data: StateFlow<GymData> = combine(
         dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(),
-        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal()) { m, b -> m to b }) { x, c, g, w, (m, b) ->
-            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b)
+        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal(), dao.kit(), settings.map { it.onlyMine to it.barWeight }.distinctUntilChanged()) { m, b, k, (on, bar) -> Triple(m, b, MyKit(on, k, bar)) }) { x, c, g, w, (m, b, k) ->
+            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b, k)
         },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
@@ -287,7 +313,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             closeForgottenSessions()
             val d = data.first { it.loaded }
             // Pick the plan up again after Android has closed the app mid-workout.
-            d.active?.let { s -> ui.update { it.copy(plan = d.week.firstOrNull { w -> w.session == s.name }?.plan() ?: d.plans.firstOrNull { p -> p.name == s.name }) } }
+            d.active?.let { s -> ui.update { it.copy(plan = d.week.firstOrNull { w -> w.session == s.name }?.plan() ?: d.plans.firstOrNull { p -> p.name == s.name }?.let(d::fitted)) } }
             d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
             restored.complete(kotlin.Unit)
             retryNotes()
@@ -363,7 +389,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             .let { it.copy(id = dao.insert(it)) }
     }
 
-    fun startWorkout(fasted: Boolean, plan: Plan? = null) {
+    fun startWorkout(fasted: Boolean, chosen: Plan? = null) {
+        val plan = chosen?.let(data.value::fitted)
         ui.update { it.copy(plan = plan, message = "", problem = false, batches = emptyList(), warmup = false) }
         viewModelScope.launch { ensureSession(fasted, plan?.name.orEmpty()) }
         plan?.exerciseIds?.firstOrNull()?.let(::select)
@@ -465,7 +492,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             askCoach("My $where hurts. What can I do to get better?", aloud = true)
         } else if (help == false) viewModelScope.launch {
             val d = data.value
-            val week = PlanMaker.around(d.week, d.exerciseById, { d.risk(it) == Risk.AVOID }, d::alternatives)
+            val week = PlanMaker.around(d.week, d.exerciseById, d::unfit, d::replacements)
             val changed = week.zip(d.week).sumOf { (new, old) -> old.list.count { o -> new.list.none { it.id == o.id } } }
             if (changed > 0) storeWeek(week)
             val current = ui.value.exerciseId?.let(d.exerciseById::get)?.takeIf { d.active != null && d.risk(it) == Risk.AVOID }
@@ -562,8 +589,29 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun planFromGoal() {
         val d = data.value
         val goal = d.bodyGoal ?: return
-        val week = PlanMaker.week(goal, d.exerciseById, { d.risk(it) == Risk.AVOID }, d::alternatives)
+        val week = d.planWeek(goal)
         viewModelScope.launch { storeWeek(week) }
+    }
+
+    // ---- Equipment -----------------------------------------------------------------------------------------------------
+
+    private val kitWrites = Mutex()
+    private fun changeKit(k: Kit, change: (OwnedKit) -> OwnedKit) = viewModelScope.launch {
+        // One at a time, or two quick taps could both start from the same list.
+        kitWrites.withLock {
+            val rows = dao.allKit()
+            dao.put(change(rows.firstOrNull { it.kit == k.name } ?: OwnedKit(k.name)))
+            if (rows.isEmpty()) changeSettings { it.copy(onlyMine = true) }
+        }
+    }
+    fun setKit(k: Kit, on: Boolean) { changeKit(k) { it.copy(owned = on) } }
+    /** [count] 0 takes the weight off the list. */
+    fun setLoad(k: Kit, kg: Double, count: Int) { changeKit(k) { r -> r.with(r.list.filter { Math.abs(it.kg - kg) > 0.01 } + Load(kg, count.coerceIn(0, 40))) } }
+
+    /** Swaps what the week plan has no equipment for. */
+    fun fitWeek() {
+        val d = data.value
+        viewModelScope.launch { storeWeek(PlanMaker.around(d.week, d.exerciseById, d::unfit, d::replacements)) }
     }
 
     private suspend fun storeWeek(week: List<WeekDay>) {
@@ -589,7 +637,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         ui.update {
             it.copy(
                 exerciseId = exerciseId,
-                weight = last?.weightKg ?: if (e.kind == Kind.WEIGHT) (if (Units.weight == WeightUnit.LB) Units.kg(45.0) else 20.0) else 0.0,
+                weight = last?.weightKg ?: if (e.kind == Kind.WEIGHT) d.kit.fit(e, if (Units.weight == WeightUnit.LB) Units.kg(45.0) else 20.0) else 0.0,
                 reps = target?.reps?.takeIf { r -> r > 0 } ?: last?.reps?.takeIf { r -> r > 0 } ?: 8,
                 seconds = target?.seconds?.takeIf { s -> s > 0 } ?: last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
                 distance = last?.distanceKm ?: 0.0,
@@ -1222,8 +1270,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             week = before.draft.ifEmpty { d.week }.joinToString("\n") { w -> "${w.day} | ${w.title} | ${w.goal} | " + w.list.joinToString(", ") { "${it.id} ${it.describe()}" } },
             talk = before.turns.dropLast(1).filter { !it.problem }.takeLast(8).joinToString("\n") { (if (it.mine) "User: " else "You: ") + it.text },
             recent = recentLog(d),
+            kit = d.kit.describe().takeIf { d.kit.on },
+            lacking = d.exercises.filterNot(d.kit::has).map { it.id }.toSet(),
         )
-        val (reply, reason) = app.ai.coach(text, d.exercises, facts, { d.risk(it) == Risk.AVOID }, d::alternatives)
+        val (reply, reason) = app.ai.coach(text, d.exercises, facts, d::unfit, d::replacements)
         if (reply == null) {
             coachSays("I could not answer. $reason.", problem = true)
             coach.update { it.copy(retry = text) }
@@ -1332,7 +1382,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
         commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
-        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

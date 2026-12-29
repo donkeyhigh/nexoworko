@@ -53,7 +53,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands: () -> Unit, onGuide: () -> Unit, onNeedNotifications: () -> Unit) {
+fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands: () -> Unit, onGuide: () -> Unit, onKit: () -> Unit, onNeedNotifications: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var note by remember { mutableStateOf("") }
     var aiStatus by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -118,6 +118,7 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
         Text("Old workouts are kept and shown in the unit you pick. You can always say the other one: \"${if (s.weightUnit == WeightUnit.KG) "180 pounds" else "80 kilos"}\".", fontSize = 16.sp, color = Muted)
 
         Heading("Workout")
+        BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), sub = "what you have, and how heavy")
         Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
         Panel { SmallStepper(Units.shown(s.barWeight).trim(), "${Units.weight.label} barbell", { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, false, 2.5, 5.0)) } }, { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, true, 2.5, 5.0).coerceAtMost(50.0)) } }) }
         ToggleTile("Lock screen controls", s.lockScreen, { on -> vm.changeSettings { it.copy(lockScreen = on) }; if (on) onNeedNotifications() }, sub = "Rest timer and \"same again\"")

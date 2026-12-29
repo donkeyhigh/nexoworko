@@ -67,18 +67,18 @@ private fun Measure.text(v: Double?): String = v?.let { (round(shown(it) * 10) /
 
 /** Where the body is, where it should be, and how to get there: by effort or by a date. */
 @Composable
-fun BodyScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCalendar: () -> Unit, onCoach: () -> Unit) {
+fun BodyScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onCalendar: () -> Unit, onKit: () -> Unit, onCoach: () -> Unit) {
     var changing by rememberSaveable { mutableStateOf(false) }
     val goal = data.bodyGoal
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Body goals", { if (changing) changing = false else onBack() })
-        if (goal == null || changing) Form(vm, data, goal) { changing = false } else Progress(vm, data, goal, { changing = true }, onCalendar, onCoach)
+        if (goal == null || changing) Form(vm, data, goal, onKit) { changing = false } else Progress(vm, data, goal, { changing = true }, onCalendar, onCoach)
         Text("Estimates, and bodies differ. Not for anyone under 18, pregnant, or with an eating disorder: talk to a doctor first.", Modifier.padding(vertical = 6.dp), fontSize = 15.sp, color = Muted)
     }
 }
 
 @Composable
-private fun Form(vm: GymViewModel, data: GymData, old: BodyGoal?, onSaved: () -> Unit) {
+private fun Form(vm: GymViewModel, data: GymData, old: BodyGoal?, onKit: () -> Unit, onSaved: () -> Unit) {
     val now = remember { mutableStateMapOf<Measure, String>().apply { Measure.entries.forEach { put(it, it.text(data.measured(it))) } } }
     val wanted = remember { mutableStateMapOf<Measure, String>().apply { Measure.goals.forEach { m -> put(m, m.text(old?.list?.firstOrNull { it.measure == m }?.to)) } } }
     var byDate by rememberSaveable { mutableStateOf(false) }
@@ -122,23 +122,28 @@ private fun Form(vm: GymViewModel, data: GymData, old: BodyGoal?, onSaved: () ->
             pair.forEach { e ->
                 BigButton(
                     e.label.uppercase(), { effort = e }, Modifier.weight(1f), color = if (e == effort) Accent else CardHigh, fontSize = 19.sp,
-                    sub = if (ready) BodyPlan.about(BodyPlan.weeks(changes, e.factor)) else "${e.workouts} workouts a week",
+                    sub = if (ready) BodyPlan.about(BodyPlan.weeks(changes, e.factor, data::speed)) else "${e.workouts} workouts a week",
                 )
             }
         }
     } else DateButton(LocalDate.ofEpochDay(end), today) { end = it.toEpochDay() }
 
     if (ready) {
-        val goalEnd = if (byDate) LocalDate.ofEpochDay(end) else BodyPlan.end(changes, effort, today)
-        val level = if (byDate) BodyPlan.effortFor(changes, today, goalEnd) else effort
+        val goalEnd = if (byDate) LocalDate.ofEpochDay(end) else BodyPlan.end(changes, effort, today, data::speed)
+        val level = if (byDate) BodyPlan.effortFor(changes, today, goalEnd, data::speed) else effort
         if (level == null) Panel {
-            val first = BodyPlan.end(changes, Effort.INTENSE, today)
-            val calm = BodyPlan.end(changes, Effort.MEDIUM, today)
+            val first = BodyPlan.end(changes, Effort.INTENSE, today, data::speed)
+            val calm = BodyPlan.end(changes, Effort.MEDIUM, today, data::speed)
             Text("Too fast to be healthy", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Warm)
             Text("With an intense effort it takes until ${first.format(date)}. ${calm.format(date)} is easier to keep up.", fontSize = 17.sp)
             BigButton("USE ${calm.format(date).uppercase()}", { end = calm.toEpochDay() }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp)
         } else {
             Work(changes, level, today, goalEnd)
+            val extra = BodyPlan.weeks(changes, level.factor, data::speed) - BodyPlan.weeks(changes, level.factor)
+            BigButton(
+                "MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp,
+                sub = when { !data.kit.on -> "counted as a full gym"; extra < 0.5 -> "counted in, and it is enough"; else -> "adds ${BodyPlan.about(extra)} to this" },
+            )
             BigButton("SAVE THE GOAL", {
                 val values = Measure.entries.mapNotNull { m -> value(m, now[m], data.measured(m))?.let { m to it } }.toMap()
                 vm.saveBodyGoal(BodyGoal.of(changes, level, today, goalEnd), values)
@@ -208,6 +213,11 @@ private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: 
         Text("Measure at the same time of day, once a week. Tap a line to write it down.", Modifier.padding(top = 4.dp), fontSize = 16.sp, color = Muted)
     }
     Work(goal.list, goal.level, start, end)
+    // The equipment may have changed since the goal was made.
+    val left = goal.list.mapNotNull { c -> (data.measured(c.measure) ?: c.from).takeUnless(c::reached)?.let { c.copy(from = it) } }
+    val likely = if (left.isEmpty()) end else BodyPlan.end(left, goal.level, today, data::speed)
+    if (data.kit.on && left.any { data.speed(it) < 0.99 } && likely.isAfter(end.plusDays(7)))
+        Text("With the equipment you have, ${likely.format(date)} is more likely. Tap Change to move the goal.", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Warm)
     val made = data.week.isNotEmpty()
     if (made) BigButton("SEE IT IN THE CALENDAR", onCalendar, Modifier.fillMaxWidth(), icon = Icons.Filled.CalendarMonth, color = Accent, fontSize = 19.sp, sub = "what to do every day")
     BigButton(if (made) "MAKE A NEW PLAN" else "MAKE THE PLAN", { if (made) replacing = true else vm.planFromGoal() }, Modifier.fillMaxWidth(), color = if (made) CardHigh else Accent, fontSize = 18.sp, sub = "from this goal, without AI")
