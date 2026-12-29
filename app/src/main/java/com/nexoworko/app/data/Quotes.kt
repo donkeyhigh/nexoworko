@@ -3,7 +3,10 @@ package com.nexoworko.app.data
 import java.time.LocalDate
 import kotlin.random.Random
 
-data class Quote(val text: String, val who: String, val show: String)
+data class Quote(val text: String, val who: String, val show: String) {
+    /** The character and the show, also when they share a name. */
+    val credit get() = "$who · $show"
+}
 
 object Quotes {
     /** One per line: text | speaker | show */

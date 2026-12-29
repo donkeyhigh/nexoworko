@@ -16,6 +16,11 @@ class QuotesTest {
         assertTrue(Quotes.all.all { it.text.isNotBlank() && it.who.isNotBlank() && it.show.isNotBlank() })
     }
 
+    @Test fun `credits the character and the show`() {
+        assertEquals("Shoresy · Shoresy", Quotes.all.first().credit)
+        assertTrue(Quotes.all.all { it.credit == "${it.who} · ${it.show}" })
+    }
+
     @Test fun `stays the same all day and changes when asked`() {
         assertEquals(Quotes.forDay(day), Quotes.forDay(day))
         assertNotEquals(Quotes.forDay(day), Quotes.forDay(day, skip = 1))
