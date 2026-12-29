@@ -1,6 +1,8 @@
 package com.nexoworko.app
 
 import android.app.Application
+import android.app.UiModeManager
+import android.os.Build
 import androidx.room.Room
 import com.nexoworko.app.ai.AiClient
 import com.nexoworko.app.data.GymDatabase
@@ -18,7 +20,7 @@ import kotlinx.coroutines.launch
 class App : Application() {
     val prefs by lazy { Prefs(this) }
     val secrets by lazy { Secrets(this) }
-    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2).build().dao() }
+    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3).build().dao() }
     val ai by lazy { AiClient({ secrets.gemini }, { prefs.settings.value.backupProvider }, secrets::backupKey) }
 
     val updater by lazy { Updater(this) }
@@ -38,6 +40,10 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The app is always dark, also the parts Android draws for it.
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(UiModeManager::class.java).setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+        // Loads the units before a widget or the weekly report needs them.
+        prefs
         Alarms.createChannels(this)
         Alarms.scheduleDaily(this)
     }

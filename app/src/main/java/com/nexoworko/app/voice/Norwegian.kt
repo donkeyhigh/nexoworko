@@ -25,6 +25,12 @@ object Norwegian {
         "avslutt supersett" to "end superset", "stopp supersett" to "end superset",
         "jeg veier" to "i weigh", "kroppsvekt" to "bodyweight", "kroppsvekten min er" to "my bodyweight is", "vekten min er" to "my weight is",
         // Pain
+        "skadet" to "injured", "skada" to "injured", "skade i" to "injury in", "strekk i" to "strained", "vrikket" to "sprained", "er bedre" to "is better",
+        "er bra igjen" to "is healed", "er frisk" to "is healed", "min" to "my", "mitt" to "my", "mine" to "my",
+        "ovre rygg" to "upper back", "nedre rygg" to "lower back", "larhals" to "hamstring", "lar" to "thigh", "laret" to "thigh", "legg" to "calf", "leggen" to "calf",
+        "lyske" to "groin", "lysken" to "groin", "fot" to "foot", "foten" to "foot", "hand" to "hand", "handa" to "hand", "hel" to "heel", "haelen" to "heel",
+        "bryst" to "chest", "brystet" to "chest", "mage" to "stomach", "magen" to "stomach", "underarm" to "forearm", "underarmen" to "forearm", "armen" to "arm",
+        "bein" to "leg", "beinet" to "leg", "ribbein" to "ribs", "skuldra" to "shoulder", "knaerne" to "knees", "rumpa" to "glute",
         "vondt i" to "pain in", "jeg har vondt i" to "pain in", "gjor vondt" to "hurts", "gjor ikke vondt" to "doesnt hurt",
         "ikke vondt i" to "no pain in", "ikke lenger vondt i" to "no pain in", "venstre" to "left", "hoyre" to "right",
         "skulder" to "shoulder", "skulderen" to "shoulder", "kne" to "knee", "kneet" to "knee", "rygg" to "back", "ryggen" to "back",

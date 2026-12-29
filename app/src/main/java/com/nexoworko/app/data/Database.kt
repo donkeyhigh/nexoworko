@@ -88,6 +88,12 @@ data class ExerciseRest(@PrimaryKey val exerciseId: String, val seconds: Int)
 
 @Dao
 interface GymDao {
+    @Query("SELECT * FROM injuries ORDER BY createdAt DESC") fun injuries(): Flow<List<Injury>>
+    @Query("SELECT * FROM injuries ORDER BY createdAt DESC") suspend fun allInjuries(): List<Injury>
+    @Insert suspend fun insert(injury: Injury): Long
+    @Query("DELETE FROM injuries WHERE id = :id") suspend fun deleteInjury(id: Long)
+    @Query("DELETE FROM injuries") suspend fun clearInjuries()
+
     @Query("SELECT * FROM sessions ORDER BY startedAt DESC") fun sessions(): Flow<List<Session>>
     @Query("SELECT * FROM sets ORDER BY createdAt, id") fun sets(): Flow<List<SetEntry>>
     @Query("SELECT * FROM custom_exercises") fun customExercises(): Flow<List<CustomExercise>>
@@ -122,7 +128,6 @@ interface GymDao {
     @Query("UPDATE sessions SET superset = :pair WHERE endedAt IS NULL") suspend fun setSuperset(pair: String)
     @Query("DELETE FROM exercise_rests WHERE exerciseId = :id") suspend fun deleteRest(id: String)
     @Query("DELETE FROM pain_notes WHERE id = :id") suspend fun deletePain(id: Long)
-    @Query("DELETE FROM pain_notes WHERE exerciseId = :exerciseId") suspend fun deletePainOf(exerciseId: String)
     @Query("DELETE FROM body_weights WHERE createdAt >= :from") suspend fun deleteBodyWeightsFrom(from: Long)
 
     @Query("DELETE FROM sets WHERE id IN (:ids)") suspend fun deleteSets(ids: List<Long>)
@@ -159,7 +164,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -167,6 +172,7 @@ interface GymDao {
         b.notes.forEach { insert(it) }
         b.bodyWeights.forEach { insert(it) }
         b.pain.forEach { insert(it) }
+        b.injuries.forEach { insert(it) }
         b.rests.forEach { put(it) }
     }
 }
@@ -185,11 +191,12 @@ data class Backup(
     val pain: List<PainNote> = emptyList(),
     val rests: List<ExerciseRest> = emptyList(),
     val widgets: List<Setup> = emptyList(),
+    val injuries: List<Injury> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class],
-    version = 2,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class],
+    version = 3,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -202,6 +209,13 @@ abstract class GymDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS body_weights (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kg REAL NOT NULL, createdAt INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS pain_notes (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, exerciseId TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS exercise_rests (exerciseId TEXT NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY(exerciseId))")
+            }
+        }
+
+        /** Adds injuries, which count for every exercise. */
+        val FROM_2_TO_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
             }
         }
     }

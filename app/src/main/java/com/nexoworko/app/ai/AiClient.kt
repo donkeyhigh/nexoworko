@@ -1,5 +1,6 @@
 package com.nexoworko.app.ai
 
+import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.BackupProvider
 import com.nexoworko.app.voice.CommandParser
@@ -256,11 +257,11 @@ class AiClient(
             Rules:
             - One object in "sets" for each set performed. "3 sets of 8" is three objects.
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
-            - Convert pounds to kilograms. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
+            - weight_kg is in kilograms and distance_km in kilometers, so convert. A weight said without a unit is in ${Units.weight.spoken}. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
             - If no exercise is mentioned, use the current exercise.
             - Never invent weights or reps. If something needed is missing or unclear, leave "sets" empty and set "reply" to null.
-            - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, at most two
-              short sentences, using only the recent log. If the log does not hold the answer, say so.
+            - If the user asks a question about their training, leave "sets" empty and answer in "reply" in English, with weights in ${Units.weight.spoken}, at most
+              two short sentences, using only the recent log. If the log does not hold the answer, say so.
             Current exercise: ${current ?: "none"}
             Recent log, newest first:
             ${recent.ifEmpty { "empty" }}

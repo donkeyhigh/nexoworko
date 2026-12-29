@@ -1,5 +1,7 @@
 <resources>
     <style name="Theme.Nexoworko" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorBackground">@color/background</item>
+        <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
 </resources>

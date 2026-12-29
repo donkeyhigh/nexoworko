@@ -61,7 +61,9 @@ import com.nexoworko.app.ui.ExerciseDetailScreen
 import com.nexoworko.app.ui.ExercisesScreen
 import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.ui.HomeScreen
+import com.nexoworko.app.ui.InjuriesScreen
 import com.nexoworko.app.ui.Ink
+import com.nexoworko.app.ui.UpdatePrompt
 import com.nexoworko.app.ui.Muted
 import com.nexoworko.app.ui.NexoTheme
 import com.nexoworko.app.ui.SessionScreen
@@ -80,6 +82,7 @@ sealed interface Screen {
     data object Picker : Screen
     data object SupersetPicker : Screen
     data object Settings : Screen
+    data object Injuries : Screen
     data class Detail(val id: String) : Screen
     data class SessionView(val id: Long) : Screen
 }
@@ -197,19 +200,26 @@ class MainActivity : ComponentActivity() {
             if (!workoutVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { }
         }
+        LaunchedEffect(ui.showInjuries) {
+            if (ui.showInjuries) { if (stack.last() != Screen.Injuries) go(Screen.Injuries); vm.injuriesShown() }
+        }
         BackHandler(stack.size > 1) { back() }
 
         Box(Modifier.fillMaxSize().background(Background)) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) when (screen) {
-                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Settings) })
+                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) })
                         Screen.Calendar -> CalendarScreen(data, settings) { go(Screen.SessionView(it)) }
-                        Screen.Exercises -> ExercisesScreen(data, vm, false, null) { go(Screen.Detail(it)) }
+                        Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }) { go(Screen.Detail(it)) }
                         Screen.Progress -> StatsScreen(vm, data) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, ::mic, back)
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, ::mic, back)
                         Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
+                        Screen.Injuries -> InjuriesScreen(vm, data, ui, back) { old, new ->
+                            if (data.active == null) go(Screen.Detail(new))
+                            else { vm.swap(old, new); stack.clear(); stack.addAll(listOf(Screen.Home, Screen.Workout)) }
+                        }
                         Screen.Settings -> SettingsScreen(vm, settings, back, ::notifications)
                         is Screen.Detail -> ExerciseDetailScreen(vm, data, screen.id, back) { go(Screen.SessionView(it)) }
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
@@ -217,6 +227,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
+            // Never in the middle of a workout; the start screen keeps the button.
+            if (data.loaded) UpdatePrompt(vm, busy = data.active != null)
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }
     }

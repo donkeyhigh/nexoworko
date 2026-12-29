@@ -13,14 +13,16 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
 - **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
 - **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
-- **Pain notes**: say "left shoulder hurts" and the app reminds you next time you do that exercise. "Shoulder doesn't hurt" removes it.
+- **Injuries**: say "my left shoulder hurts" and the app shows which of your exercises to swap or go light on, with gentler ones to do instead, and warns you until you say "my shoulder is better". Works for any body part, or tap **Something hurts?** under Exercises. General rules of thumb, not medical advice.
+- **Pain notes** on a single exercise, shown the next time you do it.
 - **Body weight**: say "I weigh 82.5 kilos". Progress shows it over time and against your big lifts.
+- **Units**: kilos and kilometers by default, or pounds and feet/miles. Pick each in Settings; old workouts are only shown differently, never changed.
 - **Weekly report** on Sunday at 18:00: kilos, records and muscles you did not train.
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes widget setups, body weight, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes widget setups, body weight, injuries, pain notes and rests.
 
 ## When something fails
 
@@ -35,7 +37,7 @@ Speech recognition falls back to Android's offline mode when there is no network
 
 Download the APK from [Releases](https://github.com/donkeyhigh/nexoworko/releases/latest) on the phone, open it, and allow installs from that source. Requires Android 9 or newer.
 
-Later versions install from inside the app: a blue **Update** button shows on the start screen, and Settings has **Check for update**. Version 1.0.0 lacks this, so replace it by hand once.
+Later versions install from inside the app: the app checks at every start and asks whether to update. A blue **Update** button stays on the start screen, and Settings has **Check for update**. Version 1.0.0 lacks this, so replace it by hand once.
 
 ### Get a Gemini key (optional)
 
@@ -50,7 +52,7 @@ The backup provider's key is pasted the same way. Keys are encrypted on the phon
 
 ## Privacy
 
-The app asks GitHub for new versions up to twice a day; nothing about you is sent. Workouts are stored on the phone. They leave it through backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through backups you turn on or export and through Android's own app backup. When AI is used, the phrase and a short recent log are sent to that provider. Android's speech service handles the audio.
 
 ## Build
 

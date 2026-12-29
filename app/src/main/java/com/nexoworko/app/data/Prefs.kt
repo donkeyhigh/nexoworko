@@ -31,6 +31,8 @@ data class Settings(
     val volumeKeyMic: Boolean = true,
     /** Open the microphone by itself when the rest is over. */
     val handsFree: Boolean = true,
+    val weightUnit: WeightUnit = WeightUnit.KG,
+    val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val restSeconds: Int = 90,
     val barWeight: Double = 20.0,
     val celebrate: Boolean = true,
@@ -50,6 +52,10 @@ class Prefs(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<Settings> = _settings
 
+    init { follow(_settings.value) }
+
+    private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
+
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
         enumValues<T>().firstOrNull { it.name == p.getString(key, null) } ?: default
 
@@ -60,6 +66,8 @@ class Prefs(context: Context) {
             speak = p.getBoolean("speak", d.speak),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
             handsFree = p.getBoolean("handsFree", d.handsFree),
+            weightUnit = enum("weightUnit", d.weightUnit),
+            distanceUnit = enum("distanceUnit", d.distanceUnit),
             restSeconds = p.getInt("restSeconds", d.restSeconds),
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
             celebrate = p.getBoolean("celebrate", d.celebrate),
@@ -80,6 +88,8 @@ class Prefs(context: Context) {
             .putBoolean("speak", s.speak)
             .putBoolean("volumeKeyMic", s.volumeKeyMic)
             .putBoolean("handsFree", s.handsFree)
+            .putString("weightUnit", s.weightUnit.name)
+            .putString("distanceUnit", s.distanceUnit.name)
             .putInt("restSeconds", s.restSeconds)
             .putFloat("barWeight", s.barWeight.toFloat())
             .putBoolean("celebrate", s.celebrate)
@@ -91,6 +101,7 @@ class Prefs(context: Context) {
             .putString("backupUri", s.backupUri)
             .putString("backupProvider", s.backupProvider.name)
             .apply()
+        follow(s)
         _settings.value = s
     }
 }

@@ -1,5 +1,8 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.DistanceUnit
+import com.nexoworko.app.data.WeightUnit
+import com.nexoworko.app.data.Units
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +23,10 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Text
+import android.app.UiModeManager
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import android.provider.Settings as AndroidSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,9 +98,26 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
 
         ToggleTile("Hands-free", s.handsFree, { on -> vm.changeSettings { it.copy(handsFree = on) } }, sub = if (s.language.needsAi) "Only in English and Norwegian" else "Mic opens when the rest is over")
 
+        // Android draws these itself, so the app can only point at the switch.
+        val context = LocalContext.current
+        if (context.getSystemService(UiModeManager::class.java).nightMode != UiModeManager.MODE_NIGHT_YES) {
+            Heading("Dark mode")
+            BigButton("MAKE THE PHONE DARK TOO", { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_DISPLAY_SETTINGS)) } }, Modifier.fillMaxWidth(), fontSize = 18.sp, sub = "keyboard, notifications and file picker")
+            Text("nexoworko is always dark. Those parts belong to Android and follow the phone.", fontSize = 16.sp, color = Muted)
+        }
+
+        Heading("Units")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WeightUnit.entries.forEach { u -> Choice(if (u == WeightUnit.KG) "Kilos (kg)" else "Pounds (lb)", u == s.weightUnit, Modifier.weight(1f)) { vm.setWeightUnit(u) } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DistanceUnit.entries.forEach { u -> Choice(if (u == DistanceUnit.METRIC) "Meters, km" else "Feet, miles", u == s.distanceUnit, Modifier.weight(1f)) { vm.changeSettings { it.copy(distanceUnit = u) } } }
+        }
+        Text("Old workouts are kept and shown in the unit you pick. You can always say the other one: \"${if (s.weightUnit == WeightUnit.KG) "180 pounds" else "80 kilos"}\".", fontSize = 16.sp, color = Muted)
+
         Heading("Workout")
         Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
-        Panel { SmallStepper(s.barWeight.trim(), "kg barbell", { vm.changeSettings { it.copy(barWeight = (it.barWeight - 2.5).coerceAtLeast(0.0)) } }, { vm.changeSettings { it.copy(barWeight = (it.barWeight + 2.5).coerceAtMost(50.0)) } }) }
+        Panel { SmallStepper(Units.shown(s.barWeight).trim(), "${Units.weight.label} barbell", { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, false, 2.5, 5.0)) } }, { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, true, 2.5, 5.0).coerceAtMost(50.0)) } }) }
         ToggleTile("Celebrate records", s.celebrate, { on -> vm.changeSettings { it.copy(celebrate = on) } })
 
         Heading("Reminders")
@@ -151,7 +175,6 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
         aiStatus.forEach { Text(it, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
 
         Heading("Home screen")
-        val context = androidx.compose.ui.platform.LocalContext.current
         BigButton("WIDGETS", { context.startActivity(android.content.Intent(context, com.nexoworko.app.widget.WidgetActivity::class.java)) }, Modifier.fillMaxWidth(), sub = "add one or build your own")
 
         Heading("Your data")

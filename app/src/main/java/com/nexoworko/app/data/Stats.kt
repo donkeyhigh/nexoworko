@@ -22,11 +22,11 @@ fun formatSeconds(s: Int): String = "%d:%02d".format(Locale.US, s / 60, s % 60)
 fun SetEntry.describe(kind: Kind): String = when (kind) {
     Kind.CARDIO -> listOfNotNull(
         formatSeconds(seconds).takeIf { seconds > 0 },
-        "${distanceKm.trim()} km".takeIf { distanceKm > 0 },
+        Units.length(distanceKm).takeIf { distanceKm > 0 },
     ).joinToString(" · ").ifEmpty { "—" }
-    Kind.TIMED -> formatSeconds(seconds) + if (weightKg > 0) " · ${weightKg.trim()} kg" else ""
-    Kind.BODYWEIGHT -> (if (weightKg > 0) "+${weightKg.trim()} kg × " else "") + "$reps" + if (weightKg > 0) "" else " reps"
-    Kind.WEIGHT -> "${weightKg.trim()} kg × $reps"
+    Kind.TIMED -> formatSeconds(seconds) + if (weightKg > 0) " · ${Units.mass(weightKg)}" else ""
+    Kind.BODYWEIGHT -> (if (weightKg > 0) "+${Units.mass(weightKg)} × " else "") + "$reps" + if (weightKg > 0) "" else " reps"
+    Kind.WEIGHT -> "${Units.mass(weightKg)} × $reps"
 }
 
 enum class PrType(val headline: String, val big: Boolean) {
@@ -195,7 +195,7 @@ object Stats {
         val records = recordsSince(sets, today.weekStart()).mapNotNull { exercises[it.exerciseId]?.name }
         val forgotten = forgotten(sets, { exercises[it]?.muscle }, today)
         val text = listOfNotNull(
-            "${now.volume.roundToInt()} kg lifted" + if (before.volume > 0) ", ${change.toDouble().signed()} kg vs last week." else ".",
+            "${Units.roundMass(now.volume)} lifted" + if (before.volume > 0) ", ${Units.massChange(change.toDouble())} vs last week." else ".",
             records.takeIf { it.isNotEmpty() }?.let { "New records: ${it.joinToString(", ")}." },
             forgotten.takeIf { it.isNotEmpty() }?.let { "Not trained this week: ${it.joinToString(", ") { m -> m.label.lowercase() }}." },
         ).joinToString(" ")
@@ -210,15 +210,18 @@ object Stats {
         val topSets = work.filter { it.weightKg == top }
         if (top <= 0 || topSets.size < 2 || topSets.any { it.reps < 10 }) return null
         val legs = exercise.muscle.group == "Legs" && exercise.equipment != Equipment.DUMBBELL
-        return top + if (legs) 5.0 else if (exercise.equipment == Equipment.DUMBBELL) 2.0 else 2.5
+        return if (legs) Units.stepMass(top, true, 5.0, 10.0) else if (exercise.equipment == Equipment.DUMBBELL) Units.stepMass(top, true, 2.0, 5.0) else Units.stepMass(top, true, 2.5, 5.0)
     }
 
+    val KILO_PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+    val POUND_PLATES = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+
     /** Plates for one side of the bar, heaviest first, and the weight that cannot be loaded (both sides). */
-    fun plates(total: Double, bar: Double): Pair<List<Double>, Double> {
+    fun plates(total: Double, bar: Double, sizes: List<Double> = KILO_PLATES): Pair<List<Double>, Double> {
         var side = (total - bar) / 2
         if (side < 0) return emptyList<Double>() to 0.0
         val plates = mutableListOf<Double>()
-        for (p in listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)) {
+        for (p in sizes) {
             val n = floor(side / p + 1e-9).roundToInt()
             repeat(n) { plates += p }
             side -= n * p

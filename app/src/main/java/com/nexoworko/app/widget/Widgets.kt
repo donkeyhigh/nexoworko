@@ -18,7 +18,7 @@ import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.ui.GymData
-import com.nexoworko.app.ui.kilos
+import com.nexoworko.app.data.Units
 import com.nexoworko.app.ui.pretty
 import com.nexoworko.app.ui.snapshot
 import kotlinx.coroutines.CoroutineScope
@@ -240,7 +240,7 @@ object Widgets {
             if (w < NARROW) fact(c, "Week", "$n", unit, open(c, PROGRESS), w, h)
             else fact(
                 c, "This week", "$n $unit",
-                kilos(f.week.volume) + if (f.before.volume <= 0) " lifted" else if (missing > 0) " · ${kilos(missing)} to go" else " · beat last week",
+                Units.total(f.week.volume) + if (f.before.volume <= 0) " lifted" else if (missing > 0) " · ${Units.total(missing)} to go" else " · beat last week",
                 open(c, PROGRESS), w, h,
             )
         }
@@ -279,7 +279,7 @@ object Widgets {
             c, WidgetPictures.calendar(c, f.today, f.trained, w, h),
             "${f.trained.count { it.month == f.today.month && it.year == f.today.year }} training days this month", open(c, CALENDAR),
         )
-        WidgetBlock.CHART -> picture(c, WidgetPictures.chart(c, f.volumes, w, h), "${kilos(f.week.volume)} lifted this week", open(c, PROGRESS))
+        WidgetBlock.CHART -> picture(c, WidgetPictures.chart(c, f.volumes, w, h), "${Units.total(f.week.volume)} lifted this week", open(c, PROGRESS))
         WidgetBlock.QUOTE -> {
             val q = Quotes.forDay(f.today, quoteSkip(c, id))
             val provider = AppWidgetManager.getInstance(c).getAppWidgetInfo(id)?.provider ?: ComponentName(c, QuoteWidget::class.java)

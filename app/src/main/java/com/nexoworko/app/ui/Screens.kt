@@ -1,5 +1,7 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.short
+import com.nexoworko.app.data.Units
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.Healing
+import com.nexoworko.app.data.Risk
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -97,7 +101,6 @@ fun LocalDate.pretty(): String = when (this) {
     LocalDate.now().minusDays(1) -> "Yesterday"
     else -> format(dayFormat)
 }
-fun kilos(v: Double): String = if (v >= 10_000) "%.1f t".format(Locale.US, v / 1000) else "${v.roundToInt()} kg"
 
 private val pad = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)
 
@@ -108,7 +111,7 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit) {
     var fasted by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Plan?>(null) }
     val active = data.active
@@ -120,10 +123,18 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
             BigButton(
                 if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
                 Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 150.dp, fontSize = 30.sp,
-                sub = active?.let { "${data.setsBySession[it.id].orEmpty().size} sets so far" },
+                sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } },
             )
         }
         if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
+        if (data.injuries.isNotEmpty()) item {
+            RowCard(onInjuries) {
+                Column(Modifier.weight(1f)) {
+                    Text("⚠ " + data.injuries.joinToString(", ") { it.title }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Warm)
+                    Text("What to swap, and what to do instead", fontSize = 16.sp, color = Muted)
+                }
+            }
+        }
         item { QuoteCard() }
         item {
             val (before, now) = weeks
@@ -132,13 +143,13 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
                 Row {
                     Stat("${now.sessions}", "workouts", Modifier.weight(0.8f))
                     Stat("${now.sets}", "sets", Modifier.weight(0.8f))
-                    Stat(kilos(now.volume), "lifted", Modifier.weight(1.2f))
+                    Stat(Units.total(now.volume), "lifted", Modifier.weight(1.2f))
                 }
                 if (before.volume > 0) {
                     val d = now.volume - before.volume
                     // Mid-week a bare minus would only be discouraging, so show the target instead.
                     Text(
-                        if (d >= 0) "${d.roundToInt().toDouble().signed()} kg vs last week" else "Last week ${kilos(before.volume)} · ${kilos(-d)} to go",
+                        if (d >= 0) "+${Units.roundMass(d)} vs last week" else "Last week ${Units.total(before.volume)} · ${Units.total(-d)} to go",
                         fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (d >= 0) Accent else Muted,
                     )
                 }
@@ -209,7 +220,7 @@ fun SessionRow(data: GymData, id: Long, onClick: () -> Unit) {
 // ---- Exercise browser and picker -------------------------------------------------------------------------------------
 
 @Composable
-fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onExercise: (String) -> Unit) {
+fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onInjuries: () -> Unit = {}, onExercise: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var muscle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -249,6 +260,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             if (list.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         } else {
+            if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
                 items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
@@ -279,6 +291,7 @@ private fun ExerciseRow(data: GymData, e: Exercise, onClick: () -> Unit) = RowCa
     Column(Modifier.weight(1f)) {
         Text(e.name, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
         Text("${e.muscle.label} · ${e.equipment.label}", fontSize = 15.sp, color = Muted)
+        if (data.risk(e) != Risk.OK) Text("⚠ ${data.warning(e)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
     }
     if (best != null) Text(best.describe(e.kind), Modifier.padding(start = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
 }
@@ -334,6 +347,10 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             var resting by remember { mutableStateOf(false) }
             var noting by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (data.risk(e) != Risk.OK) Panel {
+                    Text("⚠ ${data.warning(e)}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
+                    data.alternatives(e).takeIf { it.isNotEmpty() }?.let { Text("Instead: " + it.joinToString(", ") { a -> a.name }, fontSize = 17.sp) }
+                }
                 data.pain.filter { it.exerciseId == id }.forEach { n ->
                     RowCard({}) {
                         Column(Modifier.weight(1f)) {
@@ -368,15 +385,15 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                 Row {
                     Stat(Stats.best(sets)?.describe(e.kind) ?: "—", "best set", Modifier.weight(1.3f), Accent)
                     val rm = sets.filter { !it.warmup }.maxOfOrNull(Stats::oneRepMax) ?: 0.0
-                    if (rm > 0) Stat("${rm.roundToInt()} kg", "estimated 1 rep max", Modifier.weight(1f))
+                    if (rm > 0) Stat(Units.roundMass(rm), "estimated 1 rep max", Modifier.weight(1f))
                 }
             }
         }
         val points = history.asReversed().mapNotNull { h ->
             h.best?.let { h.date.toDate() to when {
-                e.kind == Kind.CARDIO && it.distanceKm > 0 -> it.distanceKm
+                e.kind == Kind.CARDIO && it.distanceKm > 0 -> Units.shownDistance(it.distanceKm)
                 timed -> it.seconds / 60.0
-                it.weightKg > 0 -> it.weightKg
+                it.weightKg > 0 -> Units.shown(it.weightKg)
                 else -> it.reps.toDouble()
             } }
         }.takeLast(20)
@@ -389,9 +406,9 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
                 shown.forEachIndexed { i, w ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (w.week == LocalDate.now().weekStart()) "This week" else w.week.format(shortDay), Modifier.weight(1f), fontSize = 17.sp)
-                        Text("${((w.averageWeight * 10).roundToInt() / 10.0).trim()} kg × ${((w.averageReps * 10).roundToInt() / 10.0).trim()}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("${Units.mass((w.averageWeight * 10).roundToInt() / 10.0)} × ${((w.averageReps * 10).roundToInt() / 10.0).trim()}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         val d = shown.getOrNull(i + 1)?.let { w.averageWeight - it.averageWeight }
-                        Text(d?.let { ((it * 10).roundToInt() / 10.0).signed() }.orEmpty(), Modifier.padding(start = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(d ?: 0.0))
+                        Text(d?.let { ((Units.shown(it) * 10).roundToInt() / 10.0).signed() }.orEmpty(), Modifier.padding(start = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(d ?: 0.0))
                     }
                 }
             }
@@ -402,8 +419,8 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             Panel {
                 Text("Average best set", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
                 Row {
-                    Stat("${((fasted.average() * 10).roundToInt() / 10.0).trim()} kg", "fasted (${fasted.size})", Modifier.weight(1f), Cool)
-                    Stat("${((fed.average() * 10).roundToInt() / 10.0).trim()} kg", "not fasted (${fed.size})", Modifier.weight(1f))
+                    Stat(Units.mass((fasted.average() * 10).roundToInt() / 10.0), "fasted (${fasted.size})", Modifier.weight(1f), Cool)
+                    Stat(Units.mass((fed.average() * 10).roundToInt() / 10.0), "not fasted (${fed.size})", Modifier.weight(1f))
                 }
             }
         }
@@ -413,7 +430,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             RowCard({ onSession(h.sessionId) }) {
                 Column(Modifier.weight(1f)) {
                     Text(h.date.toDate().pretty() + if (h.fasted) " · fasted" else "", fontSize = 17.sp, color = Muted)
-                    Text(h.sets.joinToString("  ") { (if (it.warmup) "w" else "") + it.describe(e.kind).replace(" kg × ", "×") }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(h.sets.joinToString("  ") { (if (it.warmup) "w" else "") + it.short(e.kind) }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 history.getOrNull(i + 1)?.let { DeltaText(Stats.delta(h, it), e.kind) }
             }
@@ -425,8 +442,8 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
 private fun DeltaText(d: com.nexoworko.app.data.Delta, kind: Kind) {
     val lines = when (kind) {
         Kind.TIMED -> listOf(d.seconds.toDouble() to "${d.seconds.toDouble().signed()} s")
-        Kind.CARDIO -> listOf(d.seconds.toDouble() to "${(d.seconds / 60.0).signed()} min", d.distanceKm to "${d.distanceKm.signed()} km")
-        else -> listOf(d.weight to "${d.weight.signed()} kg", d.reps.toDouble() to "${d.reps.toDouble().signed()} reps")
+        Kind.CARDIO -> listOf(d.seconds.toDouble() to "${(d.seconds / 60.0).signed()} min", d.distanceKm to Units.lengthChange(d.distanceKm))
+        else -> listOf(d.weight to Units.massChange(d.weight), d.reps.toDouble() to "${d.reps.toDouble().signed()} reps")
     }
     Column(Modifier.padding(start = 10.dp), horizontalAlignment = Alignment.End) {
         lines.forEach { (v, t) -> Text(t, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = deltaColor(v)) }
@@ -537,7 +554,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                     val minutes = (((s.endedAt ?: System.currentTimeMillis()) - s.startedAt) / 60_000).toInt()
                     Stat("$minutes", "minutes", Modifier.weight(0.8f))
                     Stat("${sets.count { !it.warmup }}", "sets", Modifier.weight(0.7f))
-                    Stat(kilos(data.volume(sets)), "lifted", Modifier.weight(1.2f))
+                    Stat(Units.total(data.volume(sets)), "lifted", Modifier.weight(1.2f))
                 }
             }
         }
@@ -599,10 +616,10 @@ private fun EditSetDialog(set: SetEntry, kind: Kind, onClose: () -> Unit, onDele
         title = { Text("Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (kind != Kind.CARDIO) SmallStepper(weight.trim(), "kg", { weight = (weight - 0.5).coerceAtLeast(0.0) }, { weight += 0.5 })
+                if (kind != Kind.CARDIO) SmallStepper(Units.shown(weight).trim(), Units.weight.label, { weight = Units.stepMass(weight, false, 0.5, 1.0) }, { weight = Units.stepMass(weight, true, 0.5, 1.0) })
                 if (kind == Kind.WEIGHT || kind == Kind.BODYWEIGHT) SmallStepper("$reps", "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps++ })
                 else SmallStepper(formatSeconds(seconds), "time", { seconds = (seconds - 15).coerceAtLeast(0) }, { seconds += 15 })
-                if (kind == Kind.CARDIO) SmallStepper(km.trim(), "km", { km = (km - 0.1).coerceAtLeast(0.0) }, { km += 0.1 })
+                if (kind == Kind.CARDIO) SmallStepper(Units.shownDistance(km).trim(), Units.distance.label, { km = Units.stepLength(km, false) }, { km = Units.stepLength(km, true) })
             }
         },
         confirmButton = {
@@ -645,7 +662,7 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
                 Text("This week, compared with last week", fontSize = 17.sp, color = Muted)
                 Compare("Workouts", "${now.sessions}", (now.sessions - last.sessions).toDouble())
                 Compare("Sets", "${now.sets}", (now.sets - last.sets).toDouble())
-                Compare("Kilos lifted", kilos(now.volume), (now.volume - last.volume).roundToInt().toDouble())
+                Compare("Weight lifted", Units.total(now.volume), Units.shown(now.volume - last.volume).roundToInt().toDouble())
                 val records = remember(data, today) { Stats.recordsSince(data.sets, today.weekStart()).mapNotNull { data.exerciseById[it.exerciseId]?.name } }
                 if (records.isNotEmpty()) Text("New records: ${records.joinToString(", ")}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
                 val forgotten = remember(data, today) { Stats.forgotten(data.sets, { data.exerciseById[it]?.muscle }, today) }
@@ -654,12 +671,12 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
         }
         item {
             Panel {
-                Text("Kilos lifted per week", fontSize = 17.sp, color = Muted)
+                Text("Weight lifted per week", fontSize = 17.sp, color = Muted)
                 val max = weeks.maxOf { it.volume }.coerceAtLeast(1.0)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     weeks.forEach { w ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "${w.week.format(shortDay)}: ${kilos(w.volume)}" }) {
+                            Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = "${w.week.format(shortDay)}: ${Units.total(w.volume)}" }) {
                                 val h = (size.height * (w.volume / max)).toFloat().coerceAtLeast(5f)
                                 drawRoundRect(if (w === weeks.last()) Accent else Accent.copy(alpha = 0.4f), Offset(0f, size.height - h), Size(size.width, h), CornerRadius(12f))
                             }
@@ -668,7 +685,7 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
                     }
                 }
                 val trained = weeks.filter { it.sessions > 0 }
-                if (trained.isNotEmpty()) Text("Average ${kilos(trained.sumOf { it.volume } / trained.size)} in the weeks you trained", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                if (trained.isNotEmpty()) Text("Average ${Units.total(trained.sumOf { it.volume } / trained.size)} in the weeks you trained", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
         item {
@@ -701,14 +718,14 @@ private fun BodyWeightPanel(vm: GymViewModel, data: GymData) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Body weight", fontSize = 17.sp, color = Muted)
-                Text(latest?.let { "${it.kg.trim()} kg" } ?: "Say \"I weigh 80 kilos\"", fontSize = if (latest == null) 18.sp else 30.sp, fontWeight = FontWeight.Black)
+                Text(latest?.let { Units.mass(it.kg) } ?: "Say \"I weigh ${Units.example.substringBefore(" 8")}\"", fontSize = if (latest == null) 18.sp else 30.sp, fontWeight = FontWeight.Black)
                 data.bodyWeights.firstOrNull { it.createdAt >= System.currentTimeMillis() - 30L * 86_400_000 }?.takeIf { it != latest }?.let {
-                    Text("${(((latest!!.kg - it.kg) * 10).roundToInt() / 10.0).signed()} kg in 30 days", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("${Units.massChange(((latest!!.kg - it.kg) * 10).roundToInt() / 10.0)} in 30 days", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
             IconTile(Icons.Filled.Add, "Add body weight", { adding = true })
         }
-        if (data.bodyWeights.size > 1) LineChart(data.bodyWeights.takeLast(30).map { it.createdAt.toDate() to it.kg })
+        if (data.bodyWeights.size > 1) LineChart(data.bodyWeights.takeLast(30).map { it.createdAt.toDate() to Units.shown(it.kg) })
         if (latest != null) {
             val lifts = remember(data) {
                 listOf("bench-press", "squat", "deadlift", "overhead-press").mapNotNull { id ->
@@ -723,14 +740,14 @@ private fun BodyWeightPanel(vm: GymViewModel, data: GymData) {
     }
     if (adding) {
         var kg by remember { mutableDoubleStateOf(latest?.kg ?: 80.0) }
-        fun step(by: Double) { kg = ((kg + by).coerceIn(30.0, 300.0) * 10).roundToInt() / 10.0 }
+        fun step(by: Double) { kg = Units.kg(((Units.shown(kg) + by) * 10).roundToInt() / 10.0).coerceIn(30.0, 300.0) }
         AlertDialog(
             onDismissRequest = { adding = false },
             title = { Text("Body weight today", fontSize = 24.sp, fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallStepper("${kg.trim()} kg", "steps of 1 kg", { step(-1.0) }, { step(1.0) })
-                    SmallStepper("", "steps of 0.1 kg", { step(-0.1) }, { step(0.1) })
+                    SmallStepper(Units.mass(kg), "steps of 1 ${Units.weight.label}", { step(-1.0) }, { step(1.0) })
+                    SmallStepper("", "steps of 0.1 ${Units.weight.label}", { step(-0.1) }, { step(0.1) })
                 }
             },
             confirmButton = { BigButton("SAVE", { vm.setBodyWeight(kg); adding = false }, Modifier.fillMaxWidth(), color = Accent) },

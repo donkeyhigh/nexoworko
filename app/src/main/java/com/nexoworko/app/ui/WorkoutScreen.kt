@@ -1,5 +1,8 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.short
+import com.nexoworko.app.data.WeightUnit
+import com.nexoworko.app.data.Units
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
-import com.nexoworko.app.data.toDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
@@ -81,7 +84,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
     val exercise = ui.exerciseId?.let { data.exerciseById[it] }
@@ -98,7 +101,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
             BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)
         }
 
-        ExerciseCard(data, exercise, onPick) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
+        ExerciseCard(data, exercise, onPick, onInjuries) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
         Feedback(ui)
 
         if (buttons && exercise != null) {
@@ -140,14 +143,14 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         Confirm(
             "Finish workout?",
             if (sets.isEmpty()) "Nothing is logged, so this session will not be saved."
-            else "${sets.size} sets · ${sets.distinctBy { it.exerciseId }.size.let { if (it == 1) "1 exercise" else "$it exercises" }} · ${data.volume(sets).trim()} kg lifted",
+            else "${sets.size} sets · ${sets.distinctBy { it.exerciseId }.size.let { if (it == 1) "1 exercise" else "$it exercises" }} · ${Units.total(data.volume(sets))} lifted",
             "FINISH", danger = false, onNo = { finishing = false },
         ) { finishing = false; vm.finishWorkout(); onFinish() }
     }
 }
 
 @Composable
-private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onSuperset: () -> Unit) = Box {
+private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onSuperset: () -> Unit) = Box {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).heightIn(min = 158.dp)
             .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
@@ -155,36 +158,38 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
     ) {
         if (exercise == null) {
             Text("Tap to pick an exercise", fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("or just say it: \"bench press 80 kilos 8 reps\"", fontSize = 17.sp, color = Muted)
+            Text("or just say it: \"bench press ${Units.example}\"", fontSize = 17.sp, color = Muted)
             return@Column
         }
+        val warning = data.warning(exercise)
         val beside = Modifier.padding(end = 62.dp)
         data.partner(exercise.id)?.let { Text("Superset with ${it.name}", beside, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         val history = remember(data, exercise.id) { data.history(exercise) }
         val today = history.firstOrNull { it.sessionId == data.active?.id }
         val before = history.firstOrNull { it.sessionId != data.active?.id }
         Text(exercise.name, beside, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val last = before?.sets?.filter { !it.warmup }?.joinToString("  ") { it.describe(exercise.kind).replace(" kg × ", "×") }
+        val last = before?.sets?.filter { !it.warmup }?.joinToString("  ") { it.short(exercise.kind) }
         Text(if (last.isNullOrEmpty()) "First time" else "Last: $last", beside, fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (today != null) {
             Text(
-                "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.describe(exercise.kind).replace(" kg × ", "×") },
+                "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.short(exercise.kind) },
                 fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             // At most five lines, so the buttons below stay where they are.
-            if (before != null && today.best != null && data.painOf(exercise.id) == null) {
+            if (before != null && today.best != null && warning == null) {
                 val d = Stats.delta(today, before)
                 val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
-                else d.weight to "${d.weight.signed()} kg   ${d.reps.toDouble().signed()} reps"
+                else d.weight to "${Units.massChange(d.weight)}   ${d.reps.toDouble().signed()} reps"
                 Text("vs last: ${main.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
             Stats.suggestWeight(before, exercise)?.let {
-                Text("Ready for ${it.trim()} kg", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+                Text("Ready for ${Units.mass(it)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             }
         }
-        data.painOf(exercise.id)?.let {
-            Text("⚠ ${it.text} · ${it.createdAt.toDate().pretty()}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (warning != null) {
+            val hurt = data.risk(exercise) != Risk.OK
+            Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", Modifier.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (exercise != null) {
@@ -198,7 +203,7 @@ private fun Feedback(ui: WorkoutUi) {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
-        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"80 kilos 8 reps\"" }
+        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"${Units.example}\"" }
     }
     // Fixed height: the buttons below must never move under a finger.
     Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
@@ -278,21 +283,22 @@ private fun Steppers(vm: GymViewModel, ui: WorkoutUi, e: Exercise, settings: Set
         when (e.kind) {
             Kind.CARDIO -> {
                 Stepper(formatSeconds(ui.seconds), "minutes", { vm.setSeconds(ui.seconds - 60) }, { vm.setSeconds(ui.seconds + 60) }, row)
-                Stepper(ui.distance.trim(), "km", { vm.setDistance(ui.distance - 0.1) }, { vm.setDistance(ui.distance + 0.1) }, row)
+                Stepper(Units.shownDistance(ui.distance).trim(), Units.distance.label, { vm.setDistance(Units.stepLength(ui.distance, false)) }, { vm.setDistance(Units.stepLength(ui.distance, true)) }, row)
             }
             Kind.TIMED -> {
-                Stepper(ui.weight.trim(), "kg", { vm.setWeight(ui.weight - 2.5) }, { vm.setWeight(ui.weight + 2.5) }, row)
+                Stepper(Units.shown(ui.weight).trim(), Units.weight.label, { vm.setWeight(Units.stepMass(ui.weight, false, 2.5, 5.0)) }, { vm.setWeight(Units.stepMass(ui.weight, true, 2.5, 5.0)) }, row)
                 Stepper(formatSeconds(ui.seconds), "time", { vm.setSeconds(ui.seconds - 5) }, { vm.setSeconds(ui.seconds + 5) }, row)
             }
             else -> {
                 val step = when (e.equipment) { Equipment.DUMBBELL -> 1.0; Equipment.KETTLEBELL -> 2.0; else -> 2.5 }
+                val name = Units.weight.label
                 val unit = when {
-                    e.equipment == Equipment.BARBELL -> "kg · plates"
-                    e.loadFactor == 2 -> "kg per hand"
-                    e.kind == Kind.BODYWEIGHT -> "kg added"
-                    else -> "kg"
+                    e.equipment == Equipment.BARBELL -> "$name · plates"
+                    e.loadFactor == 2 -> "$name per hand"
+                    e.kind == Kind.BODYWEIGHT -> "$name added"
+                    else -> name
                 }
-                Stepper(ui.weight.trim(), unit, { vm.setWeight(ui.weight - step) }, { vm.setWeight(ui.weight + step) }, row,
+                Stepper(Units.shown(ui.weight).trim(), unit, { vm.setWeight(Units.stepMass(ui.weight, false, step, 5.0)) }, { vm.setWeight(Units.stepMass(ui.weight, true, step, 5.0)) }, row,
                     onValue = if (e.equipment == Equipment.BARBELL) ({ plates = true }) else null)
                 Stepper("${ui.reps}", "reps", { vm.setReps(ui.reps - 1) }, { vm.setReps(ui.reps + 1) }, row)
             }
@@ -342,24 +348,28 @@ private fun RepeatButton(icon: ImageVector, description: String, onStep: () -> U
 }
 
 @Composable
-private fun PlatesDialog(total: Double, bar: Double, onClose: () -> Unit) {
-    val (plates, missing) = Stats.plates(total, bar)
-    val colors = mapOf(25.0 to Color(0xFFE5484D), 20.0 to Color(0xFF3E8BFF), 15.0 to Color(0xFFFFD43B), 10.0 to Color(0xFF40C463))
+private fun PlatesDialog(totalKg: Double, barKg: Double, onClose: () -> Unit) {
+    val pounds = Units.weight == WeightUnit.LB
+    val total = Units.shown(totalKg)
+    val bar = Units.shown(barKg)
+    val (plates, missing) = Stats.plates(total, bar, if (pounds) Stats.POUND_PLATES else Stats.KILO_PLATES)
+    val scale = if (pounds) 0.45 else 1.0
+    val colors = if (pounds) mapOf(45.0 to Color(0xFF3E8BFF), 35.0 to Color(0xFFFFD43B), 25.0 to Color(0xFF40C463)) else mapOf(25.0 to Color(0xFFE5484D), 20.0 to Color(0xFF3E8BFF), 15.0 to Color(0xFFFFD43B), 10.0 to Color(0xFF40C463))
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("${total.trim()} kg", fontSize = 32.sp, fontWeight = FontWeight.Black) },
+        title = { Text("${total.trim()} ${Units.weight.label}", fontSize = 32.sp, fontWeight = FontWeight.Black) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Per side, on a ${bar.trim()} kg bar", fontSize = 18.sp, color = Muted)
+                Text("Per side, on a ${bar.trim()} ${Units.weight.label} bar", fontSize = 18.sp, color = Muted)
                 Row(Modifier.height(110.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     plates.forEach { p ->
-                        val h: Dp = when { p >= 20 -> 110.dp; p >= 15 -> 95.dp; p >= 10 -> 80.dp; p >= 5 -> 62.dp; else -> 46.dp }
+                        val h: Dp = when { p * scale >= 20 -> 110.dp; p * scale >= 15 -> 95.dp; p * scale >= 10 -> 80.dp; p * scale >= 4 -> 62.dp; else -> 46.dp }
                         Box(Modifier.size(18.dp, h).clip(RoundedCornerShape(5.dp)).background(colors[p] ?: Ink))
                     }
                     if (plates.isEmpty()) Text("Just the bar", fontSize = 22.sp)
                 }
                 Text(plates.groupBy { it }.map { "${it.value.size} × ${it.key.trim()}" }.joinToString("   "), fontSize = 24.sp, fontWeight = FontWeight.Black)
-                if (missing > 0.001) Text("${missing.trim()} kg cannot be loaded with standard plates", fontSize = 16.sp, color = Warm)
+                if (missing > 0.001) Text("${missing.trim()} ${Units.weight.label} cannot be loaded with standard plates", fontSize = 16.sp, color = Warm)
             }
         },
         confirmButton = { BigButton("OK", onClose, Modifier.fillMaxWidth(), color = Accent) },

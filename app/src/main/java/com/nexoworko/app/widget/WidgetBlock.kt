@@ -14,10 +14,10 @@ enum class WidgetBlock(val label: String, val about: String, val button: Boolean
     CALENDAR("Calendar", "days you trained", false, WidgetPage.CALENDAR, 4, 3),
     EXERCISE("Exercise", "last and best set", false, WidgetPage.EXERCISES, 2, 1),
     SEARCH("Find exercise", "opens the list", true, WidgetPage.EXERCISES, 2, 1),
-    WEEK("This week", "workouts and kilos", false, WidgetPage.PROGRESS, 2, 1),
+    WEEK("This week", "workouts and weight lifted", false, WidgetPage.PROGRESS, 2, 1),
     STREAK("Streak", "weeks in a row", false, WidgetPage.PROGRESS, 2, 1),
     RECORD("Latest record", "your newest best", false, WidgetPage.PROGRESS, 2, 1),
-    CHART("Kilos per week", "the last 8 weeks", false, WidgetPage.PROGRESS, 4, 2),
+    CHART("Lifted per week", "the last 8 weeks", false, WidgetPage.PROGRESS, 4, 2),
 }
 
 object WidgetLayout {

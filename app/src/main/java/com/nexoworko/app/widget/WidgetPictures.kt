@@ -66,7 +66,7 @@ object WidgetPictures {
     fun chart(c: Context, volumes: List<Double>, w: Int, h: Int) = draw(c, w, h) { p ->
         val pad = if (w < 110) 6f else 12f
         val title = if (h >= 90 && w >= 110) 22f else 0f
-        if (title > 0) { p.textSize = 14f; p.color = MUTED; p.textAlign = Paint.Align.LEFT; drawText("Kilos per week", pad, pad + 12, p) }
+        if (title > 0) { p.textSize = 14f; p.color = MUTED; p.textAlign = Paint.Align.LEFT; drawText("Lifted per week", pad, pad + 12, p) }
         val top = volumes.maxOrNull()?.takeIf { it > 0 } ?: 1.0
         val step = (w - 2 * pad) / volumes.size
         val room = h - 2 * pad - title

@@ -1,6 +1,7 @@
 package com.nexoworko.app.voice
 
 import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Kind
 
 data class ParsedSet(
@@ -26,8 +27,9 @@ sealed interface Command {
     data class RestAlways(val seconds: Int) : Command
     data class Superset(val first: String, val second: String) : Command
     data object EndSuperset : Command
-    data class Pain(val text: String) : Command
-    data object PainGone : Command
+    /** Something hurts. [exerciseId] is the exercise that was blamed, if any. */
+    data class Pain(val text: String, val exerciseId: String? = null) : Command
+    data class PainGone(val text: String) : Command
     data class BodyWeight(val kg: Double) : Command
     data object Same : Command
     data object Undo : Command
@@ -59,7 +61,7 @@ data class ParseContext(
  * Turns everyday gym phrases into commands without any network.
  * It prefers [Command.Unclear] to a guess: a wrong entry in the log is worse than a second try.
  */
-class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = false) {
+class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = false, private val pounds: Boolean = false) {
 
     private val byId = exercises.associateBy { it.id }
     private val phrases: List<Pair<List<String>, Exercise>> = exercises
@@ -111,13 +113,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             else listOf(first, second).let { if (second.second.first < first.second.first) it.reversed() else it }.map { it.first.id }
             return if (pair.size == 2 && pair[0] != pair[1]) Command.Superset(pair[0], pair[1]) else Command.Unclear
         }
-        if (w.size <= 10 && w.any { it in PAIN } && w.any { it in BODY } && w.none { it.toDoubleOrNull() != null }) {
-            return if (w.any { it in PAIN_GONE }) Command.PainGone
-            else Command.Pain(w.dropWhile { it in setOf("my", "the", "i", "have", "got", "a") }.joinToString(" ").replaceFirstChar(Char::uppercase))
+        if (w.size <= 10 && w.any { it in PAIN || it in PAIN_OVER } && w.any { it in Injuries.words } && w.none { it.toDoubleOrNull() != null }) {
+            return if (w.any { it in PAIN_GONE || it in PAIN_OVER }) Command.PainGone(s)
+            else Command.Pain(w.dropWhile { it in setOf("my", "the", "i", "have", "got", "a") }.joinToString(" ").replaceFirstChar(Char::uppercase), matchExercise(stemAll(w))?.first?.id)
         }
         Regex("(?:(?:my )?bodyweight|my weight|i weigh(?: in at)?)(?: is| today| now| at)* (\\d+(?:\\.\\d+)?)(?: (kg|lb))?(?: today| now)?").matchEntire(s)?.let {
-            val kg = it.groupValues[1].toDouble() * if (it.groupValues[2] == "lb") 0.45359237 else 1.0
-            return if (kg in 30.0..300.0) Command.BodyWeight(Math.round(kg * 10) / 10.0) else Command.Unclear
+            val kg = it.groupValues[1].toDouble() * if (it.groupValues[2] == "lb" || (it.groupValues[2].isEmpty() && pounds)) LB else 1.0
+            return if (kg in 30.0..300.0) Command.BodyWeight(Math.round(kg * 100) / 100.0) else Command.Unclear
         }
         Regex("always rest(?: for)? (\\d+)(?: (sec|min))?").matchEntire(s)?.let {
             return Command.RestAlways(it.groupValues[1].toInt().let { n -> if (it.groupValues[2] == "min") n * 60 else n }.coerceIn(10, 900))
@@ -249,16 +251,16 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                     Unit.SETS -> sets(it.value)
                     Unit.SEC, Unit.KM -> throw Ambiguous()
                     Unit.NONE -> when {
-                        it.prep in WEIGHT_PREPS -> weight(it.value)
+                        it.prep in WEIGHT_PREPS -> weight(bare(it.value))
                         // "80 kg x 8 x 3"
                         it.prep == "x" && groups.last().reps != null && previous?.prep in REP_PREPS -> sets(it.value)
                         it.prep in REP_PREPS -> reps(it.value)
                         // "3 x 8 at 80" or "3 x 10" as opposed to "80 x 8"
                         it.nextPrep == "x" && it.value <= MAX_SETS && (explicitWeight || it.value <= 6) -> sets(it.value)
-                        it.nextPrep in REP_PREPS -> weight(it.value)
+                        it.nextPrep in REP_PREPS -> weight(bare(it.value))
                         groups.last().weight == null && ctx.weightKg != null && q.size == 1 && it.value <= 30 -> reps(it.value)
                         groups.last().weight == null && e.kind == Kind.BODYWEIGHT && q.size == 1 -> reps(it.value)
-                        groups.last().weight == null -> weight(it.value)
+                        groups.last().weight == null -> weight(bare(it.value))
                         else -> reps(it.value)
                     }
                 }
@@ -283,6 +285,9 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         return Command.Log(out)
     }
 
+    /** A weight said without a unit. */
+    private fun bare(v: Double) = if (pounds) v * LB else v
+
     private fun plausible(weight: Double?, reps: Double?) =
         (weight == null || weight in 0.0..MAX_KG) && (reps == null || (reps in 1.0..MAX_REPS && reps % 1.0 == 0.0))
 
@@ -290,19 +295,16 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
 
     companion object {
         const val MAX_KG = 700.0
+        private const val LB = 0.45359237
         const val MAX_REPS = 300.0
         const val MAX_SETS = 12
 
         private val WEIGHT_PREPS = setOf("at", "with", "plus", "using")
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
-        private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching")
-        private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped", "better")
-        private val BODY = setOf(
-            "shoulder", "shoulders", "knee", "knees", "back", "elbow", "elbows", "wrist", "wrists", "hip", "hips", "neck", "ankle", "ankles",
-            "chest", "hamstring", "hamstrings", "quad", "quads", "calf", "calves", "bicep", "biceps", "tricep", "triceps", "forearm", "forearms",
-            "groin", "foot", "hand", "hands", "leg", "legs", "arm", "arms", "glute", "glutes", "rib", "ribs", "thigh", "abs",
-        )
+        private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching", "injured", "injury", "strained", "strain", "sprained", "tweaked", "pulled", "tore", "torn")
+        private val PAIN_OVER = setOf("better", "healed", "recovered")
+        private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped")
         private val FILLER = setOf(
             "and", "a", "the", "i", "did", "do", "just", "got", "done", "log", "add", "my", "each", "per", "hand", "side", "arm",
             "on", "in", "to", "now", "set", "ok", "okay", "um", "uh", "warmup", "was", "it", "please", "today", "exercise", "start",
@@ -311,7 +313,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
 
         private val UNITS: Map<String?, Pair<Unit, Double>> = mapOf(
             "kg" to (Unit.KG to 1.0),
-            "lb" to (Unit.KG to 0.45359237),
+            "lb" to (Unit.KG to LB),
             "rep" to (Unit.REPS to 1.0),
             "set" to (Unit.SETS to 1.0),
             "sec" to (Unit.SEC to 1.0),
@@ -320,6 +322,12 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             "km" to (Unit.KM to 1.0),
             "meter" to (Unit.KM to 0.001),
             "mile" to (Unit.KM to 1.609344),
+            "mi" to (Unit.KM to 1.609344),
+            "feet" to (Unit.KM to 0.0003048),
+            "foot" to (Unit.KM to 0.0003048),
+            "ft" to (Unit.KM to 0.0003048),
+            "yard" to (Unit.KM to 0.0009144),
+            "yards" to (Unit.KM to 0.0009144),
         )
 
         private val SYNONYMS = mapOf(

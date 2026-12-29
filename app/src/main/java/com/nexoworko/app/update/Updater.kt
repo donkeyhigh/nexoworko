@@ -43,10 +43,11 @@ class Updater(private val context: Context) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
-    /** Quiet check at most twice a day. Failures stay silent; the app must work in a basement gym. */
-    suspend fun autoCheck() {
+    /** Quiet check every time the app starts, and twice a day while it stays open. Failures stay silent; the app must work in a basement gym. */
+    suspend fun autoCheck(starting: Boolean) {
         // Debug builds have another app id and cannot be replaced by a release.
-        if (BuildConfig.DEBUG || System.currentTimeMillis() - prefs.getLong("checkedAt", 0) in 0 until AUTO_INTERVAL_MS) return
+        if (BuildConfig.DEBUG) return
+        if (!starting && System.currentTimeMillis() - prefs.getLong("checkedAt", 0) in 0 until AUTO_INTERVAL_MS) return
         check(quiet = true)
     }
 
