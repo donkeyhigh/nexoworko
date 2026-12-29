@@ -16,7 +16,10 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Teach this**: when the app does not understand you, one tap turns the words into a command. Sets that were waiting are logged.
 - **What can I say?**: a searchable list of everything the app understands. Say "help" or find it in Settings.
 - **Hands-free**: when the rest is over the microphone opens by itself and keeps listening, for up to three minutes, until the set is logged. Speech it does not understand is ignored and never sent to the AI. Can be turned off in Settings.
-- **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
+- **Voice language**: English or Norwegian. Both work without AI.
+- **Who talks back**: a plain woman or man, or a character: a sunny 80s TV lifeguard, a big-hearted boxer, a smouldering desperado or a flirty girlfriend. They comment on sets, records, the end of the rest and the finished workout, and AI answers get the same tone, except about pain, health and body weight. The voices are the ones installed on the phone, with their own pitch and pace, not recordings or copies of real people. **Another voice** goes through the ones that suit.
+- **Mute** with the speaker on the start screen or under Settings. Everything the voice would say is still written, attitude included.
+- **Sound effects** are only for records and reached goals. The end of the rest and other reminders vibrate.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
 - **AI coach**: ask "help me set up a workout routine for a beginner" or "my back hurts, what should I do". It answers with advice or a plan for the whole week, with a goal for every day, and lets you choose between exercises by tap or voice. Exercises that load a reported injury are swapped or left out. Needs an AI key. Not medical advice.
 - **My week**: today's goal on the start screen, one tap to start the day's workout, and every exercise can be changed.
