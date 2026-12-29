@@ -297,9 +297,9 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {
-                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Plans) })
+                        Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Plans) }, ::notifications)
                         Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }, { go(Screen.Log) }) { go(Screen.SessionView(it)) }
-                        Screen.Fasting -> FastingScreen(vm, data, back)
+                        Screen.Fasting -> FastingScreen(vm, data, ::notifications, back)
                         Screen.Records -> RecordsScreen(data, back) { go(Screen.Detail(it)) }
                         is Screen.InjuryView -> InjuryScreen(vm, data, screen.id, back)
                         Screen.Plans -> PlansScreen(vm, data, back) { go(Screen.PlanView(it)) }

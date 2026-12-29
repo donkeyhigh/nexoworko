@@ -25,6 +25,8 @@ object Norwegian {
         "jeg er fastende" to "fasted", "jeg faster" to "fasted", "ikke fastende" to "not fasted", "jeg er ikke fastende" to "not fasted",
         "start faste" to "start fasting", "start fasten" to "start fasting", "start fasting" to "start fasting", "begynn a faste" to "start fasting", "begynte a faste" to "started fasting", "starter a faste" to "start fasting",
         "stopp faste" to "stop fasting", "stopp fasten" to "stop fasting", "stopp fasting" to "stop fasting", "avslutt fasten" to "stop fasting", "avslutt faste" to "stop fasting", "bryt fasten" to "break fast",
+        "fastemal" to "fasting goal", "fastemalet" to "fasting goal", "nar er fasten ferdig" to "when is fasting done", "nar er fasten over" to "when is fasting done",
+        "hvor lenge er det igjen av fasten" to "how long left of fasting", "hvor mye er det igjen av fasten" to "how long left of fasting",
         "hvor lenge har jeg fastet" to "how long have i fasted",
         "fastende" to "fasted", "pause" to "rest", "hvil" to "rest",
         "alltid pause" to "always rest", "alltid hvil" to "always rest", "supersett med" to "superset with", "supersett" to "superset",

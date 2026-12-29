@@ -1532,12 +1532,18 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 val problem = when (c.on) { true -> app.fasts.start(now); false -> app.fasts.stop(now); null -> null }
                 val text = when {
                     problem != null -> if (length != null) "$problem: $length so far" else problem
-                    c.on == true -> "Fasting starts now"
+                    c.on == true -> "Fasting starts now, goal ${settings.value.fastGoal} h"
                     c.on == false -> "Fast ended after $length"
-                    else -> if (length != null) "You have fasted for $length" else "You are not fasting"
+                    else -> d.fast?.let { f -> "You have fasted for $length, ${Fasting.left(f, settings.value.fastGoal, now) ?: "goal reached"}" } ?: "You are not fasting"
                 }
                 feedback(text, speak = true, spoken = text.replace(Regex("(\\d+) h\\b"), "$1 hours").replace(Regex("(\\d+) min\\b"), "$1 minutes"))
             }
+            is Command.FastGoal ->
+                if (c.hours !in Fasting.GOALS) feedback("Pick a goal from ${Fasting.GOALS.first} to ${Fasting.GOALS.last} hours", problem = true, speak = true)
+                else {
+                    changeSettings { it.copy(fastGoal = c.hours) }
+                    feedback("Fasting goal: ${c.hours} hours", speak = true)
+                }
             is Command.Rest -> { startRest(c.seconds.coerceIn(5, 3600)); feedback("Resting ${c.seconds} seconds") }
             is Command.RestAlways -> ui.value.exerciseId.let { id ->
                 if (id == null) feedback("Pick an exercise first", problem = true, speak = true)
@@ -1773,8 +1779,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Settings and backup -------------------------------------------------------------------------------------
 
     fun changeSettings(change: (Settings) -> Settings) {
+        val old = settings.value
         app.prefs.update(change)
         Alarms.scheduleDaily(app)
+        if (old.fastGoal != settings.value.fastGoal) viewModelScope.launch { Alarms.scheduleFast(app, changed = true) }
     }
 
     /** Gyms with pounds have a 45 lb bar, which is not quite 20 kg. */
@@ -1848,6 +1856,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             require(backup.sets.all { it.sessionId in sessionIds }) { "the file is damaged" }
             stopRest()
             writes.withLock { dao.restore(backup) }
+            Alarms.scheduleFast(app, changed = true)
             // Widgets on the home screen may use setups the backup does not know, so those stay.
             Setups(app).let { s -> backup.widgets.forEach(s::save) }
             ui.value = WorkoutUi()

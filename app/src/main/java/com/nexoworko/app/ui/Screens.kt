@@ -129,7 +129,7 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit) {
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit, onNeedNotifications: () -> Unit) {
     val fasted = data.fast != null
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
@@ -144,7 +144,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
                     ?: data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
             )
         }
-        item { FastButton(vm, data, onFasting) }
+        item { FastButton(vm, data, onNeedNotifications, onFasting) }
         data.today()?.let { day -> item { TodayCard(vm, data, day, onWeek, if (active != null) null else ({ vm.startWorkout(fasted, day.plan()); onWorkout() })) } }
         // The plan ends with the goal, so ask for a new one.
         if (data.week.isNotEmpty() && data.bodyGoal.let { it != null && it.endDay < LocalDate.now().toEpochDay() }) item { BodyGoalCard(data, onBody) }

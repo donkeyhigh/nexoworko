@@ -49,6 +49,7 @@ sealed interface Command {
     data class Fasted(val on: Boolean) : Command
     /** Starts or stops a fast now; null asks how long it has lasted. */
     data class Fast(val on: Boolean?) : Command
+    data class FastGoal(val hours: Int) : Command
     data class Rest(val seconds: Int) : Command
     /** The rest to use after this exercise from now on. */
     data class RestAlways(val seconds: Int) : Command
@@ -270,6 +271,10 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
 
     private fun control(w: List<String>, ctx: ParseContext): Command? {
         val s = w.joinToString(" ")
+        if (s.contains(Regex("\\b(fast|fasting) (goal|target)\\b|\\b(goal|target) (is |to |for |of )*(fast|fasting)\\b"))) {
+            val numbers = w.mapNotNull { it.toDoubleOrNull() }
+            return if (numbers.isEmpty()) Command.Fast(null) else numbers.singleOrNull()?.takeIf { it % 1.0 == 0.0 }?.let { Command.FastGoal(it.toInt()) } ?: Command.Unclear
+        }
         if (w.any { it in GOAL }) return goal(w, ctx)
         if ("superset" in w) {
             if (w.any { it in setOf("stop", "end", "no", "finish", "cancel", "done") }) return Command.EndSuperset
@@ -300,6 +305,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             if (said.matches(Regex("(start|started|starting|begin|began|begun|beginning) (fast|fasting)"))) return Command.Fast(true)
             if (said.matches(Regex("(stop|stopped|end|ended|break|broke|finish|finished) (fast|fasting)"))) return Command.Fast(false)
             if (said.matches(Regex("(how long|what time|hours)( is| has| did)? (fast|fasted|fasting)( so far| lasted)?"))) return Command.Fast(null)
+            if (said.matches(Regex("(how long|how much|when)( longer| more| time| left| until| till| is| can| of| in| do| should| stop| end| break)* (fast|fasting)( done| over| left| end| ends| finished)*"))) return Command.Fast(null)
         }
         val question = w.first() in setOf("what", "whats", "how", "when", "show", "tell")
         if (question) {

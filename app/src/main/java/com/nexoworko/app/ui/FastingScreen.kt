@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -89,8 +91,11 @@ private fun ticking(every: Long): Long {
 @Composable
 private fun clockFormat(): DateTimeFormatter {
     val context = LocalContext.current
-    return remember { DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", Locale.ENGLISH) }
+    return remember { clockFormat(context) }
 }
+
+private fun clockFormat(c: Context) = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", Locale.ENGLISH)
+internal fun Long.atClock(c: Context): String = local().format(clockFormat(c))
 
 private fun Long.local() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
 private fun Long.told(clock: DateTimeFormatter) = local().let { "${it.toLocalDate().pretty()} ${it.format(clock)}" }
@@ -104,27 +109,29 @@ private fun Fast.period(clock: DateTimeFormatter): String {
 
 /** The button for the start screen: shows the running clock, and leads to the log. */
 @Composable
-fun FastButton(vm: GymViewModel, data: GymData, onLog: (() -> Unit)?) {
+fun FastButton(vm: GymViewModel, data: GymData, onNeedNotifications: () -> Unit, onLog: (() -> Unit)?) {
     var asking by remember { mutableStateOf(false) }
     val fast = data.fast
+    val s by vm.settings.collectAsState()
     val now = ticking(1000)
     val clock = clockFormat()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         BigButton(
             if (fast == null) "START FASTING" else "FASTING ${Fasting.clock(fast.length(now))}", { asking = true }, Modifier.weight(1f), icon = Icons.Filled.Timer,
             color = if (fast == null) CardHigh else Cool, contentColor = if (fast == null) Ink else OnAccent, fontSize = 20.sp,
-            sub = if (fast == null) data.fasts.firstOrNull()?.let { "last one ${Fasting.describe(it.length(now))}" } ?: "from now or earlier" else "since ${fast.startedAt.told(clock)}",
+            sub = if (fast == null) data.fasts.firstOrNull()?.let { "last one ${Fasting.describe(it.length(now))}" } ?: "from now or earlier" else if (onLog == null) "since ${fast.startedAt.told(clock)}"
+            else Fasting.left(fast, s.fastGoal, now)?.let { "$it to ${s.fastGoal} h" } ?: "✓ ${s.fastGoal} h reached",
         )
         if (onLog != null) IconTile(Icons.Filled.History, "Earlier fasts", onLog)
     }
-    if (asking) FastDialog(data.fasts, vm::startFast, vm::stopFast, vm::saveFast) { asking = false }
+    if (asking) FastDialog(data.fasts, s.fastGoal, { vm.startFast(it); if (s.fastNotice) onNeedNotifications() }, vm::stopFast, vm::saveFast) { asking = false }
 }
 
 private enum class Step { ASK, STARTED, STOPPED, MOVED }
 
 /** Starts or stops a fast, now or at an earlier time. The widgets open it too. */
 @Composable
-fun FastDialog(fasts: List<Fast>, onStart: (Long) -> Unit, onStop: (Long) -> Unit, onSave: (Fast) -> Unit, onClose: () -> Unit) {
+fun FastDialog(fasts: List<Fast>, goal: Int, onStart: (Long) -> Unit, onStop: (Long) -> Unit, onSave: (Fast) -> Unit, onClose: () -> Unit) {
     var step by remember { mutableStateOf(Step.ASK) }
     // The dialog must not turn from start to stop while it closes.
     val fast = remember { fasts.firstOrNull { it.endedAt == null } }
@@ -133,7 +140,7 @@ fun FastDialog(fasts: List<Fast>, onStart: (Long) -> Unit, onStop: (Long) -> Uni
         Step.ASK -> AlertDialog(
             onDismissRequest = onClose,
             title = { Text(if (fast == null) "Start from now or earlier?" else "Fasting ${Fasting.clock(fast.length(ticking(1000)))}", fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black) },
-            text = if (fast == null) null else ({ Text("Since ${fast.startedAt.told(clock)}", fontSize = 18.sp, color = Muted) }),
+            text = if (fast == null) null else ({ Text("Since ${fast.startedAt.told(clock)}\n" + (Fasting.left(fast, goal, System.currentTimeMillis())?.let { "$it to $goal h" } ?: "✓ $goal h reached"), fontSize = 18.sp, lineHeight = 24.sp, color = Muted) }),
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (fast == null) {
@@ -196,10 +203,13 @@ private fun EarlierDialog(title: String, first: Long, yes: String, problem: (Lon
 
 /** All fasts by day, week or month. Tap one to change it. */
 @Composable
-fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
+fun FastingScreen(vm: GymViewModel, data: GymData, onNeedNotifications: () -> Unit, onBack: () -> Unit) {
     var span by rememberSaveable { mutableStateOf(Span.MONTH) }
     var shown by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var editing by remember { mutableStateOf<Fast?>(null) }
+    var aiming by remember { mutableStateOf(false) }
+    val s by vm.settings.collectAsState()
+    val goal = s.fastGoal
     val now = ticking(20_000)
     val clock = clockFormat()
     val today = LocalDate.now()
@@ -211,7 +221,8 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
     val list = Fasting.within(range, data.fasts, now)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("Fasting", onBack)
-        FastButton(vm, data, null)
+        FastButton(vm, data, onNeedNotifications, null)
+        GoalCard(data.fasts, goal, now, clock) { aiming = true }
         PeriodBar(period) { span = it.span; shown = it.day.toString() }
         Panel {
             when (span) {
@@ -230,12 +241,15 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
                     }
                 }
                 Span.MONTH -> MonthGrid(from, { d ->
-                    // Stronger from 16 hours, the usual goal.
-                    Fasting.hours(d, data.fasts, now).takeIf { it.isNotEmpty() }?.let { each -> each.sum().let { h -> DayMark(h, each.size, if (h >= 16) Cool else Cool.copy(alpha = 0.55f), h >= 16, "$h hours fasted" + if (each.size > 1) " in ${each.size} fasts" else "") } }
+                    // Stronger when the goal was reached.
+                    Fasting.hours(d, data.fasts, now).takeIf { it.isNotEmpty() }?.let { each ->
+                        val done = Fasting.score(Fasting.bounds(d, d.plusDays(1)), data.fasts, goal, now).first > 0
+                        DayMark(each.sum(), each.size, if (done) Cool else Cool.copy(alpha = 0.55f), done, "${each.sum()} hours fasted" + (if (each.size > 1) " in ${each.size} fasts" else "") + if (done) ", goal reached" else "")
+                    }
                 }, ::open)
             }
         }
-        BigButton("ADD FAST", { editing = suggested(data.fasts, if (span == Span.DAY) day else today, now) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, sub = "one you forgot to start")
+        BigButton("ADD FAST", { editing = suggested(data.fasts, goal, if (span == Span.DAY) day else today, now) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, sub = "one you forgot to start")
         Panel {
             Text(period.totals, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
             if (span == Span.DAY) Stat(Fasting.describe(Fasting.total(range, data.fasts, now)), "fasted", color = Cool)
@@ -247,6 +261,8 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
                     Stat(Fasting.hoursText(sum.perDay), "average per fast day", Modifier.weight(1.2f))
                 }
             }
+            val (reached, of) = Fasting.score(range, data.fasts, goal, now)
+            if (of > 0) Text("$reached of $of reached $goal h", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (reached == of) Cool else Ink)
         }
         if (data.fasts.isNotEmpty()) Panel {
             Text("All time", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
@@ -260,22 +276,62 @@ fun FastingScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit) {
         list.forEach { f ->
             RowCard({ editing = f }) {
                 Column(Modifier.weight(1f)) {
-                    Text(Fasting.describe(f.length(now)), fontSize = 21.sp, fontWeight = FontWeight.Black, color = if (f.endedAt == null) Cool else Ink)
+                    Text((if (Fasting.reached(f, goal, now)) "✓ " else "") + Fasting.describe(f.length(now)), fontSize = 21.sp, fontWeight = FontWeight.Black, color = if (f.endedAt == null) Cool else Ink)
                     Text(f.period(clock), fontSize = 16.sp, color = Muted)
                 }
                 Icon(Icons.Filled.Edit, "Edit", tint = Muted)
             }
         }
     }
+    if (aiming) GoalDialog(goal, s.fastNotice, { vm.changeSettings { o -> o.copy(fastGoal = it) } }, { on -> vm.changeSettings { it.copy(fastNotice = on) }; if (on) onNeedNotifications() }) { aiming = false }
     editing?.let { f -> FastEditDialog(f, data.fasts, { vm.deleteFast(f) }, vm::saveFast) { editing = null } }
 }
 
+/** The goal and how far the running fast has come. Tap to change it. */
+@Composable
+private fun GoalCard(fasts: List<Fast>, goal: Int, now: Long, clock: DateTimeFormatter, onClick: () -> Unit) {
+    val fast = fasts.firstOrNull { it.endedAt == null }
+    val left = fast?.let { Fasting.left(it, goal, now) }
+    val streak = Fasting.streak(fasts, goal, now)
+    RowCard(onClick) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (fast == null) "Goal $goal h" else left ?: "✓ $goal h reached", fontSize = 21.sp, fontWeight = FontWeight.Black, color = if (fast != null && left == null) Cool else Ink)
+            if (fast != null && left != null) Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(CardHigh)) {
+                Box(Modifier.fillMaxWidth((fast.length(now) / (goal * Fasting.HOUR).toFloat()).coerceIn(0f, 1f)).height(12.dp).background(Cool))
+            }
+            listOfNotNull(
+                if (fast != null && left != null) "$goal h at ${Fasting.goalAt(fast, goal).told(clock)}" else null,
+                if (streak > 1) "$streak days in a row" else null,
+            ).joinToString(" · ").ifEmpty { if (fast == null) "tap to change" else null }?.let { Text(it, fontSize = 16.sp, color = Muted) }
+        }
+        Icon(Icons.Filled.Edit, "Change the goal", tint = Muted)
+    }
+}
+
+@Composable
+private fun GoalDialog(goal: Int, notice: Boolean, onGoal: (Int) -> Unit, onNotice: (Boolean) -> Unit, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text("Fasting goal", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmallStepper("$goal h", if (goal < 24) "goal · ${24 - goal} h to eat" else "goal · a whole day", { onGoal((goal - 1).coerceIn(Fasting.GOALS)) }, { onGoal((goal + 1).coerceIn(Fasting.GOALS)) })
+            listOf(listOf(12, 14, 16), listOf(18, 20, 24)).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { h -> BigButton("$h h", { onGoal(h) }, Modifier.weight(1f), height = 60.dp, fontSize = 18.sp, color = if (h == goal) Accent else CardHigh) }
+                }
+            }
+            ToggleTile("Tell me when I reach it", notice, onNotice, Modifier.fillMaxWidth())
+        }
+    },
+    confirmButton = { BigButton("DONE", onClose, Modifier.fillMaxWidth(), height = 64.dp, color = Accent) },
+)
+
 /** A fast that ended on [day], at the usual times when there are any. */
-private fun suggested(all: List<Fast>, day: LocalDate, now: Long): Fast {
+private fun suggested(all: List<Fast>, goal: Int, day: LocalDate, now: Long): Fast {
     val zone = ZoneId.systemDefault()
     val usual = all.firstOrNull { it.endedAt != null }
     val end = day.atTime(usual?.endedAt?.local()?.toLocalTime() ?: LocalTime.NOON).atZone(zone).toInstant().toEpochMilli().coerceAtMost(now)
-    val first = Fast(startedAt = end - (usual?.length(now) ?: (16 * Fasting.HOUR)), endedAt = end)
+    val first = Fast(startedAt = end - (usual?.length(now) ?: (goal * Fasting.HOUR)), endedAt = end)
     // The same times on the latest day with room for them.
     return (0..30L).asSequence().map { d -> first.copy(startedAt = first.startedAt - d * 24 * Fasting.HOUR, endedAt = end - d * 24 * Fasting.HOUR) }.firstOrNull { Fasting.problem(it, all, now) == null } ?: first
 }

@@ -22,6 +22,7 @@ import com.nexoworko.app.data.toDate
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.ui.pretty
+import com.nexoworko.app.ui.atClock
 import com.nexoworko.app.ui.snapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -238,12 +239,17 @@ object Widgets {
         }
         WidgetBlock.FAST -> f.data.fast.let { fast ->
             // A question on top of the home screen, so a stray tap neither starts nor ends anything.
-            val ask = PendingIntent.getActivity(c, 0, Intent(c, FastActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val ask = askFast(c)
+            val goal = (c.applicationContext as App).prefs.settings.value.fastGoal
             if (fast == null) button(c, R.drawable.ic_widget_fast, "FAST", "tap to start", ask, w, h, dark = true)
             else RemoteViews(c.packageName, R.layout.widget_fast).apply {
                 // Android counts on by itself, so the clock runs without waking the app.
                 setChronometer(R.id.widget_value, SystemClock.elapsedRealtime() - fast.length(System.currentTimeMillis()), null, true)
-                setTextViewText(R.id.widget_title, if (w < 150) "FASTED" else "FASTING · tap to stop")
+                setTextViewText(R.id.widget_title, when {
+                    Fasting.reached(fast, goal, System.currentTimeMillis()) -> if (w < 150) "✓ $goal h" else "✓ $goal h REACHED"
+                    w < 150 -> "FASTED"
+                    else -> "FASTING · goal ${Fasting.goalAt(fast, goal).atClock(c)}"
+                })
                 setViewVisibility(R.id.widget_title, if (h < 44) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_icon, if (w < 150) View.GONE else View.VISIBLE)
                 tighten(c, w)
@@ -334,6 +340,11 @@ object Widgets {
     }
 
     /** The address makes each plan and exercise its own intent; Android would mix them up otherwise. */
+    fun fasting(c: Context) = open(c, FASTING)
+
+    /** Asks whether to start or stop the fast, on top of whatever is open. */
+    fun askFast(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, FastActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
     private fun open(c: Context, action: String, arg: String = ""): PendingIntent = PendingIntent.getActivity(
         c, 0,
         Intent(action, if (arg.isEmpty()) null else Uri.fromParts("nexoworko", arg, null))

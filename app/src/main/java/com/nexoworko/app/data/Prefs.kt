@@ -45,6 +45,10 @@ data class Settings(
     /** 0 turns the "you have been away" nudge off. */
     val inactivityDays: Int = 4,
     val weeklyReport: Boolean = true,
+    /** Hours to fast. */
+    val fastGoal: Int = 16,
+    /** Say so when a fast reaches the goal. */
+    val fastNotice: Boolean = true,
     /** The running workout as a notification with buttons, also on the lock screen. */
     val lockScreen: Boolean = true,
     /** The app itself on top of the lock screen while a workout runs. */
@@ -61,6 +65,11 @@ class Prefs(context: Context) {
     val settings: StateFlow<Settings> = _settings
 
     init { follow(_settings.value) }
+
+    /** When the last goal that needs no more telling was reached. */
+    var fastTold: Long
+        get() = p.getLong("fastTold", 0)
+        set(value) { p.edit().putLong("fastTold", value).apply() }
 
     private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
 
@@ -85,6 +94,8 @@ class Prefs(context: Context) {
             reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
             inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
             weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
+            fastGoal = p.getInt("fastGoal", d.fastGoal),
+            fastNotice = p.getBoolean("fastNotice", d.fastNotice),
             lockScreen = p.getBoolean("lockScreen", d.lockScreen),
             overLock = p.getBoolean("overLock", d.overLock),
             calendarSync = p.getBoolean("calendarSync", d.calendarSync),
@@ -111,6 +122,8 @@ class Prefs(context: Context) {
             .putInt("reminderMinute", s.reminderMinute)
             .putInt("inactivityDays", s.inactivityDays)
             .putBoolean("weeklyReport", s.weeklyReport)
+            .putInt("fastGoal", s.fastGoal)
+            .putBoolean("fastNotice", s.fastNotice)
             .putBoolean("lockScreen", s.lockScreen)
             .putBoolean("overLock", s.overLock)
             .putBoolean("calendarSync", s.calendarSync)

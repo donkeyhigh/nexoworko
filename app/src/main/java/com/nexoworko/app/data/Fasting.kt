@@ -30,6 +30,26 @@ object Fasting {
     const val MINUTE = 60_000L
     const val HOUR = 60 * MINUTE
 
+    /** The goals to pick from, in hours. */
+    val GOALS = 8..24
+
+    fun goalAt(f: Fast, goal: Int) = f.startedAt + goal * HOUR
+    fun reached(f: Fast, goal: Int, now: Long) = f.length(now) >= goal * HOUR
+
+    /** "5 h 10 min left", or null when the goal is reached. */
+    fun left(f: Fast, goal: Int, now: Long): String? = (goalAt(f, goal) - now).takeIf { it > 0 }?.let { "${describe(it + MINUTE - 1)} left" }
+
+    /** How many of the fasts that ended in [range] reached the goal, and how many there were. One still on its way is left out. */
+    fun score(range: LongRange, all: List<Fast>, goal: Int, now: Long): Pair<Int, Int> =
+        all.filter { (it.endedAt ?: now) in range && (it.endedAt != null || reached(it, goal, now)) }.let { l -> l.count { reached(it, goal, now) } to l.size }
+
+    /** Days in a row with a fast that reached the goal. Today does not break it before the day is over. */
+    fun streak(all: List<Fast>, goal: Int, now: Long): Int {
+        val days = all.filter { reached(it, goal, now) }.map { (it.endedAt ?: now).toDate() }.toSet()
+        val today = now.toDate()
+        return generateSequence(if (today in days) today else today.minusDays(1)) { it.minusDays(1) }.takeWhile { it in days }.count()
+    }
+
     /** "16 h 30 min". */
     fun describe(ms: Long): String {
         val minutes = ms / MINUTE
@@ -85,22 +105,24 @@ object Fasting {
 }
 
 /** Changes to the fasts, from the app, the widgets and the voice. Workouts begun during a fast are marked as fasted. */
-class FastLog(private val dao: GymDao) {
+class FastLog(private val dao: GymDao, private val changed: suspend () -> Unit = {}) {
     private val lock = Mutex()
 
+    private suspend fun change(what: suspend () -> String?): String? = lock.withLock { what() }.also { if (it == null) changed() }
+
     /** Each returns why it did not work, or null. */
-    suspend fun start(at: Long): String? = lock.withLock {
+    suspend fun start(at: Long): String? = change {
         if (dao.allFasts().any { it.endedAt == null }) "You are already fasting" else store(Fast(startedAt = at))
     }
 
-    suspend fun stop(at: Long): String? = lock.withLock {
-        val f = dao.allFasts().firstOrNull { it.endedAt == null } ?: return@withLock "You are not fasting"
+    suspend fun stop(at: Long): String? = change {
+        val f = dao.allFasts().firstOrNull { it.endedAt == null } ?: return@change "You are not fasting"
         // Started by mistake and stopped again.
         if (at - f.startedAt in 0 until Fasting.MINUTE) remove(f) else store(f.copy(endedAt = at))
     }
 
-    suspend fun save(f: Fast): String? = lock.withLock { store(f) }
-    suspend fun delete(f: Fast): String? = lock.withLock { remove(f) }
+    suspend fun save(f: Fast): String? = change { store(f) }
+    suspend fun delete(f: Fast): String? = change { remove(f) }
 
     private suspend fun store(f: Fast): String? {
         val all = dao.allFasts()

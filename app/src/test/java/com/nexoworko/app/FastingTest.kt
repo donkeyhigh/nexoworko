@@ -66,6 +66,32 @@ class FastingTest {
         assertEquals(0, Fasting.totals(day.plusDays(3), day.plusDays(4), all, now).perDay)
     }
 
+    @Test fun `the goal counts down and is reached on the minute`() {
+        val run = Fast(2, at(1, 2))
+        assertEquals(at(1, 18), Fasting.goalAt(run, 16))
+        assertEquals("1 min left", Fasting.left(run, 16, at(1, 17, 59) + 1))
+        assertEquals("2 h left", Fasting.left(run, 18, now))
+        assertNull(Fasting.left(run, 16, now)); assertTrue(Fasting.reached(run, 16, now)); assertFalse(Fasting.reached(run, 16, now - 1))
+    }
+
+    @Test fun `score and streak follow the goal`() {
+        val list = listOf(Fast(1, at(-3, 20), at(-2, 12)), Fast(2, at(-2, 20), at(-1, 12)), Fast(3, at(-1, 20), at(0, 8)), night, Fast(5, at(1, 14)))
+        assertEquals("the running one is left out", 3 to 4, Fasting.score(range(-3, 7), list, 16, now))
+        assertEquals(4 to 4, Fasting.score(range(-3, 7), list, 12, now))
+        assertEquals(1, Fasting.streak(list, 16, now)); assertEquals(4, Fasting.streak(list, 12, now))
+        assertEquals("not broken before the day is over", 1, Fasting.streak(listOf(night), 16, at(2, 9)))
+        assertEquals(0, Fasting.streak(listOf(night), 16, at(3, 9)))
+    }
+
+    @Test fun `voice sets the goal and asks what is left`() {
+        val en = CommandParser(Catalog.builtIn); val no = CommandParser(Catalog.builtIn, norwegian = true)
+        listOf("fasting goal 18 hours", "set my fasting goal to 18 hours", "my goal is to fast for 18 hours", "fast goal eighteen").forEach { assertEquals(it, Command.FastGoal(18), en.parse(it)) }
+        listOf("fastemål 18 timer", "sett fastemålet til 18 timer").forEach { assertEquals(it, Command.FastGoal(18), no.parse(it)) }
+        listOf("how long left of my fast", "when is my fast done", "what is my fasting goal", "how long until I can stop fasting").forEach { assertEquals(it, Command.Fast(null), en.parse(it)) }
+        assertEquals(Command.Fast(null), no.parse("når er fasten ferdig"))
+        assertTrue(en.parse("goal 100 kilos bench press") is Command.SetGoal)
+    }
+
     @Test fun `durations are easy to read`() {
         assertEquals("16 h 20 min", Fasting.describe(night.length(now)))
         assertEquals("16 h", Fasting.describe(16 * Fasting.HOUR))

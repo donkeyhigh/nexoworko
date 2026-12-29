@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.nexoworko.app.App
 import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
+import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.PlanMaker
@@ -30,6 +31,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -43,6 +46,7 @@ object Alarms {
     const val DAILY = "daily"
     const val WIDGETS = "widgets"
     const val WEEKLY = "weekly"
+    const val FAST = "fast"
     const val SAME = "same"
     const val EXTEND = "extend"
     const val SKIP = "skip"
@@ -100,6 +104,28 @@ object Alarms {
         set(c, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), DAILY)
     }
 
+    private val fastLock = Mutex()
+
+    /**
+     * Waits for the running fast to reach its goal, or tells about it when it just did or did while the phone was off.
+     * When the user has [changed] something, a goal already behind is known and needs no telling.
+     */
+    suspend fun scheduleFast(c: Context, changed: Boolean): Unit = fastLock.withLock {
+        val app = c.applicationContext as App
+        val s = app.prefs.settings.value
+        val nm = NotificationManagerCompat.from(c)
+        c.getSystemService(AlarmManager::class.java).cancel(intent(c, FAST))
+        val at = app.dao.allFasts().firstOrNull { it.endedAt == null }?.let { Fasting.goalAt(it, s.fastGoal) }
+        when {
+            at == null -> nm.cancel(FAST.hashCode())
+            at > System.currentTimeMillis() -> { nm.cancel(FAST.hashCode()); set(c, at, FAST) }
+            at != app.prefs.fastTold -> {
+                app.prefs.fastTold = at
+                if (!changed && s.fastNotice) notify(c, FAST, "Fasting goal reached", "${s.fastGoal} h done. Stop the fast, or keep going.")
+            }
+        }
+    }
+
     /** Sunday at six in the evening. */
     fun nextReport(now: LocalDateTime): LocalDateTime {
         val sunday = now.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).atTime(18, 0)
@@ -143,7 +169,7 @@ object Alarms {
     fun hideWorkout(c: Context) = NotificationManagerCompat.from(c).cancel(WORKOUT.hashCode())
 
     fun notify(c: Context, tag: String, title: String, text: String) {
-        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = if (tag == FAST) Widgets.fasting(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(c, if (tag == REST) REST_CHANNEL else REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(c.getColor(R.color.accent))
@@ -151,7 +177,7 @@ object Alarms {
             .setContentIntent(open).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(if (tag == REST) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
-            .apply { if (tag == REST) setTimeoutAfter(120_000) }
+            .apply { if (tag == REST) setTimeoutAfter(120_000) else if (tag == FAST) addAction(0, "Stop or change", Widgets.askFast(c)) }
             .build()
         // Permission can be off; the app works without notifications.
         try { NotificationManagerCompat.from(c).notify(tag.hashCode(), n) } catch (_: SecurityException) { }
@@ -216,6 +242,10 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.WIDGETS -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch { try { Widgets.drawAll(context) } finally { pending.finish() } }
+            }
+            Alarms.FAST -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch { try { Alarms.scheduleFast(context, changed = false); Widgets.drawAll(context) } finally { pending.finish() } }
             }
             Alarms.WEEKLY -> {
                 val pending = goAsync()

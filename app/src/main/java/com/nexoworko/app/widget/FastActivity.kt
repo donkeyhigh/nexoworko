@@ -22,11 +22,12 @@ class FastActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as App
+        val goal = app.prefs.settings.value.fastGoal
         setContent {
             val fasts by remember { app.dao.fasts() }.collectAsState(null)
             NexoTheme {
                 CompositionLocalProvider(LocalContentColor provides Ink) {
-                    fasts?.let { FastDialog(it, { at -> change { start(at) } }, { at -> change { stop(at) } }, { f: Fast -> change { save(f) } }, ::finish) }
+                    fasts?.let { FastDialog(it, goal, { at -> change { start(at) } }, { at -> change { stop(at) } }, { f: Fast -> change { save(f) } }, ::finish) }
                 }
             }
         }
