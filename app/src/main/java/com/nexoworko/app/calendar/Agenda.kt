@@ -28,7 +28,7 @@ object Agenda {
             Entry("✓ ${s.name.ifEmpty { "Workout" }}", text.joinToString("\n"), s.startedAt.toDate(), start.hour * 60 + start.minute, ((s.endedAt!! - s.startedAt) / 60_000).toInt().coerceIn(10, 600))
         }
         // A day that is already trained does not need its plan as well.
-        val first = if (d.sessions.any { it.startedAt.toDate() == today }) today.plusDays(1) else today
+        val first = if (d.sessions.any { it.startedAt.toDate() == today && d.setsBySession[it.id].orEmpty().isNotEmpty() }) today.plusDays(1) else today
         val end = d.bodyGoal?.let { LocalDate.ofEpochDay(it.endDay) }
         val planned = (0L..6L).mapNotNull { n ->
             val date = first.plusDays(n)

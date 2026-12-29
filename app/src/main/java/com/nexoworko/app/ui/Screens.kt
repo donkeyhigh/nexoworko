@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -324,7 +325,7 @@ private fun ExerciseRow(data: GymData, e: Exercise, onHow: ((String) -> Unit)? =
     val best = remember(data.sets, e.id) { Stats.best(data.setsByExercise[e.id].orEmpty()) }
     Column(Modifier.weight(1f)) {
         Text(e.name, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
-        Text("${e.muscle.label} · ${e.equipment.label}", fontSize = 15.sp, color = Muted)
+        Text(e.about, fontSize = 15.sp, color = Muted)
         if (data.risk(e) != Risk.OK) Text("⚠ ${data.warning(e)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
     }
     if (best != null) Text(best.describe(e.kind), Modifier.padding(start = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -378,7 +379,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
     val timed = e.kind == Kind.TIMED || e.kind == Kind.CARDIO
     Page {
         item { Title(e.name, onBack) }
-        item { Text("${e.muscle.label} · ${e.equipment.label}" + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
+        item { Text(e.about + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
         item { HowToPanel(e) }
         item {
             var resting by remember { mutableStateOf(false) }
@@ -552,7 +553,8 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
                             if (n !in 1..ym.lengthOfMonth()) Box(Modifier.weight(1f).height(50.dp))
                             else {
                                 val day = ym.atDay(n)
-                                val done = byDay[day]
+                                // A workout that was opened and never used is no training.
+                                val done = byDay[day]?.filter { data.setsBySession[it.id].orEmpty().isNotEmpty() }?.takeIf { it.isNotEmpty() }
                                 val planned = done == null && !day.isBefore(today) &&
                                     if (data.week.isEmpty()) settings.remindersOn && day.dayOfWeek.value in settings.trainingDays
                                     else PlanMaker.on(day, data.week, data.bodyGoal)?.list?.isNotEmpty() == true
@@ -635,6 +637,9 @@ private fun DayPlan(data: GymData, plan: WeekDay, date: LocalDate, onWeek: () ->
 private fun Legend(color: Color, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
     Box(Modifier.size(14.dp).clip(CircleShape).background(color)); Text(text, Modifier.padding(start = 6.dp), fontSize = 15.sp, color = Muted)
 }
+
+/** "Chest · Barbell", and only "Cardio" when both are the same. */
+private val Exercise.about get() = listOf(muscle.label, equipment.label).distinct().joinToString(" · ")
 
 /** Makes a picture of the workout and hands it to the app the user picks. */
 @Composable
@@ -728,6 +733,7 @@ private fun EditSetDialog(set: SetEntry, kind: Kind, onClose: () -> Unit, onDele
     var reps by remember { mutableIntStateOf(set.reps) }
     var seconds by remember { mutableIntStateOf(set.seconds) }
     var km by remember { mutableDoubleStateOf(set.distanceKm) }
+    var warmup by remember { mutableStateOf(set.warmup) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
@@ -737,12 +743,13 @@ private fun EditSetDialog(set: SetEntry, kind: Kind, onClose: () -> Unit, onDele
                 if (kind == Kind.WEIGHT || kind == Kind.BODYWEIGHT) SmallStepper("$reps", "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps++ })
                 else SmallStepper(formatSeconds(seconds), "time", { seconds = (seconds - 15).coerceAtLeast(0) }, { seconds += 15 })
                 if (kind == Kind.CARDIO) SmallStepper(Units.shownDistance(km).trim(), Units.distance.label, { km = Units.stepLength(km, false) }, { km = Units.stepLength(km, true) })
+                Choice("Warm-up", warmup, Modifier.fillMaxWidth()) { warmup = !warmup }
             }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("DELETE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
-                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km)) }, Modifier.weight(1f), color = Accent)
+                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km, warmup = warmup)) }, Modifier.weight(1f), color = Accent)
             }
         },
     )
@@ -785,7 +792,7 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onExercise:
                 Text("This week, compared with last week", fontSize = 17.sp, color = Muted)
                 Compare("Workouts", "${now.sessions}", (now.sessions - last.sessions).toDouble())
                 Compare("Sets", "${now.sets}", (now.sets - last.sets).toDouble())
-                Compare("Weight lifted", Units.total(now.volume), Units.shown(now.volume - last.volume).roundToInt().toDouble())
+                (now.volume - last.volume).let { d -> Compare("Weight lifted", Units.total(now.volume), d, (if (d < 0) "−" else "+") + Units.total(kotlin.math.abs(d))) }
                 val records = remember(data, today) { Stats.recordsSince(data.sets, today.weekStart()).mapNotNull { data.exerciseById[it.exerciseId]?.name } }
                 if (records.isNotEmpty()) Text("New records: ${records.joinToString(", ")}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
                 val forgotten = remember(data, today) { Stats.forgotten(data.sets, { data.exerciseById[it]?.muscle }, today) }
@@ -822,7 +829,7 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onExercise:
                     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(m!!.label, Modifier.weight(0.9f), fontSize = 17.sp)
                         Box(Modifier.weight(1f).height(18.dp)) { Box(Modifier.fillMaxWidth(n.toFloat() / top).height(18.dp).clip(RoundedCornerShape(6.dp)).background(Accent)) }
-                        Text("$n", Modifier.padding(start = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        Text("$n", Modifier.width(44.dp), fontSize = 18.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.End)
                     }
                 }
             }
@@ -927,8 +934,8 @@ private fun BodyWeightPanel(vm: GymViewModel, data: GymData) {
 }
 
 @Composable
-private fun Compare(label: String, value: String, delta: Double) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun Compare(label: String, value: String, delta: Double, change: String = delta.signed()) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f), fontSize = 19.sp)
     Text(value, fontSize = 22.sp, fontWeight = FontWeight.Black)
-    Text(delta.signed(), Modifier.padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = deltaColor(delta))
+    Text(change, Modifier.padding(start = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = deltaColor(delta))
 }

@@ -61,6 +61,9 @@ data class Delta(val weight: Double, val reps: Int, val volume: Double, val seco
 
 object Stats {
 
+    /** When a workout ended. Pressing finish long after the last set should not make the workout longer. */
+    fun endOf(lastSet: Long?, now: Long): Long = if (lastSet != null && now - lastSet > 45 * 60_000L) lastSet else now
+
     /** Epley estimate. Unreliable above about 12 reps, so those sets do not count. */
     fun oneRepMax(s: SetEntry): Double = when {
         s.weightKg <= 0 || s.reps !in 1..12 -> 0.0

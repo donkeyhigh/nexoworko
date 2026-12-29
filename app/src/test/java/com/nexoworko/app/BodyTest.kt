@@ -123,6 +123,14 @@ class BodyTest {
         assertEquals(87.0, PlanMaker.aim(today.plusWeeks(3), g).single().second, 0.001)
     }
 
+    @Test fun `an opened workout without sets keeps the plan for today`() {
+        val now = today.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val week = (1..7).map { WeekDay(it, "Day $it", "Move").with(listOf(PlanItem("plank", 3, seconds = 30))) }
+        fun planned(sets: List<SetEntry>) = Agenda.entries(GymData(true, sessions = listOf(Session(1, now)), sets = sets, week = week), 17 * 60, today).any { it.weekly && it.date == today }
+        assertTrue(planned(emptyList()))
+        assertFalse(planned(listOf(SetEntry(1, 1, "plank", seconds = 30, createdAt = now))))
+    }
+
     @Test fun `the phone calendar gets workouts and plan but no body measurements`() {
         fun at(d: LocalDate, h: Int) = d.atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val week = (1..7).map { WeekDay(it, "Day $it", "Move").with(if (it % 2 == 1) listOf(PlanItem("plank", 3, seconds = 30)) else emptyList()) }

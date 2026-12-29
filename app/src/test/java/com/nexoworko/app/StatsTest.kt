@@ -24,6 +24,13 @@ class StatsTest {
     private fun set(kg: Double, reps: Int, session: Long = 1, day: LocalDate = monday, warmup: Boolean = false, ex: String = "bench-press") =
         SetEntry(id++, session, ex, kg, reps, warmup = warmup, createdAt = at(day))
 
+    @Test fun `finishing late does not make the workout longer`() {
+        val minute = 60_000L
+        assertEquals(100 * minute, Stats.endOf(80 * minute, 100 * minute))
+        assertEquals(80 * minute, Stats.endOf(80 * minute, 200 * minute))
+        assertEquals(200 * minute, Stats.endOf(null, 200 * minute))
+    }
+
     @Test fun `catalog is consistent`() {
         assertEquals(Catalog.builtIn.size, Catalog.builtIn.map { it.id }.toSet().size)
         assertTrue(Catalog.builtIn.size > 140)

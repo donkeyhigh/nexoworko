@@ -507,8 +507,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             writes.withLock {
                 for (s in dao.openSessions()) {
-                    val empty = dao.allSets().none { it.sessionId == s.id } && dao.allVoiceNotes().none { it.sessionId == s.id }
-                    if (empty) dao.deleteSession(s.id) else dao.update(s.copy(endedAt = System.currentTimeMillis()))
+                    val last = dao.allSets().lastOrNull { it.sessionId == s.id }
+                    val empty = last == null && dao.allVoiceNotes().none { it.sessionId == s.id }
+                    if (empty) dao.deleteSession(s.id) else dao.update(s.copy(endedAt = Stats.endOf(last?.createdAt, System.currentTimeMillis())))
                 }
                 tidyTodos()
             }
