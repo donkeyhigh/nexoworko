@@ -42,6 +42,7 @@ object Guide {
             Line("always rest 3 minutes", "alltid pause 3 minutter", "Remembered for this exercise"),
         )),
         Group("Ask", listOf(
+            Line("how do I do a push-up", "hvordan gjør jeg armhevinger", "Shows and reads how it is done"),
             Line("what did I deadlift last time", "hva tok jeg i markløft sist", "Reads your last session"),
             Line("what is my best squat", "hva er rekorden min i knebøy", "Reads your record"),
         )),

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
+import com.nexoworko.app.data.HowTos
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.Settings
@@ -90,7 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
     val exercise = ui.exerciseId?.let { data.exerciseById[it] }
@@ -112,7 +114,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         var open by remember(ui.message, ui.teach) { mutableStateOf(true) }
         Box {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExerciseCard(data, exercise, onPick, onInjuries) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
+                ExerciseCard(data, exercise, onPick, onInjuries, onHow) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
                 Feedback(ui, onTeach, onGuide, { long = true }, if (long) ({ open = true }) else null)
             }
             if (long && open && ui.phase == VoicePhase.IDLE) LongAnswer(ui, onTeach, Modifier.matchParentSize()) { open = false }
@@ -164,7 +166,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
 }
 
 @Composable
-private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onSuperset: () -> Unit) = Box {
+private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onSuperset: () -> Unit) = Box {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Frost).heightIn(min = 158.dp)
             .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
@@ -187,39 +189,40 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
         if (today != null) {
             Text(
                 "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.short(exercise.kind) },
-                fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             // At most five lines, so the buttons below stay where they are.
             if (before != null && today.best != null && warning == null) {
                 val d = Stats.delta(today, before)
                 val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
                 else d.weight to "${Units.massChange(d.weight)}   ${d.reps.toDouble().signed()} reps"
-                Text("vs last: ${main.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
+                Text("vs last: ${main.second}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
             val heavier = Stats.suggestWeight(before, exercise)
             val lighter = if (heavier == null) Stats.lighterWeight(history, exercise) else null
-            if (heavier != null) Text("Ready for ${Units.mass(heavier)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
-            if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (heavier != null) Text("Ready for ${Units.mass(heavier)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            if (lighter != null) Text("Stuck? Go lighter today: ${Units.mass(lighter)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val target = data.target(exercise.id)?.takeIf { data.superset.isEmpty() }
         if (target != null) {
             val (day, item) = target
-            Text("Plan ${item.describe()} · ${item.done(data.daySets(day))} of ${item.sets} done", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Plan ${item.describe()} · ${item.done(data.daySets(day))} of ${item.sets} done", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val goal = data.goals[exercise.id]
         if (goal != null && target == null && warning == null && data.superset.isEmpty()) {
             val sets = data.setsByExercise[exercise.id].orEmpty()
-            Text("Goal ${goal.describe()} · ${goal.left(sets)}", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Goal ${goal.describe()} · ${goal.left(sets)}", beside, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (warning != null) {
             val hurt = data.risk(exercise) != Risk.OK
-            Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", Modifier.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (hurt) "⚠ $warning ›" else "⚠ $warning", beside.fillMaxWidth().clickable(enabled = hurt, onClickLabel = "Show injuries", onClick = onInjuries).padding(vertical = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (exercise != null) {
         val on = data.superset.isNotEmpty()
         IconTile(if (on) Icons.Filled.LinkOff else Icons.Filled.Link, if (on) "End superset" else "Superset with another exercise", onSuperset, Modifier.align(Alignment.TopEnd).padding(6.dp), color = if (on) Cool else CardHigh, tint = if (on) OnAccent else Ink)
+        if (exercise.id in HowTos.all) IconTile(Icons.Filled.QuestionMark, "How to do ${exercise.name}", { onHow(exercise.id) }, Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 6.dp))
     }
 }
 

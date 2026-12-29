@@ -76,6 +76,7 @@ fun GymData.explain(c: Command, text: String): String {
         }.joinToString("; ")
         is Command.Select -> "Goes to ${name(c.exerciseId)}"
         is Command.Draft -> "Goes to ${name(c.exerciseId)}, then asks for the ${if (c.reps == null) "reps" else "weight"}"
+        is Command.HowTo -> "Shows how to do ${name(c.exerciseId)}"
         is Command.AskLast -> "Tells you your last ${name(c.exerciseId)}"
         is Command.AskBest -> "Tells you your best ${name(c.exerciseId)}"
         is Command.Fasted -> if (c.on) "Marks the session as fasted" else "Marks the session as not fasted"

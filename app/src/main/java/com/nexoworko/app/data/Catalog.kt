@@ -79,6 +79,8 @@ object Catalog {
             Smith Machine Bench Press|MACHINE|smith bench;smith bench press
             Push-Up|BODYWEIGHT|pushup;press up
             Incline Push-Up|BODYWEIGHT|incline pushup
+            Knee Push-Up|BODYWEIGHT|knee pushup;kneeling push up
+            Wall Push-Up|BODYWEIGHT|wall pushup
             Chest Dip|BODYWEIGHT|weighted dip;dip
             Dumbbell Pullover|DUMBBELL|pullover;pull over|single
             Close Neutral Press|DUMBBELL|squeeze press;hex press
@@ -100,6 +102,9 @@ object Catalog {
             Assisted Pull-Up|MACHINE|assisted pullup;pull up machine
             Inverted Row|BODYWEIGHT|body row;australian pull up
             Back Extension|BODYWEIGHT|hyperextension;hyper extension;lower back extension;roman chair
+            Superman|BODYWEIGHT|supermans;superman hold
+            Bird Dog|BODYWEIGHT|bird dogs
+            Cat Cow|BODYWEIGHT|cat camel;cat stretch
             Good Morning|BARBELL|goodmorning
             Barbell Shrug|BARBELL|shrug;trap shrug
             Dumbbell Shrug|DUMBBELL|
@@ -178,6 +183,11 @@ object Catalog {
             Step-Up|DUMBBELL|step up;dumbbell step up
             Sissy Squat|BODYWEIGHT|
             Bodyweight Squat|BODYWEIGHT|air squat
+            Chair Squat|BODYWEIGHT|sit to stand;box squat
+            Jump Squat|BODYWEIGHT|squat jump;jumping squat
+            Bodyweight Lunge|BODYWEIGHT|bodyweight lunges
+            Bodyweight Reverse Lunge|BODYWEIGHT|bodyweight reverse lunges
+            Side Lunge|BODYWEIGHT|lateral lunge
             Pistol Squat|BODYWEIGHT|one leg squat;single leg squat
             Wall Sit|BODYWEIGHT||timed
             Box Jump|BODYWEIGHT|
@@ -190,12 +200,15 @@ object Catalog {
             Seated Leg Curl|MACHINE|seated hamstring curl
             Standing Leg Curl|MACHINE|
             Nordic Curl|BODYWEIGHT|nordic hamstring curl;nordics
+            Sliding Leg Curl|BODYWEIGHT|towel leg curl;slider leg curl
             Glute Ham Raise|BODYWEIGHT|ghr
         """,
         Muscle.GLUTES to """
             Hip Thrust|BARBELL|barbell hip thrust;hip trust
             Hip Thrust Machine|MACHINE|machine hip thrust;glute drive
             Glute Bridge|BODYWEIGHT|bridge
+            Single Leg Glute Bridge|BODYWEIGHT|single leg bridge;one leg bridge;one leg glute bridge
+            Donkey Kick|BODYWEIGHT|donkey kicks
             Sumo Deadlift|BARBELL|sumo;sumo dead lift
             Cable Kickback|CABLE|glute kickback;cable glute kickback
             Cable Pull Through|CABLE|pull through
@@ -221,6 +234,9 @@ object Catalog {
             Sit-Up|BODYWEIGHT|situp;decline sit up
             Hanging Leg Raise|BODYWEIGHT|leg raise;hanging knee raise;knee raise;captains chair
             Lying Leg Raise|BODYWEIGHT|
+            Reverse Crunch|BODYWEIGHT|reverse crunches
+            Flutter Kicks|BODYWEIGHT|flutter kick|timed
+            Shoulder Tap|BODYWEIGHT|shoulder taps;plank shoulder tap;plank tap
             Russian Twist|BODYWEIGHT|russian twists
             Bicycle Crunch|BODYWEIGHT|bicycle crunches
             Mountain Climber|BODYWEIGHT|mountain climbers
@@ -241,6 +257,8 @@ object Catalog {
             Kettlebell Snatch|KETTLEBELL|
             Turkish Get-Up|KETTLEBELL|turkish get up
             Burpee|BODYWEIGHT|burpees
+            High Knees|BODYWEIGHT|high knee run|timed
+            Jumping Jack|BODYWEIGHT|jumping jacks;star jump;star jumps|timed
             Muscle-Up|BODYWEIGHT|muscle up
             Medicine Ball Slam|BODYWEIGHT|ball slam;slam ball
             Sled Push|MACHINE|prowler push;sled
@@ -285,6 +303,7 @@ object BuiltInPlans {
         Plan(Catalog.slug(name), name, exercises.map(Catalog::slug))
 
     val all = listOf(
+        plan("At home", "Bodyweight Squat", "Push-Up", "Glute Bridge", "Superman", "Plank", "Dead Bug"),
         plan("Push", "Bench Press", "Incline Dumbbell Press", "Dumbbell Shoulder Press", "Lateral Raise", "Triceps Pushdown", "Overhead Triceps Extension"),
         plan("Pull", "Deadlift", "Lat Pulldown", "Seated Cable Row", "Face Pull", "Barbell Curl", "Hammer Curl"),
         plan("Legs", "Squat", "Romanian Deadlift", "Leg Press", "Leg Extension", "Lying Leg Curl", "Standing Calf Raise"),

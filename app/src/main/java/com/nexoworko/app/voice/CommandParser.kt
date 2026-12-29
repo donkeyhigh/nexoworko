@@ -22,6 +22,8 @@ sealed interface Command {
     /** Only half a set was given; keep it and ask for the rest. */
     data class Draft(val exerciseId: String, val weightKg: Double?, val reps: Int?) : Command
     data class AskLast(val exerciseId: String) : Command
+    /** How the exercise is done. */
+    data class HowTo(val exerciseId: String) : Command
     data class AskBest(val exerciseId: String) : Command
     data class Fasted(val on: Boolean) : Command
     data class Rest(val seconds: Int) : Command
@@ -87,7 +89,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
     fun parse(text: String, ctx: ParseContext = ParseContext()): Command = coached(text) ?: parse(read(text), ctx)
 
     private fun coached(text: String): Command? =
-        if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.wanted(text)) Command.Coach else null
+        if (Coach.opensWeek(text)) Command.Open(Target.WEEK) else if (Coach.opensBody(text)) Command.Open(Target.BODY) else if (Coach.wanted(text)) Command.Coach else howTo(text)
+
+    private fun howTo(text: String): Command? {
+        val said = text.lowercase()
+        if (!HOW.containsMatchIn(said) || NOT_HOW.containsMatchIn(said) || said.any(Char::isDigit)) return null
+        return matchExercise(stemAll(read(text)))?.let { Command.HowTo(it.first.id) }
+    }
 
     /** Something that hurts, said in a few words. */
     fun pain(text: String): Command.Pain? = Coach.statements(text).firstNotNullOfOrNull { control(read(it), ParseContext()) as? Command.Pain }
@@ -350,6 +358,8 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
         private val GOAL = setOf("goal", "goals", "target")
+        private val HOW = Regex("\\b(how (do|should|can|would) (i|you)|how to|how is|how are|show me|teach me|explain|hvordan|vis meg|forklar|lær meg)\\b")
+        private val NOT_HOW = Regex("\\b(best|last|record|goal|progress|history|heavy|much|many|far|time|rekord\\w*|sist|forrige|mål\\w*|mye|mange|tung\\w*)\\b")
         private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching", "injured", "injury", "strained", "strain", "sprained", "tweaked", "pulled", "tore", "torn")
         private val PAIN_OVER = setOf("better", "healed", "recovered")
         private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped")

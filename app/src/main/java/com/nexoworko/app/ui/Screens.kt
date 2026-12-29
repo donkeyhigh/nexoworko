@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -81,6 +83,8 @@ import com.nexoworko.app.data.Goal
 
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
+import com.nexoworko.app.data.HowTos
+import com.nexoworko.app.data.Moves
 import com.nexoworko.app.data.Plan
 import com.nexoworko.app.data.PlanMaker
 import com.nexoworko.app.data.WeekDay
@@ -236,20 +240,21 @@ fun SessionRow(data: GymData, id: Long, onClick: () -> Unit) {
 // ---- Exercise browser and picker -------------------------------------------------------------------------------------
 
 @Composable
-fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onInjuries: () -> Unit = {}, onExercise: (String) -> Unit) {
+fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (() -> Unit)?, onInjuries: () -> Unit = {}, onHow: ((String) -> Unit)? = null, onExercise: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var muscle by rememberSaveable { mutableStateOf<String?>(null) }
     var equipment by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val filtered = muscle != null || equipment != null
+    var home by rememberSaveable { mutableStateOf(false) }
+    val filtered = muscle != null || equipment != null || home
     val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().take(3).mapNotNull(data.exerciseById::get) }
-    val clear = { muscle = null; equipment = null; searching = false; query = "" }
+    val clear = { muscle = null; equipment = null; home = false; searching = false; query = "" }
 
-    val list = remember(data.exercises, query, muscle, equipment) {
+    val list = remember(data.exercises, query, muscle, equipment, home) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         data.exercises.filter { e ->
-            (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
+            (!home || e.id in Moves.all) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
                 words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
         }.sortedBy { it.name }
     }
@@ -257,7 +262,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     androidx.activity.compose.BackHandler(filtered || searching) { clear() }
     Page {
         item {
-            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (picking) "Pick exercise" else "Exercises"
+            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (home) "At home" else if (picking) "Pick exercise" else "Exercises"
             Title(title, if (filtered || searching) ({ clear() }) else onBack) {
                 if (!searching) IconTile(Icons.Filled.Search, "Search", { searching = true })
             }
@@ -272,14 +277,19 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             )
         }
         if (filtered || (searching && query.isNotBlank())) {
-            items(list, key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+            if (home) item { Text("No equipment, or just a wall or a chair." + if (picking) "" else " Tap one to see how it is done.", fontSize = 17.sp, color = Muted) }
+            if (home) list.groupBy { it.muscle }.toSortedMap().forEach { (m, some) ->
+                item(key = "h" + m.name) { Heading(m.label) }
+                items(some, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
+            } else items(list, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
             if (list.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         } else {
             if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
+            item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment, with animations") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
-                items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+                items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
             }
             Muscle.entries.groupBy { it.group }.forEach { (group, muscles) ->
                 item { Heading(group) }
@@ -302,7 +312,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
 }
 
 @Composable
-private fun ExerciseRow(data: GymData, e: Exercise, onClick: () -> Unit) = RowCard(onClick) {
+private fun ExerciseRow(data: GymData, e: Exercise, onHow: ((String) -> Unit)? = null, onClick: () -> Unit) = RowCard(onClick) {
     val best = remember(data.sets, e.id) { Stats.best(data.setsByExercise[e.id].orEmpty()) }
     Column(Modifier.weight(1f)) {
         Text(e.name, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
@@ -310,6 +320,8 @@ private fun ExerciseRow(data: GymData, e: Exercise, onClick: () -> Unit) = RowCa
         if (data.risk(e) != Risk.OK) Text("⚠ ${data.warning(e)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (data.risk(e) == Risk.AVOID) Danger else Warm)
     }
     if (best != null) Text(best.describe(e.kind), Modifier.padding(start = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
+    // Where a tap picks the exercise, the explanation needs its own button.
+    if (onHow != null && e.id in HowTos.all) IconTile(Icons.Filled.QuestionMark, "How to do ${e.name}", { onHow(e.id) }, Modifier.padding(start = 8.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -359,6 +371,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
     Page {
         item { Title(e.name, onBack) }
         item { Text("${e.muscle.label} · ${e.equipment.label}" + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
+        item { HowToPanel(e) }
         item {
             var resting by remember { mutableStateOf(false) }
             var noting by remember { mutableStateOf(false) }

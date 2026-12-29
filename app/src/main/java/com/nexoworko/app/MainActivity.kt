@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -254,20 +255,28 @@ class MainActivity : ComponentActivity() {
             if (stack.last() != to) go(to)
             vm.opened()
         }
+        LaunchedEffect(ui.how) {
+            ui.how?.let { if (stack.last() != Screen.Detail(it)) go(Screen.Detail(it)); vm.howShown() }
+        }
+        // Going back finds a list as it was left. Screens that are closed start afresh next time.
+        val places = rememberSaveableStateHolder()
+        val open = stack.map { it.toString() }.toSet()
+        val known = remember { mutableSetOf<String>() }
+        LaunchedEffect(open) { (known - open).forEach(places::removeState); known.clear(); known.addAll(open) }
         BackHandler(stack.size > 1) { back() }
 
         Box(Modifier.fillMaxSize()) {
             Backdrop()
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
-                    if (data.loaded) when (screen) {
+                    if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {
                         Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) })
                         Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }) { go(Screen.SessionView(it)) }
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }) { go(Screen.Detail(it)) }
                         Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
-                        Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
-                        Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
+                        Screen.Picker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { vm.select(it); back() }
+                        Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
                         Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
                         Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.Settings) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
                         Screen.Week -> WeekScreen(vm, data, back, { stack.remove(Screen.Coach); go(Screen.Coach) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(false, it.plan()); go(Screen.Workout) }
@@ -281,7 +290,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.CommandEditor -> CommandEditScreen(vm, data, ui, screen.command, back, ::withMic)
                         is Screen.Detail -> ExerciseDetailScreen(vm, data, screen.id, back) { go(Screen.SessionView(it)) }
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
-                    }
+                    } }
                 }
                 if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }

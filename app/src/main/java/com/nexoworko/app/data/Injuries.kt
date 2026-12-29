@@ -87,7 +87,7 @@ object Injuries {
     private const val SHOULDER_PRESSES = "Overhead Press;Push Press;Dumbbell Shoulder Press;Arnold Press;Shoulder Press Machine;Smith Machine Shoulder Press"
     private const val PUSH_UPS = "Push-Up;Diamond Push-Up;Handstand Push-Up;Pike Push-Up"
     private const val PULLS = "Lat Pulldown;Close Grip Lat Pulldown;Seated Cable Row;Machine Row;Chest Supported Row;Dumbbell Row;Barbell Row;T-Bar Row;Inverted Row;Assisted Pull-Up"
-    private const val LUNGES = "Dumbbell Lunge;Barbell Lunge;Bulgarian Split Squat;Pistol Squat;Step-Up"
+    private const val LUNGES = "Dumbbell Lunge;Barbell Lunge;Bulgarian Split Squat;Pistol Squat;Step-Up;Bodyweight Lunge;Bodyweight Reverse Lunge;Side Lunge"
     private const val HINGES = "Deadlift;Sumo Deadlift;Romanian Deadlift;Stiff Leg Deadlift;Dumbbell Romanian Deadlift;Good Morning;Rack Pull"
 
     private val loads: Map<BodyPart, Load> = mapOf(
@@ -95,13 +95,13 @@ object Injuries {
             """$SHOULDER_PRESSES;$DIPS;$OLYMPIC;Handstand Push-Up;Pike Push-Up;Upright Row;Lateral Raise;Front Raise
             Bench Press;Incline Bench Press;Decline Bench Press;Smith Machine Bench Press;Incline Dumbbell Press;Incline Chest Press Machine
             Dumbbell Fly;Incline Dumbbell Fly;Pec Deck;Cable Crossover;Dumbbell Pullover;Pull-Up;Muscle-Up;Turkish Get-Up;Dead Hang
-            Battle Ropes;Swimming;Medicine Ball Slam;Burpee;Hanging Leg Raise""",
+            Battle Ropes;Swimming;Medicine Ball Slam;Burpee;Hanging Leg Raise;Jumping Jack""",
             """Close Neutral Press;Chest Press Machine;Decline Dumbbell Press;Incline Push-Up;Dumbbell Bench Press;Push-Up;Low Cable Fly
             Landmine Press;Face Pull;Reverse Pec Deck;Rear Delt Fly;Lateral Raise Machine;Cable Lateral Raise;Cable External Rotation
             Close Grip Lat Pulldown;Lat Pulldown;Assisted Pull-Up;Straight Arm Pulldown;Chin-Up;Barbell Shrug;Dumbbell Shrug
             Triceps Extension Machine;Cable Overhead Triceps Extension;Overhead Triceps Extension;Skull Crusher;Close Grip Bench Press;Diamond Push-Up
             Bayesian Curl;Incline Dumbbell Curl;Belt Squat;Front Squat;Squat;Barbell Lunge;Good Morning;Deadlift;Rack Pull;Farmer's Walk
-            Side Plank;Plank;Ab Wheel Rollout;Mountain Climber;L-Sit;Wood Chop;Kettlebell Swing;Rowing Machine;Ski Erg;Assault Bike""",
+            Side Plank;Plank;Ab Wheel Rollout;Mountain Climber;L-Sit;Wood Chop;Kettlebell Swing;Rowing Machine;Ski Erg;Assault Bike;Wall Push-Up;Knee Push-Up;Shoulder Tap;Superman""",
         ),
         BodyPart.ELBOW to load(
             """$DIPS;Skull Crusher;Overhead Triceps Extension;Cable Overhead Triceps Extension;Close Grip Bench Press;Diamond Push-Up;Handstand Push-Up
@@ -110,97 +110,97 @@ object Injuries {
             """Rope Pushdown;Triceps Pushdown;Triceps Kickback;Triceps Extension Machine;Rope Hammer Curl;Hammer Curl;Cable Curl;Dumbbell Curl
             EZ Bar Curl;Concentration Curl;Bayesian Curl;Incline Dumbbell Curl;$PRESSES;Close Neutral Press;Push-Up;Incline Push-Up;Pike Push-Up
             $SHOULDER_PRESSES;Landmine Press;Upright Row;$PULLS;Farmer's Walk;Dead Hang;Plate Pinch;Power Clean;Clean and Jerk;Thruster
-            Kettlebell Clean and Press;Turkish Get-Up;Burpee;Medicine Ball Slam;Rowing Machine;Ski Erg;Swimming;Assault Bike;Deadlift;Rack Pull""",
+            Kettlebell Clean and Press;Turkish Get-Up;Burpee;Medicine Ball Slam;Rowing Machine;Ski Erg;Swimming;Assault Bike;Deadlift;Rack Pull;Wall Push-Up;Knee Push-Up;Shoulder Tap""",
         ),
         BodyPart.WRIST to load(
             """$OLYMPIC;$PUSH_UPS;Incline Push-Up;Bench Dip;Front Squat;Barbell Curl;Preacher Curl;Reverse Curl;Zottman Curl;Wrist Curl;Reverse Wrist Curl
-            Plate Pinch;Burpee;Mountain Climber;L-Sit;Battle Ropes;Turkish Get-Up;Muscle-Up;Upright Row""",
+            Plate Pinch;Burpee;Mountain Climber;L-Sit;Battle Ropes;Turkish Get-Up;Muscle-Up;Upright Row;Knee Push-Up;Shoulder Tap""",
             """Chest Press Machine;Incline Chest Press Machine;Close Neutral Press;Dumbbell Bench Press;Incline Dumbbell Press;Decline Dumbbell Press
             Smith Machine Bench Press;Bench Press;Incline Bench Press;Decline Bench Press;Shoulder Press Machine;Dumbbell Shoulder Press;Arnold Press
             Overhead Press;Push Press;Smith Machine Shoulder Press;Landmine Press;Chest Dip;Triceps Dip;Dip Machine;Close Grip Bench Press;Skull Crusher
             Hammer Curl;Rope Hammer Curl;Cable Curl;EZ Bar Curl;Dumbbell Curl;Incline Dumbbell Curl;Concentration Curl;Spider Curl;Bayesian Curl
             Farmer's Walk;Dead Hang;$HINGES;Barbell Row;T-Bar Row;Dumbbell Row;Pull-Up;Chin-Up;Barbell Shrug;Dumbbell Shrug
-            Ab Wheel Rollout;Kettlebell Swing;Medicine Ball Slam;Goblet Squat;Rowing Machine;Ski Erg;Assault Bike""",
+            Ab Wheel Rollout;Kettlebell Swing;Medicine Ball Slam;Goblet Squat;Rowing Machine;Ski Erg;Assault Bike;Wall Push-Up;Bird Dog;Cat Cow;Donkey Kick""",
         ),
         BodyPart.NECK to load(
             """$OLYMPIC;Barbell Shrug;Dumbbell Shrug;Upright Row;Overhead Press;Push Press;Handstand Push-Up;Pike Push-Up;Squat;Good Morning;Barbell Lunge
-            Sit-Up;Crunch;Bicycle Crunch;V-Up;Turkish Get-Up;Muscle-Up;Burpee;Battle Ropes""",
+            Sit-Up;Crunch;Bicycle Crunch;V-Up;Turkish Get-Up;Muscle-Up;Burpee;Battle Ropes;Superman""",
             """Shoulder Press Machine;Smith Machine Shoulder Press;Dumbbell Shoulder Press;Arnold Press;Landmine Press;Lateral Raise Machine;Cable Lateral Raise
             Lateral Raise;Front Raise;Deadlift;Sumo Deadlift;Trap Bar Deadlift;Rack Pull;Barbell Row;T-Bar Row;Pull-Up;Chin-Up;Farmer's Walk
             Front Squat;Smith Machine Squat;Hack Squat;Hip Thrust;Glute Bridge;Hollow Hold;Russian Twist;Cable Crunch;Ab Crunch Machine;Lying Leg Raise
-            Swimming;Kettlebell Swing;Medicine Ball Slam;Mountain Climber;Box Jump;Jump Rope;Bench Press""",
+            Swimming;Kettlebell Swing;Medicine Ball Slam;Mountain Climber;Box Jump;Jump Rope;Bench Press;Reverse Crunch;Flutter Kicks;Shoulder Tap;Jumping Jack;Jump Squat;High Knees;Cat Cow""",
         ),
         BodyPart.UPPER_BACK to load(
             """Deadlift;Sumo Deadlift;Rack Pull;Barbell Row;T-Bar Row;Dumbbell Row;Pull-Up;Chin-Up;Muscle-Up;Barbell Shrug;Dumbbell Shrug;Upright Row
             $OLYMPIC;Dumbbell Pullover;Farmer's Walk;Good Morning;Rowing Machine""",
             """Machine Row;Chest Supported Row;Close Grip Lat Pulldown;Lat Pulldown;Seated Cable Row;Assisted Pull-Up;Inverted Row;Straight Arm Pulldown
             Trap Bar Deadlift;Face Pull;Reverse Pec Deck;Rear Delt Fly;Overhead Press;Push Press;Squat;Front Squat;Barbell Lunge;Romanian Deadlift
-            Stiff Leg Deadlift;Kettlebell Swing;Turkish Get-Up;Battle Ropes;Swimming;Ski Erg;Medicine Ball Slam;Wood Chop;Ab Wheel Rollout;Dead Hang""",
+            Stiff Leg Deadlift;Kettlebell Swing;Turkish Get-Up;Battle Ropes;Swimming;Ski Erg;Medicine Ball Slam;Wood Chop;Ab Wheel Rollout;Dead Hang;Superman""",
         ),
         BodyPart.LOWER_BACK to load(
             """$HINGES;$OLYMPIC;Barbell Row;T-Bar Row;Back Extension;Squat;Front Squat;Smith Machine Squat;Barbell Lunge;Overhead Press;Push Press
             Kettlebell Swing;Medicine Ball Slam;Sit-Up;Russian Twist;V-Up;Side Bend;Wood Chop;Cable Crunch;Hanging Leg Raise;Lying Leg Raise
-            Ab Wheel Rollout;Glute Ham Raise;Rowing Machine;Burpee;Box Jump""",
+            Ab Wheel Rollout;Glute Ham Raise;Rowing Machine;Burpee;Box Jump;Superman;Flutter Kicks;Jump Squat""",
             """Trap Bar Deadlift;Leg Press;Hack Squat;Pendulum Squat;Goblet Squat;Dumbbell Lunge;Bulgarian Split Squat;Step-Up;Pistol Squat
             Seated Cable Row;Dumbbell Row;Barbell Shrug;Dumbbell Shrug;Dumbbell Shoulder Press;Arnold Press;Handstand Push-Up;Barbell Curl
             Glute Bridge;Hip Thrust Machine;Hip Thrust;Cable Pull Through;Cable Kickback;Standing Calf Raise;Farmer's Walk;Turkish Get-Up;Sled Push
-            Crunch;Ab Crunch Machine;Bicycle Crunch;Hollow Hold;L-Sit;Mountain Climber;Treadmill;Jump Rope;Ski Erg;Assault Bike;Battle Ropes""",
+            Crunch;Ab Crunch Machine;Bicycle Crunch;Hollow Hold;L-Sit;Mountain Climber;Treadmill;Jump Rope;Ski Erg;Assault Bike;Battle Ropes;Reverse Crunch;Bodyweight Lunge;Bodyweight Reverse Lunge;Side Lunge;Single Leg Glute Bridge;Donkey Kick;Sliding Leg Curl;High Knees;Jumping Jack""",
         ),
         BodyPart.HIP to load(
             """Squat;Front Squat;$LUNGES;Box Jump;Deadlift;Sumo Deadlift;Hip Abduction Machine;Hip Adduction Machine;Hanging Leg Raise;Lying Leg Raise
-            V-Up;Sit-Up;L-Sit;Mountain Climber;Burpee;Kettlebell Swing;$OLYMPIC""",
+            V-Up;Sit-Up;L-Sit;Mountain Climber;Burpee;Kettlebell Swing;$OLYMPIC;Jump Squat;Flutter Kicks;High Knees""",
             """Belt Squat;Leg Press;Hack Squat;Pendulum Squat;Smith Machine Squat;Goblet Squat;Bodyweight Squat;Wall Sit;Sissy Squat
             Glute Bridge;Hip Thrust Machine;Hip Thrust;Cable Kickback;Cable Pull Through;Trap Bar Deadlift;Rack Pull;Romanian Deadlift
             Dumbbell Romanian Deadlift;Stiff Leg Deadlift;Good Morning;Back Extension;Glute Ham Raise;Turkish Get-Up;Sled Push;Hollow Hold;Bicycle Crunch
-            Russian Twist;Stationary Bike;Elliptical;Treadmill;Rowing Machine;Stair Climber;Assault Bike;Jump Rope;Walking""",
+            Russian Twist;Stationary Bike;Elliptical;Treadmill;Rowing Machine;Stair Climber;Assault Bike;Jump Rope;Walking;Chair Squat;Single Leg Glute Bridge;Donkey Kick;Sliding Leg Curl;Reverse Crunch;Jumping Jack""",
         ),
         BodyPart.GROIN to load(
             """Hip Adduction Machine;Hip Abduction Machine;Sumo Deadlift;$LUNGES;Squat;Front Squat;Box Jump;Goblet Squat;Kettlebell Swing;Burpee
-            Mountain Climber;Hanging Leg Raise;$OLYMPIC""",
+            Mountain Climber;Hanging Leg Raise;$OLYMPIC;Jump Squat;High Knees;Jumping Jack""",
             """Leg Press;Belt Squat;Hack Squat;Pendulum Squat;Smith Machine Squat;Bodyweight Squat;Wall Sit;Glute Bridge;Hip Thrust;Hip Thrust Machine
             Cable Kickback;Cable Pull Through;Deadlift;Trap Bar Deadlift;Romanian Deadlift;Lying Leg Raise;V-Up;L-Sit;Sit-Up;Turkish Get-Up;Sled Push
-            Stationary Bike;Elliptical;Treadmill;Rowing Machine;Stair Climber;Assault Bike;Jump Rope;Swimming""",
+            Stationary Bike;Elliptical;Treadmill;Rowing Machine;Stair Climber;Assault Bike;Jump Rope;Swimming;Chair Squat;Single Leg Glute Bridge;Donkey Kick;Flutter Kicks;Reverse Crunch""",
         ),
         BodyPart.KNEE to load(
             """Squat;Front Squat;Hack Squat;Pendulum Squat;Leg Extension;$LUNGES;Sissy Squat;Box Jump;Thruster;Power Clean;Clean and Jerk;Snatch
-            Burpee;Nordic Curl;Jump Rope;Treadmill;Stair Climber""",
+            Burpee;Nordic Curl;Jump Rope;Treadmill;Stair Climber;Jump Squat;High Knees;Jumping Jack""",
             """Belt Squat;Leg Press;Wall Sit;Bodyweight Squat;Goblet Squat;Smith Machine Squat;Seated Leg Curl;Lying Leg Curl;Standing Leg Curl;Glute Ham Raise
             Trap Bar Deadlift;Deadlift;Sumo Deadlift;Hip Adduction Machine;Kettlebell Swing;Kettlebell Clean and Press;Kettlebell Snatch;Turkish Get-Up
-            Sled Push;Mountain Climber;Stationary Bike;Elliptical;Rowing Machine;Assault Bike""",
+            Sled Push;Mountain Climber;Stationary Bike;Elliptical;Rowing Machine;Assault Bike;Chair Squat;Sliding Leg Curl;Knee Push-Up;Donkey Kick;Bird Dog;Cat Cow""",
         ),
         BodyPart.ANKLE to load(
             """Standing Calf Raise;Seated Calf Raise;Leg Press Calf Raise;Dumbbell Calf Raise;Bodyweight Calf Raise;Tibialis Raise;$LUNGES;Sissy Squat
-            Box Jump;$OLYMPIC;Burpee;Mountain Climber;Sled Push;Jump Rope;Treadmill;Walking;Stair Climber""",
+            Box Jump;$OLYMPIC;Burpee;Mountain Climber;Sled Push;Jump Rope;Treadmill;Walking;Stair Climber;Jump Squat;High Knees;Jumping Jack""",
             """Leg Press;Belt Squat;Hack Squat;Pendulum Squat;Smith Machine Squat;Wall Sit;Bodyweight Squat;Goblet Squat;Squat;Front Squat
-            Deadlift;Sumo Deadlift;Trap Bar Deadlift;Farmer's Walk;Kettlebell Swing;Turkish Get-Up;Stationary Bike;Elliptical;Rowing Machine;Assault Bike""",
+            Deadlift;Sumo Deadlift;Trap Bar Deadlift;Farmer's Walk;Kettlebell Swing;Turkish Get-Up;Stationary Bike;Elliptical;Rowing Machine;Assault Bike;Chair Squat""",
         ),
         // A strained muscle: its own exercises rest, and lifts where it helps are kept light.
         BodyPart.CHEST to load(
             "$DIPS;Close Grip Bench Press;Diamond Push-Up;Dumbbell Pullover;Muscle-Up;Burpee",
-            "Landmine Press;$SHOULDER_PRESSES;Front Raise;Pike Push-Up;Handstand Push-Up;Clean and Jerk;Thruster;Swimming;Battle Ropes", Muscle.CHEST,
+            "Landmine Press;$SHOULDER_PRESSES;Front Raise;Pike Push-Up;Handstand Push-Up;Clean and Jerk;Thruster;Swimming;Battle Ropes;Superman;Shoulder Tap", Muscle.CHEST,
         ),
         BodyPart.ABS to load(
-            "Kettlebell Swing;Medicine Ball Slam;Muscle-Up;Burpee;Turkish Get-Up;$OLYMPIC",
-            "$HINGES;Squat;Front Squat;Overhead Press;Push Press;Barbell Row;T-Bar Row;Pull-Up;Chin-Up;Push-Up;Farmer's Walk;Rowing Machine;Ski Erg;Sled Push", Muscle.CORE,
+            "Kettlebell Swing;Medicine Ball Slam;Muscle-Up;Burpee;Turkish Get-Up;$OLYMPIC;High Knees",
+            "$HINGES;Squat;Front Squat;Overhead Press;Push Press;Barbell Row;T-Bar Row;Pull-Up;Chin-Up;Push-Up;Farmer's Walk;Rowing Machine;Ski Erg;Sled Push;Superman;Bird Dog;Jumping Jack;Jump Squat", Muscle.CORE,
         ),
         BodyPart.GLUTE to load(
-            "$HINGES;$LUNGES;Squat;Front Squat;Back Extension;Kettlebell Swing;Box Jump;$OLYMPIC",
-            "Leg Press;Belt Squat;Hack Squat;Pendulum Squat;Smith Machine Squat;Goblet Squat;Bodyweight Squat;Trap Bar Deadlift;Glute Ham Raise;Sled Push;Stair Climber;Treadmill;Rowing Machine;Burpee",
+            "$HINGES;$LUNGES;Squat;Front Squat;Back Extension;Kettlebell Swing;Box Jump;$OLYMPIC;Jump Squat;Superman",
+            "Leg Press;Belt Squat;Hack Squat;Pendulum Squat;Smith Machine Squat;Goblet Squat;Bodyweight Squat;Trap Bar Deadlift;Glute Ham Raise;Sled Push;Stair Climber;Treadmill;Rowing Machine;Burpee;Chair Squat;Sliding Leg Curl;High Knees;Bird Dog",
             Muscle.GLUTES,
         ),
         BodyPart.THIGH to load(
-            "$OLYMPIC;Burpee;Sled Push;Stair Climber",
-            "Trap Bar Deadlift;Deadlift;Sumo Deadlift;Stationary Bike;Elliptical;Treadmill;Rowing Machine;Assault Bike;Jump Rope;Hanging Leg Raise;Lying Leg Raise;Mountain Climber;Turkish Get-Up",
+            "$OLYMPIC;Burpee;Sled Push;Stair Climber;High Knees",
+            "Trap Bar Deadlift;Deadlift;Sumo Deadlift;Stationary Bike;Elliptical;Treadmill;Rowing Machine;Assault Bike;Jump Rope;Hanging Leg Raise;Lying Leg Raise;Mountain Climber;Turkish Get-Up;Jumping Jack;Flutter Kicks",
             Muscle.QUADS,
         ),
         BodyPart.HAMSTRING to load(
-            "$HINGES;Trap Bar Deadlift;Kettlebell Swing;Cable Pull Through;Box Jump;Treadmill;$OLYMPIC",
-            "Belt Squat;Leg Press;Hack Squat;Squat;Front Squat;$LUNGES;Glute Bridge;Hip Thrust Machine;Hip Thrust;Back Extension;Barbell Row;T-Bar Row;Burpee;Sled Push;Stationary Bike;Rowing Machine;Stair Climber;Assault Bike;Jump Rope",
+            "$HINGES;Trap Bar Deadlift;Kettlebell Swing;Cable Pull Through;Box Jump;Treadmill;$OLYMPIC;Jump Squat;High Knees",
+            "Belt Squat;Leg Press;Hack Squat;Squat;Front Squat;$LUNGES;Glute Bridge;Hip Thrust Machine;Hip Thrust;Back Extension;Barbell Row;T-Bar Row;Burpee;Sled Push;Stationary Bike;Rowing Machine;Stair Climber;Assault Bike;Jump Rope;Chair Squat;Single Leg Glute Bridge;Jumping Jack;Superman",
             Muscle.HAMSTRINGS,
         ),
         BodyPart.CALF to load(
-            "Box Jump;Jump Rope;Treadmill;Stair Climber;Sled Push;Burpee",
-            "$LUNGES;$OLYMPIC;Walking;Elliptical;Rowing Machine;Assault Bike;Mountain Climber;Farmer's Walk;Bodyweight Squat;Sissy Squat", Muscle.CALVES,
+            "Box Jump;Jump Rope;Treadmill;Stair Climber;Sled Push;Burpee;Jump Squat;High Knees;Jumping Jack",
+            "$LUNGES;$OLYMPIC;Walking;Elliptical;Rowing Machine;Assault Bike;Mountain Climber;Farmer's Walk;Bodyweight Squat;Sissy Squat;Chair Squat", Muscle.CALVES,
         ),
         BodyPart.BICEPS to load(
             "Chin-Up;Pull-Up;Muscle-Up;Reverse Curl",
@@ -208,7 +208,7 @@ object Injuries {
         ),
         BodyPart.TRICEPS to load(
             "Chest Dip;Muscle-Up;Handstand Push-Up;Pike Push-Up",
-            "$PRESSES;$SHOULDER_PRESSES;Close Neutral Press;Push-Up;Incline Push-Up;Landmine Press;Clean and Jerk;Thruster;Kettlebell Clean and Press;Burpee;Ski Erg", Muscle.TRICEPS,
+            "$PRESSES;$SHOULDER_PRESSES;Close Neutral Press;Push-Up;Incline Push-Up;Landmine Press;Clean and Jerk;Thruster;Kettlebell Clean and Press;Burpee;Ski Erg;Knee Push-Up;Wall Push-Up;Shoulder Tap", Muscle.TRICEPS,
         ),
         BodyPart.FOREARM to load(
             "Zottman Curl;Hammer Curl;Rope Hammer Curl;Pull-Up;Muscle-Up;Battle Ropes;$OLYMPIC",
@@ -254,7 +254,7 @@ object Injuries {
     )
 
     /** Too demanding to hand to somebody who is hurt, unless they already do them. */
-    private val hard = names("Nordic Curl;Glute Ham Raise;Sissy Squat;Pistol Squat;Muscle-Up;Handstand Push-Up;Pike Push-Up;L-Sit;Hollow Hold;Inverted Row;Dead Hang").toSet()
+    private val hard = names("Nordic Curl;Glute Ham Raise;Sissy Squat;Pistol Squat;Jump Squat;Muscle-Up;Handstand Push-Up;Pike Push-Up;L-Sit;Hollow Hold;Inverted Row;Dead Hang").toSet()
 
     /** Up to three gentler exercises: same muscle first, then something else that leaves the injury alone. */
     fun alternatives(e: Exercise, all: List<Exercise>, injuries: List<Injury>, used: Set<String>): List<Exercise> {

@@ -28,6 +28,7 @@ import com.nexoworko.app.data.ExerciseRest
 import com.nexoworko.app.data.Goal
 import com.nexoworko.app.data.GymDao
 import com.nexoworko.app.data.BodyGoal
+import com.nexoworko.app.data.HowTos
 import com.nexoworko.app.data.Measure
 import com.nexoworko.app.data.Measurement
 import com.nexoworko.app.calendar.Agenda
@@ -222,6 +223,8 @@ data class WorkoutUi(
     val sore: String? = null,
     /** A screen the user asked for with one of their own commands. */
     val open: Target? = null,
+    /** An exercise the user asked how to do. */
+    val how: String? = null,
     /** An own command that ends or removes something waits here for a yes. */
     val confirm: Command? = null,
     /** Words nobody understood, offered as a new command. */
@@ -427,6 +430,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isNotEmpty()) viewModelScope.launch { dao.insert(PainNote(0, exerciseId, clean, System.currentTimeMillis())) }
     }
 
+    fun howShown() = ui.update { it.copy(how = null) }
     fun injuriesShown() = ui.update { it.copy(showInjuries = false) }
     fun deleteInjury(id: Long) { viewModelScope.launch { dao.deleteInjury(id) } }
     fun addInjury(part: BodyPart, side: String) {
@@ -1029,7 +1033,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun run(c: Command, text: String) {
         val d = data.value
         // An own command can point at an exercise that has been removed since.
-        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; is Command.AskGoal -> c.exerciseId; is Command.SetGoal -> c.target.exerciseId; else -> null }
+        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; is Command.AskGoal -> c.exerciseId; is Command.HowTo -> c.exerciseId; is Command.SetGoal -> c.target.exerciseId; else -> null }
         if (wanted != null && wanted !in d.exerciseById) return feedback("That exercise is gone. Change the command", problem = true, speak = true)
         when (c) {
             Command.Missing -> feedback("Pick an exercise first", problem = true, speak = true)
@@ -1057,6 +1061,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 if (ui.value.exerciseId != c.exerciseId) select(c.exerciseId)
                 ui.update { it.copy(draft = c, weight = c.weightKg ?: it.weight, reps = c.reps ?: it.reps) }
                 feedback(if (c.reps == null) "${Units.mass(c.weightKg ?: 0.0)}. How many reps?" else "${c.reps} reps. What weight?", speak = true)
+            }
+            is Command.HowTo -> {
+                endHandsFree()
+                ui.update { it.copy(how = c.exerciseId) }
+                val how = HowTos.all[c.exerciseId]
+                feedback(d.exerciseById.getValue(c.exerciseId).name, speak = true, spoken = how?.steps?.joinToString(" ") ?: "I have no explanation for your own exercises")
             }
             is Command.AskLast -> answerLast(d, d.exerciseById.getValue(c.exerciseId))
             is Command.AskBest -> answerBest(d, d.exerciseById.getValue(c.exerciseId))
