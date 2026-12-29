@@ -57,6 +57,12 @@ object Quotes {
         Is she a rocket? She's a total rocket.|Reilly & Jonesy|Letterkenny
     """.trimIndent().lines().map { line -> line.split("|").let { Quote(it[0], it[1], it[2]) } }
 
+    /** The ones that suit a new record. */
+    val forRecords: List<Quote> = listOf(
+        "Never lose again.", "You're such a fucking beauty.", "This team will never lose again.", "The b'ys are buzzin'.", "Set the fucking tone!",
+        "Give your balls a tug!", "Wheel, snipe, celly, boys!", "Ferda!", "Dirty fucking dangles, boys!", "Big city slams, boys!",
+    ).map { text -> all.first { it.text == text } }
+
     /** Same quote all day. Every quote appears once before any repeats; [skip] is how many times the user asked for another. */
     fun forDay(day: LocalDate, skip: Int = 0): Quote {
         val n = day.toEpochDay()

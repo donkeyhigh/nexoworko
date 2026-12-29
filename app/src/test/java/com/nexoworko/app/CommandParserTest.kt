@@ -116,6 +116,35 @@ class CommandParserTest {
         listOf("80 kilos", "undo", "next exercise", "squat").forEach { assertFalse(it, parser.parse(it, bench).endsHandsFree) }
     }
 
+    @Test fun `supersets, rests, pain and body weight`() {
+        assertEquals(Command.Superset("bench-press", "barbell-row"), parser.parse("superset with barbell row", bench))
+        assertEquals(Command.Superset("squat", "lying-leg-curl"), parser.parse("super set squat and leg curl"))
+        assertEquals(Command.Superset("lying-leg-curl", "squat"), parser.parse("superset leg curl and squat"))
+        assertEquals(Command.Superset("bench-press", "barbell-curl"), parser.parse("superset bench press and barbell curl"))
+        assertEquals(Command.EndSuperset, parser.parse("stop superset", bench))
+        assertEquals(Command.Unclear, parser.parse("superset with bench press", bench))
+        assertEquals(Command.RestAlways(180), parser.parse("always rest 3 minutes", bench))
+        assertEquals(Command.Rest(180), parser.parse("rest 3 minutes", bench))
+        assertEquals(Command.Pain("Left shoulder hurts"), parser.parse("my left shoulder hurts", bench))
+        assertEquals(Command.Pain("Pain in lower back"), parser.parse("I have a pain in lower back", bench))
+        assertEquals(Command.PainGone, parser.parse("shoulder doesn't hurt anymore", bench))
+        assertEquals(Command.BodyWeight(82.5), parser.parse("I weigh 82.5 kilos", bench))
+        assertEquals(Command.BodyWeight(81.6), parser.parse("body weight 180 pounds", bench))
+        // None of this may take over ordinary sets.
+        assertTrue(parser.parse("back extension 12 reps") is Command.Log)
+        assertTrue(parser.parse("bodyweight squat 20 reps") is Command.Log)
+        assertTrue(parser.parse("80 kilos 8 reps", bench) is Command.Log)
+    }
+
+    @Test fun `supersets, pain and body weight in norwegian`() {
+        val no = CommandParser(Catalog.builtIn, norwegian = true)
+        assertEquals(Command.Superset("bench-press", "barbell-row"), no.parse("supersett med stangroing", bench))
+        assertEquals(Command.Pain("Pain in left shoulder"), no.parse("jeg har vondt i venstre skulder", bench))
+        assertEquals(Command.Pain("Right knee hurts"), no.parse("høyre kne gjør vondt", bench))
+        assertEquals(Command.BodyWeight(82.0), no.parse("jeg veier 82 kilo", bench))
+        assertEquals(Command.RestAlways(120), no.parse("alltid pause 2 minutter", bench))
+    }
+
     @Test fun `refuses to guess`() {
         listOf(
             "purple machine thing 80 for 8", "80 for 8 on the wobbly board", "bench 80 for 8 squat 100 for 5",

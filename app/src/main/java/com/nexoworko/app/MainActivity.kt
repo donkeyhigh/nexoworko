@@ -78,6 +78,7 @@ sealed interface Screen {
     data object Progress : Screen
     data object Workout : Screen
     data object Picker : Screen
+    data object SupersetPicker : Screen
     data object Settings : Screen
     data class Detail(val id: String) : Screen
     data class SessionView(val id: Long) : Screen
@@ -205,15 +206,16 @@ class MainActivity : ComponentActivity() {
                         Screen.Home -> HomeScreen(vm, data, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Settings) })
                         Screen.Calendar -> CalendarScreen(data, settings) { go(Screen.SessionView(it)) }
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null) { go(Screen.Detail(it)) }
-                        Screen.Progress -> StatsScreen(data) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, ::mic, back)
+                        Screen.Progress -> StatsScreen(vm, data) { go(Screen.Detail(it)) }
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, ::mic, back)
                         Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
+                        Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
                         Screen.Settings -> SettingsScreen(vm, settings, back, ::notifications)
-                        is Screen.Detail -> ExerciseDetailScreen(data, screen.id, back) { go(Screen.SessionView(it)) }
+                        is Screen.Detail -> ExerciseDetailScreen(vm, data, screen.id, back) { go(Screen.SessionView(it)) }
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
                     }
                 }
-                if (screen != Screen.Workout && screen != Screen.Picker) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
+                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }

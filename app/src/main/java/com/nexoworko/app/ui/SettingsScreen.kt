@@ -111,6 +111,8 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
             Panel { SmallStepper(if (s.inactivityDays == 0) "Off" else "${s.inactivityDays} days", "nudge me after a break of", { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays - 1).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(inactivityDays = (it.inactivityDays + 1).coerceAtMost(30)) } }) }
         }
 
+        ToggleTile("Weekly report", s.weeklyReport, { on -> vm.changeSettings { it.copy(weeklyReport = on) }; if (on) onNeedNotifications() }, sub = "Sunday at 18:00")
+
         Heading("AI")
         Text("Plain phrases are read by the app itself. If that fails, your words and a short recent log go to Gemini, then to the backup. Turning speech into text is done by Android's own speech service.", fontSize = 16.sp, color = Muted)
         val hasGemini = remember(keysChanged) { vm.hasGeminiKey() }

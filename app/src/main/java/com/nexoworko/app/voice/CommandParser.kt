@@ -22,6 +22,13 @@ sealed interface Command {
     data class AskBest(val exerciseId: String) : Command
     data class Fasted(val on: Boolean) : Command
     data class Rest(val seconds: Int) : Command
+    /** The rest to use after this exercise from now on. */
+    data class RestAlways(val seconds: Int) : Command
+    data class Superset(val first: String, val second: String) : Command
+    data object EndSuperset : Command
+    data class Pain(val text: String) : Command
+    data object PainGone : Command
+    data class BodyWeight(val kg: Double) : Command
     data object Same : Command
     data object Undo : Command
     data object Next : Command
@@ -96,6 +103,25 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
 
     private fun control(w: List<String>, ctx: ParseContext): Command? {
         val s = w.joinToString(" ")
+        if ("superset" in w) {
+            if (w.any { it in setOf("stop", "end", "no", "finish", "cancel", "done") }) return Command.EndSuperset
+            val first = matchExercise(stemAll(w)) ?: return Command.Unclear
+            val second = matchExercise(stemAll(w).filterIndexed { i, _ -> i !in first.second })
+            val pair = if (second == null) listOfNotNull(ctx.exerciseId, first.first.id)
+            else listOf(first, second).let { if (second.second.first < first.second.first) it.reversed() else it }.map { it.first.id }
+            return if (pair.size == 2 && pair[0] != pair[1]) Command.Superset(pair[0], pair[1]) else Command.Unclear
+        }
+        if (w.size <= 10 && w.any { it in PAIN } && w.any { it in BODY } && w.none { it.toDoubleOrNull() != null }) {
+            return if (w.any { it in PAIN_GONE }) Command.PainGone
+            else Command.Pain(w.dropWhile { it in setOf("my", "the", "i", "have", "got", "a") }.joinToString(" ").replaceFirstChar(Char::uppercase))
+        }
+        Regex("(?:(?:my )?bodyweight|my weight|i weigh(?: in at)?)(?: is| today| now| at)* (\\d+(?:\\.\\d+)?)(?: (kg|lb))?(?: today| now)?").matchEntire(s)?.let {
+            val kg = it.groupValues[1].toDouble() * if (it.groupValues[2] == "lb") 0.45359237 else 1.0
+            return if (kg in 30.0..300.0) Command.BodyWeight(Math.round(kg * 10) / 10.0) else Command.Unclear
+        }
+        Regex("always rest(?: for)? (\\d+)(?: (sec|min))?").matchEntire(s)?.let {
+            return Command.RestAlways(it.groupValues[1].toInt().let { n -> if (it.groupValues[2] == "min") n * 60 else n }.coerceIn(10, 900))
+        }
         val question = w.first() in setOf("what", "whats", "how", "when", "show", "tell")
         if (question) {
             val exercise = matchExercise(stemAll(w))?.first?.id ?: ctx.exerciseId ?: return Command.Unclear
@@ -270,6 +296,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         private val WEIGHT_PREPS = setOf("at", "with", "plus", "using")
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
+        private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching")
+        private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped", "better")
+        private val BODY = setOf(
+            "shoulder", "shoulders", "knee", "knees", "back", "elbow", "elbows", "wrist", "wrists", "hip", "hips", "neck", "ankle", "ankles",
+            "chest", "hamstring", "hamstrings", "quad", "quads", "calf", "calves", "bicep", "biceps", "tricep", "triceps", "forearm", "forearms",
+            "groin", "foot", "hand", "hands", "leg", "legs", "arm", "arms", "glute", "glutes", "rib", "ribs", "thigh", "abs",
+        )
         private val FILLER = setOf(
             "and", "a", "the", "i", "did", "do", "just", "got", "done", "log", "add", "my", "each", "per", "hand", "side", "arm",
             "on", "in", "to", "now", "set", "ok", "okay", "um", "uh", "warmup", "was", "it", "please", "today", "exercise", "start",
@@ -312,6 +345,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
                 .replace("’", "'").replace("'", "")
                 .replace(Regex("\\bwarm(ing)?[ -]?up\\b"), "warmup")
                 .replace(Regex("\\bbody weight\\b"), "bodyweight")
+                .replace(Regex("\\bsuper[ -]?sets?\\b"), "superset")
                 .replace(Regex("(\\d+)[.,]000\\b(?=\\s*(m|met))"), "$1000")
                 .replace(Regex("(\\d),(\\d)"), "$1.$2")
                 .replace(Regex("(\\d):(\\d\\d)\\b"), "$1 min $2 sec")

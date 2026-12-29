@@ -165,6 +165,43 @@ object Stats {
         return latest
     }
 
+    /** Every set heavier than all earlier ones of its exercise, from [from] on. One per exercise, the heaviest. */
+    fun recordsSince(sets: List<SetEntry>, from: LocalDate): List<SetEntry> {
+        val best = mutableMapOf<String, Double>()
+        val found = linkedMapOf<String, SetEntry>()
+        for (s in sets) {
+            if (s.warmup || s.weightKg <= 0 || s.reps < 1) continue
+            val old = best[s.exerciseId]
+            if (old != null && s.weightKg > old && !s.createdAt.toDate().isBefore(from)) found[s.exerciseId] = s
+            if (old == null || s.weightKg > old) best[s.exerciseId] = s.weightKg
+        }
+        return found.values.toList()
+    }
+
+    /** Muscles trained in the four weeks before this one, but not this week. */
+    fun forgotten(sets: List<SetEntry>, muscleOf: (String) -> Muscle?, today: LocalDate): List<Muscle> {
+        val week = today.weekStart()
+        fun muscles(from: LocalDate, until: LocalDate) = sets.filter { !it.warmup && it.createdAt.toDate().let { d -> d >= from && d < until } }
+            .mapNotNull { muscleOf(it.exerciseId) }.toSet()
+        return (muscles(week.minusWeeks(4), week) - muscles(week, week.plusWeeks(1)) - setOf(Muscle.CARDIO, Muscle.FULL_BODY)).sorted()
+    }
+
+    /** Title and text of the Sunday report. Null when nothing was ever logged. */
+    fun weekReport(sets: List<SetEntry>, exercises: Map<String, Exercise>, today: LocalDate): Pair<String, String>? {
+        if (sets.isEmpty()) return null
+        val (before, now) = weekly(sets, { exercises[it]?.loadFactor ?: 1 }, today, 2)
+        if (now.sessions == 0) return "No workouts this week" to "A short one today still counts."
+        val change = (now.volume - before.volume).roundToInt()
+        val records = recordsSince(sets, today.weekStart()).mapNotNull { exercises[it.exerciseId]?.name }
+        val forgotten = forgotten(sets, { exercises[it]?.muscle }, today)
+        val text = listOfNotNull(
+            "${now.volume.roundToInt()} kg lifted" + if (before.volume > 0) ", ${change.toDouble().signed()} kg vs last week." else ".",
+            records.takeIf { it.isNotEmpty() }?.let { "New records: ${it.joinToString(", ")}." },
+            forgotten.takeIf { it.isNotEmpty() }?.let { "Not trained this week: ${it.joinToString(", ") { m -> m.label.lowercase() }}." },
+        ).joinToString(" ")
+        return "Your week: ${now.sessions} workout${if (now.sessions == 1) "" else "s"}" to text
+    }
+
     /** Suggests a heavier weight once every working set of the last session reached ten reps. */
     fun suggestWeight(last: SessionSummary?, exercise: Exercise): Double? {
         if (exercise.kind != Kind.WEIGHT) return null

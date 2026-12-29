@@ -21,6 +21,16 @@ object Norwegian {
         "jeg er ferdig" to "finish workout", "ferdig med okten" to "finish workout", "ferdig med okta" to "finish workout",
         "jeg er fastende" to "fasted", "jeg faster" to "fasted", "ikke fastende" to "not fasted", "jeg er ikke fastende" to "not fasted",
         "fastende" to "fasted", "pause" to "rest", "hvil" to "rest",
+        "alltid pause" to "always rest", "alltid hvil" to "always rest", "supersett med" to "superset with", "supersett" to "superset",
+        "avslutt supersett" to "end superset", "stopp supersett" to "end superset",
+        "jeg veier" to "i weigh", "kroppsvekt" to "bodyweight", "kroppsvekten min er" to "my bodyweight is", "vekten min er" to "my weight is",
+        // Pain
+        "vondt i" to "pain in", "jeg har vondt i" to "pain in", "gjor vondt" to "hurts", "gjor ikke vondt" to "doesnt hurt",
+        "ikke vondt i" to "no pain in", "ikke lenger vondt i" to "no pain in", "venstre" to "left", "hoyre" to "right",
+        "skulder" to "shoulder", "skulderen" to "shoulder", "kne" to "knee", "kneet" to "knee", "rygg" to "back", "ryggen" to "back",
+        "korsrygg" to "lower back", "korsryggen" to "lower back", "albue" to "elbow", "albuen" to "elbow", "handledd" to "wrist",
+        "handleddet" to "wrist", "hofte" to "hip", "hofta" to "hip", "hoften" to "hip", "nakke" to "neck", "nakken" to "neck",
+        "ankel" to "ankle", "ankelen" to "ankle",
         // Units and small words
         "repetisjoner" to "reps", "repetisjon" to "reps", "repsa" to "reps", "ganger" to "times",
         "sett" to "sets", "serier" to "sets", "serie" to "sets",

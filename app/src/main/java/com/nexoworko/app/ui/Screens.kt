@@ -40,6 +40,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -233,8 +236,10 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             }
         }
         if (searching) item {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().height(72.dp), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, color = Ink),
+                query, { query = it }, Modifier.fillMaxWidth().height(72.dp).focusRequester(focus), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, color = Ink),
                 placeholder = { Text("Exercise or muscle", fontSize = 20.sp) }, shape = RoundedCornerShape(20.dp),
                 trailingIcon = { if (query.isNotEmpty()) IconTile(Icons.Filled.Close, "Clear", { query = "" }, color = Color.Transparent) },
             )
@@ -316,7 +321,7 @@ fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifier, onCl
 // ---- One exercise ----------------------------------------------------------------------------------------------------
 
 @Composable
-fun ExerciseDetailScreen(data: GymData, id: String, onBack: () -> Unit, onSession: (Long) -> Unit) {
+fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: () -> Unit, onSession: (Long) -> Unit) {
     val e = data.exerciseById[id] ?: return
     val history = remember(data, id) { data.history(e) }
     val sets = data.setsByExercise[id].orEmpty()
@@ -325,6 +330,35 @@ fun ExerciseDetailScreen(data: GymData, id: String, onBack: () -> Unit, onSessio
     Page {
         item { Title(e.name, onBack) }
         item { Text("${e.muscle.label} · ${e.equipment.label}" + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
+        item {
+            var resting by remember { mutableStateOf(false) }
+            var noting by remember { mutableStateOf(false) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                data.pain.filter { it.exerciseId == id }.forEach { n ->
+                    RowCard({}) {
+                        Column(Modifier.weight(1f)) {
+                            Text(n.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Warm)
+                            Text(n.createdAt.toDate().pretty(), fontSize = 15.sp, color = Muted)
+                        }
+                        IconTile(Icons.Filled.Delete, "Delete note", { vm.deletePain(n.id) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (e.kind != Kind.CARDIO) BigButton("REST ${formatSeconds(vm.restFor(id))}", { resting = true }, Modifier.weight(1f), fontSize = 17.sp, sub = if (id in data.rests) "own rest" else "common rest")
+                    BigButton("PAIN NOTE", { noting = true }, Modifier.weight(1f), fontSize = 17.sp, sub = "for next time")
+                }
+            }
+            if (resting) RestDialog(vm, data, e) { resting = false }
+            if (noting) {
+                var text by remember { mutableStateOf("") }
+                AlertDialog(
+                    onDismissRequest = { noting = false },
+                    title = { Text("What hurts?", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+                    text = { OutlinedTextField(text, { text = it.take(120) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 20.sp, color = Ink)) },
+                    confirmButton = { BigButton("SAVE", { vm.addPain(id, text); noting = false }, Modifier.fillMaxWidth(), color = Accent) },
+                )
+            }
+        }
         if (history.isEmpty()) {
             item { Panel { Text("Nothing logged yet", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Your records, weekly averages and progress show up here.", fontSize = 17.sp, color = Muted) } }
             return@Page
@@ -595,11 +629,12 @@ fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Uni
 // ---- Stats -----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun StatsScreen(data: GymData, onExercise: (String) -> Unit) {
+fun StatsScreen(vm: GymViewModel, data: GymData, onExercise: (String) -> Unit) {
     val today = LocalDate.now()
     val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 8) }
     Page {
         item { Title("Progress") }
+        item { BodyWeightPanel(vm, data) }
         if (data.sets.isEmpty()) {
             item { Panel { Icon(Icons.Filled.FitnessCenter, null, Modifier.size(48.dp), tint = Accent); Text("Log a workout to see your progress", fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
             return@Page
@@ -611,6 +646,10 @@ fun StatsScreen(data: GymData, onExercise: (String) -> Unit) {
                 Compare("Workouts", "${now.sessions}", (now.sessions - last.sessions).toDouble())
                 Compare("Sets", "${now.sets}", (now.sets - last.sets).toDouble())
                 Compare("Kilos lifted", kilos(now.volume), (now.volume - last.volume).roundToInt().toDouble())
+                val records = remember(data, today) { Stats.recordsSince(data.sets, today.weekStart()).mapNotNull { data.exerciseById[it.exerciseId]?.name } }
+                if (records.isNotEmpty()) Text("New records: ${records.joinToString(", ")}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
+                val forgotten = remember(data, today) { Stats.forgotten(data.sets, { data.exerciseById[it]?.muscle }, today) }
+                if (forgotten.isNotEmpty()) Text("Not trained yet: ${forgotten.joinToString(", ") { it.label.lowercase() }}", fontSize = 16.sp, color = Warm)
             }
         }
         item {
@@ -650,6 +689,52 @@ fun StatsScreen(data: GymData, onExercise: (String) -> Unit) {
         }
         item { Heading("Your lifts") }
         items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+    }
+}
+
+/** Body weight over time, and how the big lifts compare with it. */
+@Composable
+private fun BodyWeightPanel(vm: GymViewModel, data: GymData) {
+    var adding by remember { mutableStateOf(false) }
+    val latest = data.bodyWeights.lastOrNull()
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Body weight", fontSize = 17.sp, color = Muted)
+                Text(latest?.let { "${it.kg.trim()} kg" } ?: "Say \"I weigh 80 kilos\"", fontSize = if (latest == null) 18.sp else 30.sp, fontWeight = FontWeight.Black)
+                data.bodyWeights.firstOrNull { it.createdAt >= System.currentTimeMillis() - 30L * 86_400_000 }?.takeIf { it != latest }?.let {
+                    Text("${(((latest!!.kg - it.kg) * 10).roundToInt() / 10.0).signed()} kg in 30 days", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            IconTile(Icons.Filled.Add, "Add body weight", { adding = true })
+        }
+        if (data.bodyWeights.size > 1) LineChart(data.bodyWeights.takeLast(30).map { it.createdAt.toDate() to it.kg })
+        if (latest != null) {
+            val lifts = remember(data) {
+                listOf("bench-press", "squat", "deadlift", "overhead-press").mapNotNull { id ->
+                    data.setsByExercise[id].orEmpty().filter { !it.warmup }.maxOfOrNull(Stats::oneRepMax)?.takeIf { it > 0 }?.let { data.exerciseById[id]?.name to it / latest.kg }
+                }
+            }
+            if (lifts.isNotEmpty()) Text("Estimated 1 rep max against body weight", Modifier.padding(top = 8.dp), fontSize = 15.sp, color = Muted)
+            lifts.forEach { (name, ratio) ->
+                Row { Text(name.orEmpty(), Modifier.weight(1f), fontSize = 18.sp); Text("%.2f ×".format(Locale.US, ratio), fontSize = 19.sp, fontWeight = FontWeight.Black, color = Accent) }
+            }
+        }
+    }
+    if (adding) {
+        var kg by remember { mutableDoubleStateOf(latest?.kg ?: 80.0) }
+        fun step(by: Double) { kg = ((kg + by).coerceIn(30.0, 300.0) * 10).roundToInt() / 10.0 }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Body weight today", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SmallStepper("${kg.trim()} kg", "steps of 1 kg", { step(-1.0) }, { step(1.0) })
+                    SmallStepper("", "steps of 0.1 kg", { step(-0.1) }, { step(0.1) })
+                }
+            },
+            confirmButton = { BigButton("SAVE", { vm.setBodyWeight(kg); adding = false }, Modifier.fillMaxWidth(), color = Accent) },
+        )
     }
 }
 

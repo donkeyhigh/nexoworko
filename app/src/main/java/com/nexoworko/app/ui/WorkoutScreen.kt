@@ -33,11 +33,14 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import com.nexoworko.app.data.toDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,14 +81,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
-    var buttons by rememberSaveable { mutableStateOf(false) }
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
     val exercise = ui.exerciseId?.let { data.exerciseById[it] }
+    val buttons = ui.buttons && exercise != null
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (ui.restEndsAt != null) RestBar(ui, vm)
+        if (ui.restEndsAt != null) RestBar(ui, vm, data, exercise)
         else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val fasted = session?.fasted == true
             BigButton(
@@ -96,7 +98,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
             BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)
         }
 
-        ExerciseCard(data, exercise, onPick)
+        ExerciseCard(data, exercise, onPick) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
         Feedback(ui)
 
         if (buttons && exercise != null) {
@@ -123,13 +125,13 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val b = Modifier.weight(1f)
             if (buttons) {
-                BigButton("VOICE", { buttons = false }, b, icon = Icons.Filled.Mic, height = 72.dp, fontSize = 15.sp, stacked = true)
+                BigButton("VOICE", { vm.setButtons(false) }, b, icon = Icons.Filled.Mic, height = 72.dp, fontSize = 15.sp, stacked = true)
                 BigButton("UNDO", vm::undo, b, icon = Icons.AutoMirrored.Filled.Undo, height = 72.dp, fontSize = 15.sp, stacked = true)
             } else {
-                BigButton("BUTTONS", { buttons = true }, b, icon = Icons.Filled.TouchApp, height = 72.dp, fontSize = 17.sp, enabled = exercise != null)
+                BigButton("BUTTONS", { vm.setButtons(true); if (exercise == null) onPick() }, b, icon = Icons.Filled.TouchApp, height = 72.dp, fontSize = 16.sp)
             }
             if (ui.plan != null) BigButton("NEXT", vm::nextExercise, b, icon = Icons.Filled.SkipNext, height = 72.dp, fontSize = if (buttons) 15.sp else 17.sp, stacked = buttons)
-            else BigButton("SWITCH", onPick, b, icon = Icons.Filled.SwapHoriz, height = 72.dp, fontSize = if (buttons) 15.sp else 17.sp, stacked = buttons)
+            else BigButton("EXERCISES", onPick, b, icon = Icons.AutoMirrored.Filled.List, height = 72.dp, fontSize = if (buttons) 14.sp else 16.sp, stacked = buttons)
         }
     }
 
@@ -145,9 +147,9 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
 }
 
 @Composable
-private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit) {
+private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit, onSuperset: () -> Unit) = Box {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).heightIn(min = 136.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).heightIn(min = 158.dp)
             .clickable(role = Role.Button, onClickLabel = "Change exercise", onClick = onPick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
@@ -156,18 +158,21 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit)
             Text("or just say it: \"bench press 80 kilos 8 reps\"", fontSize = 17.sp, color = Muted)
             return@Column
         }
+        val beside = Modifier.padding(end = 62.dp)
+        data.partner(exercise.id)?.let { Text("Superset with ${it.name}", beside, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Cool, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         val history = remember(data, exercise.id) { data.history(exercise) }
         val today = history.firstOrNull { it.sessionId == data.active?.id }
         val before = history.firstOrNull { it.sessionId != data.active?.id }
-        Text(exercise.name, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(exercise.name, beside, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val last = before?.sets?.filter { !it.warmup }?.joinToString("  ") { it.describe(exercise.kind).replace(" kg × ", "×") }
-        Text(if (last.isNullOrEmpty()) "First time" else "Last: $last", fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (last.isNullOrEmpty()) "First time" else "Last: $last", beside, fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (today != null) {
             Text(
                 "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.describe(exercise.kind).replace(" kg × ", "×") },
                 fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (before != null && today.best != null) {
+            // At most five lines, so the buttons below stay where they are.
+            if (before != null && today.best != null && data.painOf(exercise.id) == null) {
                 val d = Stats.delta(today, before)
                 val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
                 else d.weight to "${d.weight.signed()} kg   ${d.reps.toDouble().signed()} reps"
@@ -178,6 +183,13 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit)
                 Text("Ready for ${it.trim()} kg", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             }
         }
+        data.painOf(exercise.id)?.let {
+            Text("⚠ ${it.text} · ${it.createdAt.toDate().pretty()}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Warm, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (exercise != null) {
+        val on = data.superset.isNotEmpty()
+        IconTile(if (on) Icons.Filled.LinkOff else Icons.Filled.Link, if (on) "End superset" else "Superset with another exercise", onSuperset, Modifier.align(Alignment.TopEnd).padding(6.dp), color = if (on) Cool else CardHigh, tint = if (on) OnAccent else Ink)
     }
 }
 
@@ -220,7 +232,9 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RestBar(ui: WorkoutUi, vm: GymViewModel) {
+private fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: Exercise?) {
+    var changing by remember { mutableStateOf(false) }
+    if (changing && exercise != null) RestDialog(vm, data, exercise) { changing = false }
     val end = ui.restEndsAt ?: return
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(end) {
@@ -229,13 +243,31 @@ private fun RestBar(ui: WorkoutUi, vm: GymViewModel) {
     }
     val left = ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card)) {
+        Box(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Change the rest for this exercise") { changing = true }) {
             Box(Modifier.fillMaxHeight().fillMaxWidth((left.toFloat() / ui.restTotal.coerceAtLeast(1)).coerceIn(0f, 1f)).background(Cool.copy(alpha = 0.35f)))
             Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = 24.sp, fontWeight = FontWeight.Black)
         }
         BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp)
         BigButton("SKIP", vm::skipRest, Modifier.weight(0.9f), height = 64.dp)
     }
+}
+
+/** Rest for one exercise, or the common one from Settings. */
+@Composable
+fun RestDialog(vm: GymViewModel, data: GymData, e: Exercise, onClose: () -> Unit) {
+    val own = data.rests[e.id]
+    val now = vm.restFor(e.id)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Rest after ${e.name}", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = { SmallStepper(formatSeconds(now), if (own == null) "same as in Settings" else "only this exercise", { vm.setRest(e.id, now - 15) }, { vm.setRest(e.id, now + 15) }) },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (own != null) BigButton("USE THE COMMON REST", { vm.setRest(e.id, null) }, Modifier.fillMaxWidth(), fontSize = 17.sp)
+                BigButton("DONE", onClose, Modifier.fillMaxWidth(), color = Accent)
+            }
+        },
+    )
 }
 
 @Composable

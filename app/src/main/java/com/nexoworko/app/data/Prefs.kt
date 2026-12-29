@@ -40,6 +40,7 @@ data class Settings(
     val reminderMinute: Int = 17 * 60,
     /** 0 turns the "you have been away" nudge off. */
     val inactivityDays: Int = 4,
+    val weeklyReport: Boolean = true,
     val backupUri: String? = null,
     val backupProvider: BackupProvider = BackupProvider.GROQ,
 )
@@ -66,6 +67,7 @@ class Prefs(context: Context) {
             trainingDays = p.getString("trainingDays", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.trainingDays,
             reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
             inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
+            weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
             backupUri = p.getString("backupUri", null),
             backupProvider = enum("backupProvider", d.backupProvider),
         )
@@ -85,6 +87,7 @@ class Prefs(context: Context) {
             .putString("trainingDays", s.trainingDays.sorted().joinToString(","))
             .putInt("reminderMinute", s.reminderMinute)
             .putInt("inactivityDays", s.inactivityDays)
+            .putBoolean("weeklyReport", s.weeklyReport)
             .putString("backupUri", s.backupUri)
             .putString("backupProvider", s.backupProvider.name)
             .apply()

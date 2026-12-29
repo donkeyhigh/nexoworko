@@ -13,20 +13,25 @@ import androidx.core.app.NotificationManagerCompat
 import com.nexoworko.app.App
 import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
+import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.ui.snapshot
 import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 object Alarms {
     const val REST = "rest"
     const val DAILY = "daily"
     const val WIDGETS = "widgets"
+    const val WEEKLY = "weekly"
     private const val REST_CHANNEL = "rest_timer"
     private const val REMINDER_CHANNEL = "reminders"
 
@@ -64,10 +69,18 @@ object Alarms {
     fun scheduleDaily(c: Context) {
         val s = (c.applicationContext as App).prefs.settings.value
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, DAILY))
+        c.getSystemService(AlarmManager::class.java).cancel(intent(c, WEEKLY))
+        if (s.weeklyReport) set(c, nextReport(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), WEEKLY)
         if (!s.remindersOn) return
         val time = LocalDate.now().atTime(s.reminderMinute / 60, s.reminderMinute % 60)
         val next = if (time.isAfter(LocalDateTime.now())) time else time.plusDays(1)
         set(c, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), DAILY)
+    }
+
+    /** Sunday at six in the evening. */
+    fun nextReport(now: LocalDateTime): LocalDateTime {
+        val sunday = now.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).atTime(18, 0)
+        return if (sunday.isAfter(now)) sunday else sunday.plusWeeks(1)
     }
 
     fun notify(c: Context, tag: String, title: String, text: String) {
@@ -75,7 +88,7 @@ object Alarms {
         val n = NotificationCompat.Builder(c, if (tag == REST) REST_CHANNEL else REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(c.getColor(R.color.accent))
-            .setContentTitle(title).setContentText(text)
+            .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .apply { if (tag == REST) setTimeoutAfter(120_000) }
@@ -106,6 +119,18 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.WIDGETS -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch { try { Widgets.drawAll(context) } finally { pending.finish() } }
+            }
+            Alarms.WEEKLY -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val d = app.dao.snapshot()
+                        Stats.weekReport(d.sets, d.exerciseById, LocalDate.now())?.let { Alarms.notify(context, Alarms.WEEKLY, it.first, it.second) }
+                        Alarms.scheduleDaily(context)
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
             Alarms.DAILY -> {
                 val pending = goAsync()

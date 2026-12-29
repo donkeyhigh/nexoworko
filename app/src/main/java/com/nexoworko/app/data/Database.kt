@@ -1,5 +1,6 @@
 package com.nexoworko.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -11,6 +12,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nexoworko.app.widget.Setup
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -22,6 +26,8 @@ data class Session(
     val endedAt: Long? = null,
     val fasted: Boolean = false,
     val name: String = "",
+    /** The two exercises being alternated, separated by a comma. Empty when there is no superset. */
+    @ColumnInfo(defaultValue = "") val superset: String = "",
 )
 
 @Serializable
@@ -66,6 +72,20 @@ data class VoiceNote(
     val createdAt: Long,
 )
 
+@Serializable
+@Entity(tableName = "body_weights")
+data class BodyWeight(@PrimaryKey(autoGenerate = true) val id: Long = 0, val kg: Double, val createdAt: Long)
+
+/** "Left shoulder hurts", shown the next time the exercise comes up. */
+@Serializable
+@Entity(tableName = "pain_notes")
+data class PainNote(@PrimaryKey(autoGenerate = true) val id: Long = 0, val exerciseId: String, val text: String, val createdAt: Long)
+
+/** A rest that differs from the common one in Settings. */
+@Serializable
+@Entity(tableName = "exercise_rests")
+data class ExerciseRest(@PrimaryKey val exerciseId: String, val seconds: Int)
+
 @Dao
 interface GymDao {
     @Query("SELECT * FROM sessions ORDER BY startedAt DESC") fun sessions(): Flow<List<Session>>
@@ -74,6 +94,13 @@ interface GymDao {
     @Query("SELECT * FROM custom_plans ORDER BY name") fun customPlans(): Flow<List<CustomPlan>>
     @Query("SELECT * FROM voice_notes ORDER BY createdAt") fun voiceNotes(): Flow<List<VoiceNote>>
 
+    @Query("SELECT * FROM body_weights ORDER BY createdAt") fun bodyWeights(): Flow<List<BodyWeight>>
+    @Query("SELECT * FROM pain_notes ORDER BY createdAt") fun painNotes(): Flow<List<PainNote>>
+    @Query("SELECT * FROM exercise_rests") fun rests(): Flow<List<ExerciseRest>>
+
+    @Query("SELECT * FROM body_weights ORDER BY createdAt") suspend fun allBodyWeights(): List<BodyWeight>
+    @Query("SELECT * FROM pain_notes ORDER BY createdAt") suspend fun allPainNotes(): List<PainNote>
+    @Query("SELECT * FROM exercise_rests") suspend fun allRests(): List<ExerciseRest>
     @Query("SELECT * FROM sessions") suspend fun allSessions(): List<Session>
     @Query("SELECT * FROM sets ORDER BY createdAt, id") suspend fun allSets(): List<SetEntry>
     @Query("SELECT * FROM custom_exercises") suspend fun allCustomExercises(): List<CustomExercise>
@@ -89,6 +116,14 @@ interface GymDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(exercise: CustomExercise)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(plan: CustomPlan)
     @Insert suspend fun insert(note: VoiceNote): Long
+    @Insert suspend fun insert(weight: BodyWeight): Long
+    @Insert suspend fun insert(note: PainNote): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(rest: ExerciseRest)
+    @Query("UPDATE sessions SET superset = :pair WHERE endedAt IS NULL") suspend fun setSuperset(pair: String)
+    @Query("DELETE FROM exercise_rests WHERE exerciseId = :id") suspend fun deleteRest(id: String)
+    @Query("DELETE FROM pain_notes WHERE id = :id") suspend fun deletePain(id: Long)
+    @Query("DELETE FROM pain_notes WHERE exerciseId = :exerciseId") suspend fun deletePainOf(exerciseId: String)
+    @Query("DELETE FROM body_weights WHERE createdAt >= :from") suspend fun deleteBodyWeightsFrom(from: Long)
 
     @Query("DELETE FROM sets WHERE id IN (:ids)") suspend fun deleteSets(ids: List<Long>)
     @Query("DELETE FROM sets WHERE sessionId = :id") suspend fun deleteSetsOf(id: Long)
@@ -102,6 +137,9 @@ interface GymDao {
     @Query("DELETE FROM custom_exercises") suspend fun clearExercises()
     @Query("DELETE FROM custom_plans") suspend fun clearPlans()
     @Query("DELETE FROM voice_notes") suspend fun clearNotes()
+    @Query("DELETE FROM body_weights") suspend fun clearBodyWeights()
+    @Query("DELETE FROM pain_notes") suspend fun clearPain()
+    @Query("DELETE FROM exercise_rests") suspend fun clearRests()
 
     @Transaction
     suspend fun deleteSession(id: Long) {
@@ -121,11 +159,15 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
+        clearBodyWeights(); clearPain(); clearRests()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
         b.plans.forEach { put(it) }
         b.notes.forEach { insert(it) }
+        b.bodyWeights.forEach { insert(it) }
+        b.pain.forEach { insert(it) }
+        b.rests.forEach { put(it) }
     }
 }
 
@@ -139,12 +181,28 @@ data class Backup(
     val exercises: List<CustomExercise> = emptyList(),
     val plans: List<CustomPlan> = emptyList(),
     val notes: List<VoiceNote> = emptyList(),
+    val bodyWeights: List<BodyWeight> = emptyList(),
+    val pain: List<PainNote> = emptyList(),
+    val rests: List<ExerciseRest> = emptyList(),
+    val widgets: List<Setup> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class],
-    version = 1,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class],
+    version = 2,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
+
+    companion object {
+        /** Adds supersets, body weight, pain notes and rest per exercise. Nothing old is touched. */
+        val FROM_1_TO_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN superset TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS body_weights (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kg REAL NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS pain_notes (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, exerciseId TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS exercise_rests (exerciseId TEXT NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY(exerciseId))")
+            }
+        }
+    }
 }
