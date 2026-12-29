@@ -1,0 +1,5 @@
+-keepattributes *Annotation*, InnerClasses
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
