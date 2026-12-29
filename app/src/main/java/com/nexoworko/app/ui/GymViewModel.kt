@@ -19,6 +19,7 @@ import com.nexoworko.app.data.Injury
 import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.BuiltInPlans
 import com.nexoworko.app.data.Catalog
+import com.nexoworko.app.data.CustomCommand
 import com.nexoworko.app.data.CustomExercise
 import com.nexoworko.app.data.CustomPlan
 import com.nexoworko.app.data.Equipment
@@ -37,6 +38,7 @@ import com.nexoworko.app.data.SessionSummary
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
+import com.nexoworko.app.data.Target
 import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.data.VoiceNote
 import com.nexoworko.app.data.describe
@@ -50,6 +52,7 @@ import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParseContext
 import com.nexoworko.app.voice.ParsedSet
+import com.nexoworko.app.voice.Shortcuts
 import com.nexoworko.app.voice.Speaker
 import com.nexoworko.app.voice.VoiceInput
 import com.nexoworko.app.voice.endsHandsFree
@@ -90,6 +93,7 @@ data class GymData(
     val pain: List<PainNote> = emptyList(),
     val rests: Map<String, Int> = emptyMap(),
     val injuries: List<Injury> = emptyList(),
+    val commands: List<CustomCommand> = emptyList(),
 ) {
     val exerciseById = exercises.associateBy { it.id }
     val sessionById = sessions.associateBy { it.id }
@@ -139,18 +143,18 @@ private fun toExercise(c: CustomExercise): Exercise? {
 
 private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").filter { it.isNotEmpty() }, custom = true)
 
-private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>)
+private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null },
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands,
 )
 
 /** The same view of the database for the widgets, read once. */
 suspend fun GymDao.snapshot() =
     gymData(
         allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(),
-        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries()),
+        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands()),
     )
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
@@ -180,6 +184,12 @@ data class WorkoutUi(
     val celebration: Celebration? = null,
     /** An injury was just reported, so its overview should open. */
     val showInjuries: Boolean = false,
+    /** A screen the user asked for with one of their own commands. */
+    val open: Target? = null,
+    /** An own command that ends or removes something waits here for a yes. */
+    val confirm: Command? = null,
+    /** Words nobody understood, offered as a new command. */
+    val teach: String? = null,
     /** Undo steps, newest last. */
     val batches: List<List<Long>> = emptyList(),
 )
@@ -205,7 +215,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     val data: StateFlow<GymData> = combine(
         dao.sessions(), dao.sets(), dao.customExercises(), dao.customPlans(),
-        combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries(), ::Extras),
+        combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands()) { x, c ->
+            Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c)
+        },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
@@ -395,7 +407,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 reps = last?.reps?.takeIf { r -> r > 0 } ?: 8,
                 seconds = last?.seconds?.takeIf { s -> s > 0 } ?: if (e.kind == Kind.CARDIO) 1200 else 60,
                 distance = last?.distanceKm ?: 0.0,
-                draft = null, warmup = false, message = warning.orEmpty(), heard = "", problem = warning != null,
+                draft = null, warmup = false, message = warning.orEmpty(), heard = "", problem = warning != null, teach = null,
             )
         }
     }
@@ -622,15 +634,17 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private fun handleHandsFree(alternatives: List<String>) {
         val ctx = parseContext()
         ui.update { it.copy(phase = VoicePhase.THINKING, heard = alternatives.first()) }
+        val own = ownCommand(alternatives, ctx)
         thinking = viewModelScope.launch {
-            val command = withContext(Dispatchers.Default) {
+            // A phrase the user chose may end the workout, because that asks first. Nothing goes to the AI from here.
+            val command = own?.first?.takeIf { it != Command.Unclear } ?: withContext(Dispatchers.Default) {
                 alternatives.map { parser.value.parse(it, ctx) }.let { all ->
                     all.firstOrNull { it is Command.Log } ?: all.firstOrNull { it.safeHandsFree }
                 }
             }
             if (command != null) {
-                if (command.endsHandsFree) endHandsFree()
-                run(command, alternatives.first())
+                if (command.endsHandsFree || own != null && command == Command.Finish) endHandsFree()
+                if (own != null) runOwn(own) else run(command, alternatives.first())
             }
             if (ui.value.phase == VoicePhase.THINKING) ui.update { it.copy(phase = VoicePhase.IDLE, heard = "") }
             if (ui.value.handsFree) listenAgain(400)
@@ -672,7 +686,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         endHandsFree()
         speaker.stop()
         dismissCelebration()
-        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", message = "", problem = false) }
+        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", message = "", problem = false, teach = null) }
         voice.start(settings.value.language.tag, listener)
     }
 
@@ -700,7 +714,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (ui.value.handsFree) return handleHandsFree(alternatives)
         ui.update { it.copy(phase = VoicePhase.THINKING, heard = text, problem = false) }
         val ctx = parseContext()
+        val own = ownCommand(alternatives, ctx)
         thinking = viewModelScope.launch {
+            if (own != null) {
+                runOwn(own)
+                if (ui.value.phase == VoicePhase.THINKING) ui.update { it.copy(phase = VoicePhase.IDLE) }
+                return@launch
+            }
             val command = if (settings.value.language.needsAi) Command.Unclear else withContext(Dispatchers.Default) {
                 // Only trust a lower-ranked alternative when it is a complete set or a command.
                 val all = alternatives.map { parser.value.parse(it, ctx) }
@@ -711,9 +731,102 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- The user's own commands ---------------------------------------------------------------------------------------
+
+    /** What an own command comes down to, with the full sentence for the AI if the app cannot read it itself. */
+    private fun ownCommand(alternatives: List<String>, ctx: ParseContext, commands: List<CustomCommand> = data.value.commands): Pair<Command, String>? {
+        val norwegian = settings.value.language == VoiceLanguage.NORWEGIAN
+        val match = alternatives.firstNotNullOfOrNull { Shortcuts.find(it, commands, norwegian) } ?: return null
+        val text = match.text ?: return (Shortcuts.action(match.command, ctx.exerciseId) ?: Command.Missing) to alternatives.first()
+        return parser.value.parseWritten(text, ctx) to text
+    }
+
+    private suspend fun runOwn(own: Pair<Command, String>) {
+        val (command, text) = own
+        if (command == Command.Finish || command == Command.Undo) ui.update { it.copy(confirm = command) }
+        else if (command == Command.Unclear) askAi(text, heard = ui.value.heard.ifEmpty { text })
+        else run(command, text)
+    }
+
+    fun answerConfirm(yes: Boolean) {
+        val command = ui.value.confirm ?: return
+        ui.update { it.copy(confirm = null) }
+        if (yes) viewModelScope.launch { run(command, "") }
+    }
+
+    fun opened() = ui.update { it.copy(open = null) }
+
+    /** What [said] would do with [command] alone. Null when it does not match. */
+    fun tryOut(said: String, command: CustomCommand): Pair<Command, String>? = ownCommand(listOf(said), parseContext(), listOf(command.copy(enabled = true)))
+
+    val hasAi: Boolean get() = app.ai.configured
+
+    /** The command to change when [words] did not work: the one that took them, or a new one. */
+    fun commandFor(words: String): CustomCommand =
+        Shortcuts.find(words, data.value.commands)?.command ?: CustomCommand(phrases = words)
+
+    /** What the app does with these words when no own command takes them. */
+    fun builtIn(phrase: String): Command = if (settings.value.language.needsAi) Command.Unclear else parser.value.parse(phrase, parseContext())
+
+    /** Saves it, then reads the words that were kept for later once more. */
+    fun saveCommand(c: CustomCommand) {
+        viewModelScope.launch {
+            val id = dao.put(if (c.createdAt == 0L) c.copy(createdAt = System.currentTimeMillis()) else c)
+            val d = data.first { x -> x.commands.any { it.id == id } }
+            var logged = 0
+            for (n in dao.allVoiceNotes()) {
+                val sets = (ownCommand(listOf(n.text), ParseContext(n.exerciseId), d.commands)?.first as? Command.Log)?.sets ?: continue
+                dao.resolveNote(n.id, entries(n, sets))
+                logged += sets.size
+            }
+            feedback(if (logged == 0) "Got it. Say it again" else "Got it. $logged saved ${if (logged == 1) "set" else "sets"} logged")
+        }
+    }
+
+    fun enableCommand(c: CustomCommand, on: Boolean) { viewModelScope.launch { dao.put(c.copy(enabled = on)) } }
+    fun deleteCommand(id: Long) { viewModelScope.launch { dao.deleteCommand(id) } }
+
+    /** Listens once for the editor and hands over what Android heard, right or wrong. */
+    fun listenOnce(onHeard: (String) -> kotlin.Unit, onProblem: (String) -> kotlin.Unit) {
+        if (ui.value.phase == VoicePhase.LISTENING) return voice.finish()
+        endHandsFree()
+        speaker.stop()
+        ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "") }
+        voice.start(settings.value.language.tag, object : VoiceInput.Listener {
+            override fun onPartial(text: String) { ui.update { it.copy(heard = text) } }
+            override fun onHeard(alternatives: List<String>) {
+                ui.update { it.copy(phase = VoicePhase.IDLE, heard = "") }
+                onHeard(alternatives.first())
+            }
+            override fun onProblem(message: String, retrying: Boolean, silence: Boolean) {
+                if (!retrying) ui.update { it.copy(phase = VoicePhase.IDLE, heard = "") }
+                onProblem(message)
+            }
+        })
+    }
+
+    private fun entries(n: VoiceNote, sets: List<ParsedSet>) = sets.mapIndexed { i, p ->
+        SetEntry(0, n.sessionId, p.exerciseId, p.weightKg, p.reps, p.seconds, p.distanceKm, p.warmup, n.createdAt + i)
+    }
+
     private suspend fun run(c: Command, text: String) {
         val d = data.value
+        // An own command can point at an exercise that has been removed since.
+        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; else -> null }
+        if (wanted != null && wanted !in d.exerciseById) return feedback("That exercise is gone. Change the command", problem = true, speak = true)
         when (c) {
+            Command.Missing -> feedback("Pick an exercise first", problem = true, speak = true)
+            Command.SkipRest -> if (ui.value.restEndsAt != null) skipRest() else feedback("No rest to skip")
+            Command.Buttons -> { endHandsFree(); setButtons(true) }
+            is Command.UsePlan -> {
+                val plan = d.plans.firstOrNull { it.id == c.planId } ?: return feedback("That plan is gone. Change the command", problem = true, speak = true)
+                val session = ensureSession()
+                dao.update(session.copy(name = plan.name))
+                ui.update { it.copy(plan = plan) }
+                plan.exerciseIds.firstOrNull()?.let(::select)
+                feedback("${plan.name}: ${d.exerciseById[plan.exerciseIds.firstOrNull()]?.name.orEmpty()}", speak = true)
+            }
+            is Command.Open -> { endHandsFree(); ui.update { it.copy(open = c.target) } }
             is Command.Log -> log(c.sets)
             is Command.Select -> {
                 ensureSession()
@@ -774,21 +887,22 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         "${s.startedAt.toDate()}${if (s.fasted) " fasted" else ""} | ${lines.joinToString("; ")}"
     }
 
-    private suspend fun askAi(text: String) {
+    /** [heard] is what was really said, when [text] is what an own command made of it. */
+    private suspend fun askAi(text: String, heard: String = text) {
         val d = data.value
         when (val r = app.ai.interpret(text, d.exercises, ui.value.exerciseId, recentLog(d))) {
             is AiResult.Ok -> {
                 if (r.answer.sets.isNotEmpty()) log(r.answer.sets) else feedback(r.answer.reply.orEmpty(), speak = true)
                 viewModelScope.launch { retryNotes() }
             }
-            AiResult.NotUnderstood -> feedback("Didn't get that. Try \"bench press ${Units.example}\"", problem = true, speak = true, spoken = "Didn't get that. Say it again")
-            is AiResult.Unavailable -> if (text.any { it.isDigit() }) {
+            AiResult.NotUnderstood -> feedback("Didn't get that. Try \"bench press ${Units.example}\"", problem = true, speak = true, spoken = "Didn't get that. Say it again", teach = heard)
+            is AiResult.Unavailable -> if (heard.any { it.isDigit() }) {
                 // It sounded like a set, so keep the words.
                 val session = ensureSession()
-                dao.insert(VoiceNote(0, session.id, ui.value.exerciseId, text, System.currentTimeMillis()))
-                feedback("Saved your words for later (${r.reason})", problem = true, speak = true, spoken = "I saved that for later")
+                dao.insert(VoiceNote(0, session.id, ui.value.exerciseId, heard, System.currentTimeMillis()))
+                feedback("Saved your words for later (${r.reason})", problem = true, speak = true, spoken = "I saved that for later", teach = heard)
             } else {
-                feedback("Didn't get that. ${r.reason}", problem = true, speak = true, spoken = "Didn't get that")
+                feedback("Didn't get that. ${r.reason}", problem = true, speak = true, spoken = "Didn't get that", teach = heard)
             }
         }
     }
@@ -798,11 +912,9 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (!app.ai.configured || !noteRetry.tryLock()) return
         try {
             for (n in dao.allVoiceNotes()) {
-                when (val r = app.ai.interpret(n.text, data.value.exercises, n.exerciseId, "")) {
+                when (val r = app.ai.interpret(ownCommand(listOf(n.text), ParseContext(n.exerciseId))?.second ?: n.text, data.value.exercises, n.exerciseId, "")) {
                     is AiResult.Ok -> if (r.answer.sets.isNotEmpty()) {
-                        dao.resolveNote(n.id, r.answer.sets.mapIndexed { i, p ->
-                            SetEntry(0, n.sessionId, p.exerciseId, p.weightKg, p.reps, p.seconds, p.distanceKm, p.warmup, n.createdAt + i)
-                        })
+                        dao.resolveNote(n.id, entries(n, r.answer.sets))
                     }
                     AiResult.NotUnderstood -> Unit
                     is AiResult.Unavailable -> return
@@ -815,8 +927,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteNote(id: Long) = viewModelScope.launch { dao.deleteNote(id) }
 
-    private fun feedback(text: String, speak: Boolean = false, problem: Boolean = false, spoken: String = text) {
-        ui.update { it.copy(message = text, problem = problem) }
+    private fun feedback(text: String, speak: Boolean = false, problem: Boolean = false, spoken: String = text, teach: String? = null) {
+        ui.update { it.copy(message = text, problem = problem, teach = teach?.let(Shortcuts::teachable)?.ifEmpty { null }) }
         if (speak) say(spoken)
     }
 
@@ -885,6 +997,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         createdAt = System.currentTimeMillis(), sessions = dao.allSessions(), sets = dao.allSets(),
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
+        commands = dao.allCommands(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

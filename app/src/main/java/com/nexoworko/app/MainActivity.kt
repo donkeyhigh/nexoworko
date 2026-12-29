@@ -52,10 +52,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexoworko.app.data.CustomCommand
+import com.nexoworko.app.data.Target
+import com.nexoworko.app.voice.Command
 import com.nexoworko.app.ui.Accent
 import com.nexoworko.app.ui.Backdrop
 import com.nexoworko.app.ui.CalendarScreen
 import com.nexoworko.app.ui.CelebrationOverlay
+import com.nexoworko.app.ui.CommandEditScreen
+import com.nexoworko.app.ui.CommandsScreen
+import com.nexoworko.app.ui.Confirm
+import com.nexoworko.app.ui.GuideScreen
 import com.nexoworko.app.ui.ExerciseDetailScreen
 import com.nexoworko.app.ui.ExercisesScreen
 import com.nexoworko.app.ui.Frost
@@ -83,6 +90,10 @@ sealed interface Screen {
     data object SupersetPicker : Screen
     data object Settings : Screen
     data object Injuries : Screen
+    data object Commands : Screen
+    data object Guide : Screen
+    /** Edits [command]; one without an id is new. */
+    data class CommandEditor(val command: CustomCommand) : Screen
     data class Detail(val id: String) : Screen
     data class SessionView(val id: Long) : Screen
 }
@@ -93,8 +104,9 @@ class MainActivity : ComponentActivity() {
     private var widgetAction by mutableStateOf<Intent?>(null)
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.micPressed()
+        if (granted) afterMic()
     }
+    private var afterMic: () -> Unit = {}
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,8 +126,12 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) intent.getStringExtra("say")?.let { vm.handle(listOf(it)) }
     }
 
-    private fun mic() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.micPressed()
+    private fun mic() = withMic(vm::micPressed)
+
+    /** Does it now, or once the user has allowed the microphone. */
+    private fun withMic(action: () -> Unit) {
+        afterMic = action
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) action()
         else askMic.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -203,6 +219,19 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(ui.showInjuries) {
             if (ui.showInjuries) { if (stack.last() != Screen.Injuries) go(Screen.Injuries); vm.injuriesShown() }
         }
+        LaunchedEffect(ui.open) {
+            val to = when (ui.open ?: return@LaunchedEffect) {
+                Target.CALENDAR -> Screen.Calendar
+                Target.EXERCISES -> Screen.Exercises
+                Target.PROGRESS -> Screen.Progress
+                Target.INJURIES -> Screen.Injuries
+                Target.SETTINGS -> Screen.Settings
+                Target.COMMANDS -> Screen.Commands
+                Target.GUIDE -> Screen.Guide
+            }
+            if (stack.last() != to) go(to)
+            vm.opened()
+        }
         BackHandler(stack.size > 1) { back() }
 
         Box(Modifier.fillMaxSize()) {
@@ -214,22 +243,29 @@ class MainActivity : ComponentActivity() {
                         Screen.Calendar -> CalendarScreen(data, settings) { go(Screen.SessionView(it)) }
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }) { go(Screen.Detail(it)) }
                         Screen.Progress -> StatsScreen(vm, data) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, ::mic, back)
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(Screen.Picker) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
                         Screen.Picker -> ExercisesScreen(data, vm, true, back) { vm.select(it); back() }
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
                         Screen.Injuries -> InjuriesScreen(vm, data, ui, back) { old, new ->
                             if (data.active == null) go(Screen.Detail(new))
                             else { vm.swap(old, new); stack.clear(); stack.addAll(listOf(Screen.Home, Screen.Workout)) }
                         }
-                        Screen.Settings -> SettingsScreen(vm, settings, back, ::notifications)
+                        Screen.Settings -> SettingsScreen(vm, settings, back, { go(Screen.Commands) }, { go(Screen.Guide) }, ::notifications)
+                        Screen.Commands -> CommandsScreen(vm, data, back, { go(Screen.Guide) }) { go(Screen.CommandEditor(it)) }
+                        Screen.Guide -> GuideScreen(data, settings, back, { go(Screen.Commands) }) { go(Screen.CommandEditor(it)) }
+                        is Screen.CommandEditor -> CommandEditScreen(vm, data, ui, screen.command, back, ::withMic)
                         is Screen.Detail -> ExerciseDetailScreen(vm, data, screen.id, back) { go(Screen.SessionView(it)) }
                         is Screen.SessionView -> SessionScreen(vm, data, screen.id, back) { go(Screen.Detail(it)) }
                     }
                 }
-                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
+                if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.SupersetPicker && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
             // Never in the middle of a workout; the start screen keeps the button.
             if (data.loaded) UpdatePrompt(vm, busy = data.active != null)
+            ui.confirm?.let { c ->
+                if (c == Command.Finish) Confirm("Finish workout?", "Your own command asked for this.", "FINISH", danger = false, onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
+                else Confirm("Undo the last set?", "It is removed from the log.", "UNDO", onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
+            }
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }
     }

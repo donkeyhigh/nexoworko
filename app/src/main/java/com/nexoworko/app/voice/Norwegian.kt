@@ -12,6 +12,7 @@ object Norwegian {
         "hva er rekorden min i" to "what best", "hva er min rekord i" to "what best", "hva er personlig rekord i" to "what best",
         "hva er rekorden i" to "what best", "hva er maks i" to "what best",
         "forrige gang" to "last time", "sist gang" to "last time", "sist" to "last",
+        "hva kan jeg si" to "what can i say", "hjelp" to "help", "mine kommandoer" to "my commands",
         "angre" to "undo", "slett siste" to "undo last", "slett det" to "undo that", "slett" to "undo", "fjern siste" to "undo last",
         "samme igjen" to "same again", "samme som sist" to "same as last", "en gang til" to "same again", "ett til" to "same again",
         "et til" to "same again", "samme" to "same", "igjen" to "again",

@@ -3,6 +3,7 @@ package com.nexoworko.app.voice
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.Target
 
 data class ParsedSet(
     val exerciseId: String,
@@ -35,6 +36,12 @@ sealed interface Command {
     data object Undo : Command
     data object Next : Command
     data object Finish : Command
+    data object SkipRest : Command
+    /** An own command that needs an exercise while none is chosen. */
+    data object Missing : Command
+    data object Buttons : Command
+    data class UsePlan(val planId: String) : Command
+    data class Open(val target: Target) : Command
     /** Not understood with confidence. The text goes on to the AI. */
     data object Unclear : Command
 }
@@ -70,8 +77,13 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         .distinctBy { it.first }
         .sortedByDescending { it.first.size }
 
-    fun parse(text: String, ctx: ParseContext = ParseContext()): Command {
-        val words = read(text)
+    fun parse(text: String, ctx: ParseContext = ParseContext()): Command = parse(read(text), ctx)
+
+    /** For a sentence the user has written: in the voice language, or in English as everywhere else in the app. */
+    fun parseWritten(text: String, ctx: ParseContext = ParseContext()): Command =
+        parse(normalize(text), ctx).takeIf { it != Command.Unclear } ?: parse(text, ctx)
+
+    private fun parse(words: List<String>, ctx: ParseContext): Command {
         if (words.isEmpty()) return Command.Unclear
         control(words, ctx)?.let { return it }
 
@@ -124,6 +136,8 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         Regex("always rest(?: for)? (\\d+)(?: (sec|min))?").matchEntire(s)?.let {
             return Command.RestAlways(it.groupValues[1].toInt().let { n -> if (it.groupValues[2] == "min") n * 60 else n }.coerceIn(10, 900))
         }
+        if (s.matches(Regex("help( me)?|what can i (say|do)|what do you understand|show commands"))) return Command.Open(Target.GUIDE)
+        if (s.matches(Regex("(show |open )?my commands"))) return Command.Open(Target.COMMANDS)
         val question = w.first() in setOf("what", "whats", "how", "when", "show", "tell")
         if (question) {
             val exercise = matchExercise(stemAll(w))?.first?.id ?: ctx.exerciseId ?: return Command.Unclear

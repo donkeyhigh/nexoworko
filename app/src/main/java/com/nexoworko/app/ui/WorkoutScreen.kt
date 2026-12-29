@@ -84,7 +84,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
     val exercise = ui.exerciseId?.let { data.exerciseById[it] }
@@ -102,7 +102,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         }
 
         ExerciseCard(data, exercise, onPick, onInjuries) { if (data.superset.isEmpty()) onSuperset() else vm.endSuperset() }
-        Feedback(ui)
+        Feedback(ui, onTeach, onGuide)
 
         if (buttons && exercise != null) {
             Steppers(vm, ui, exercise, settings, Modifier.weight(1f))
@@ -199,19 +199,25 @@ private fun ExerciseCard(data: GymData, exercise: Exercise?, onPick: () -> Unit,
 }
 
 @Composable
-private fun Feedback(ui: WorkoutUi) {
+private fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> Unit) {
     val text = when (ui.phase) {
         VoicePhase.LISTENING -> ui.heard.ifEmpty { ui.message.ifEmpty { "Listening…" } }
         VoicePhase.THINKING -> ui.heard
-        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"${Units.example}\"" }
+        VoicePhase.IDLE -> ui.message.ifEmpty { "Say \"${Units.example}\" · more ›" }
     }
+    val teach = ui.teach.takeIf { ui.phase == VoicePhase.IDLE }
+    val hint = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
-    Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).then(if (hint) Modifier.clickable(role = Role.Button, onClickLabel = "What can I say?", onClick = onGuide) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            text, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            color = if (ui.problem) Warm else if (ui.phase == VoicePhase.IDLE && ui.message.isEmpty()) Muted else Ink,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            text, Modifier.weight(1f), fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            color = if (ui.problem) Warm else if (hint) Muted else Ink,
+            maxLines = if (teach != null) 3 else 2, overflow = TextOverflow.Ellipsis,
         )
+        if (teach != null) BigButton("TEACH THIS", { onTeach(teach) }, height = 64.dp, fontSize = 16.sp, color = Accent)
     }
 }
 

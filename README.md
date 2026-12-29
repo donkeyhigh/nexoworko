@@ -5,6 +5,9 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 ## What it does
 
 - **Voice logging** with the giant mic button or the volume-up key. Handles several sets, several exercises, warm-ups, pounds, "same again", "undo", "next exercise", "rest 90 seconds" and "finish workout".
+- **Your own commands**: let "bp" mean "bench press", so "bp 80 8" logs a set, or let "water break" start a two minute rest. Pick from 15 actions, teach the app by saying it, and try it before you save. Under Settings, **My commands**.
+- **Teach this**: when the app does not understand you, one tap turns the words into a command. Sets that were waiting are logged.
+- **What can I say?**: a searchable list of everything the app understands. Say "help" or find it in Settings.
 - **Hands-free**: when the rest is over the microphone opens by itself and keeps listening, for up to three minutes, until the set is logged. Speech it does not understand is ignored and never sent to the AI. Can be turned off in Settings.
 - **Voice language** is selectable. English and Norwegian work without AI; Swedish, Danish, German, Spanish and French need an AI key.
 - **Button mode** with large steppers, plate calculator and warm-up toggle.
@@ -23,7 +26,7 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import. Includes widget setups, body weight, injuries, pain notes and rests.
+- **Backup**: automatic file after every workout, plus export and import. Includes your own commands, widget setups, body weight, injuries, pain notes and rests.
 
 ## When something fails
 

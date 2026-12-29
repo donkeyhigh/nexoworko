@@ -53,7 +53,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNotifications: () -> Unit) {
+fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands: () -> Unit, onGuide: () -> Unit, onNeedNotifications: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var note by remember { mutableStateOf("") }
     var aiStatus by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -93,6 +93,8 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onNeedNoti
             VoiceLanguage.entries.forEach { l -> Choice(l.label + if (l.needsAi) " (AI)" else "", l == s.language) { vm.changeSettings { it.copy(language = l) } } }
         }
         Text("English and Norwegian work without AI. Languages marked (AI) need a key below. The app answers in English.", fontSize = 16.sp, color = Muted)
+        BigButton("MY COMMANDS", onCommands, Modifier.fillMaxWidth(), sub = "your own words and short forms")
+        BigButton("WHAT CAN I SAY?", onGuide, Modifier.fillMaxWidth(), sub = "everything the app understands")
         ToggleTile("Talk back", s.speak, { on -> vm.changeSettings { it.copy(speak = on) } }, sub = "Reads your sets out loud")
         ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")
 
