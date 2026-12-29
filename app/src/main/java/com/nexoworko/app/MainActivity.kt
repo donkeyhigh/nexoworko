@@ -250,7 +250,8 @@ class MainActivity : ComponentActivity() {
                     vm.setAtLog(true)
                     if (action.action == Widgets.DONE && vm.ui.value.phase == VoicePhase.IDLE) mic()
                     if (action.action == Widgets.AGAIN) vm.logAgain(null)
-                    if (action.action == Widgets.PICK) picked = arg.takeIf { it in vm.data.value.exerciseById }
+                    // Another button closes what was being filled in.
+                    picked = arg.takeIf { action.action == Widgets.PICK && it in vm.data.value.exerciseById }
                 }
                 else -> {
                     if (!running) vm.startWorkout(fasted = false, chosen = vm.data.value.plans.firstOrNull { action.action == Widgets.PLAN && it.id == arg })
