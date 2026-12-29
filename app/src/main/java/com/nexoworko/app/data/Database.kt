@@ -110,6 +110,12 @@ interface GymDao {
         list.forEach { put(it) }
     }
 
+    @Query("SELECT * FROM fasts ORDER BY startedAt DESC") fun fasts(): Flow<List<Fast>>
+    @Query("SELECT * FROM fasts ORDER BY startedAt DESC") suspend fun allFasts(): List<Fast>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(fast: Fast): Long
+    @Query("DELETE FROM fasts WHERE id = :id") suspend fun deleteFast(id: Long)
+    @Query("DELETE FROM fasts") suspend fun clearFasts()
+
     @Query("SELECT * FROM kit") fun kit(): Flow<List<OwnedKit>>
     @Query("SELECT * FROM kit") suspend fun allKit(): List<OwnedKit>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(kit: OwnedKit)
@@ -214,7 +220,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -231,6 +237,7 @@ interface GymDao {
         b.bodyGoal.forEach { put(it) }
         b.kit.forEach { put(it) }
         b.todos.forEach { put(it) }
+        b.fasts.forEach { put(it) }
     }
 }
 
@@ -256,11 +263,12 @@ data class Backup(
     val bodyGoal: List<BodyGoal> = emptyList(),
     val kit: List<OwnedKit> = emptyList(),
     val todos: List<Todo> = emptyList(),
+    val fasts: List<Fast> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class],
-    version = 8,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class],
+    version = 9,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -280,6 +288,13 @@ abstract class GymDatabase : RoomDatabase() {
         val FROM_2_TO_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
+        /** Adds fasting periods. */
+        val FROM_8_TO_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS fasts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, startedAt INTEGER NOT NULL, endedAt INTEGER)")
             }
         }
 

@@ -65,6 +65,14 @@
             </intent-filter>
         </activity>
 
+        <!-- A small question on top of the home screen. In its own task, so the app does not come up behind it. -->
+        <activity
+            android:name=".widget.FastActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Nexoworko.Question" />
+
         <receiver
             android:name=".widget.TalkWidget"
             android:exported="false"
@@ -130,6 +138,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_dashboard" />
+        </receiver>
+        <receiver
+            android:name=".widget.FastWidget"
+            android:exported="false"
+            android:label="@string/widget_fast">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_fast" />
         </receiver>
         <receiver
             android:name=".widget.CustomWidget"

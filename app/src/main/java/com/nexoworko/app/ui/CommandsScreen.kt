@@ -81,6 +81,7 @@ fun GymData.explain(c: Command, text: String): String {
         is Command.AskLast -> "Tells you your last ${name(c.exerciseId)}"
         is Command.AskBest -> "Tells you your best ${name(c.exerciseId)}"
         is Command.Fasted -> if (c.on) "Marks the session as fasted" else "Marks the session as not fasted"
+        is Command.Fast -> when (c.on) { true -> "Starts a fast"; false -> "Ends the fast"; null -> "Tells you how long you have fasted" }
         is Command.Rest -> "Starts a rest of ${formatSeconds(c.seconds)}"
         is Command.RestAlways -> "Always rests ${formatSeconds(c.seconds)} after the current exercise"
         is Command.Superset -> "Superset: ${name(c.first)} + ${name(c.second)}"

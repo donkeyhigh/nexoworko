@@ -38,6 +38,8 @@ enum class CommandAction(val label: String, val arg: ArgType = ArgType.NONE) {
     BEST("Tell me my record", ArgType.ANY_EXERCISE),
     FASTED("Mark the session as fasted"),
     NOT_FASTED("Mark it as not fasted"),
+    START_FAST("Start fasting"),
+    STOP_FAST("Stop fasting"),
     END_SUPERSET("End the superset"),
     BUTTONS("Show the buttons"),
     OPEN("Open a screen", ArgType.SCREEN),
@@ -48,5 +50,5 @@ enum class CommandAction(val label: String, val arg: ArgType = ArgType.NONE) {
 enum class Target(val label: String) {
     CALENDAR("Calendar"), EXERCISES("Exercises"), PROGRESS("Progress"), INJURIES("Injuries"), SETTINGS("Settings"),
     COMMANDS("My commands"), GUIDE("What can I say?"),
-    COACH("AI coach"), WEEK("My week"), BODY("Body goals"), KIT("My equipment"),
+    COACH("AI coach"), WEEK("My week"), BODY("Body goals"), KIT("My equipment"), FASTING("Fasting"),
 }

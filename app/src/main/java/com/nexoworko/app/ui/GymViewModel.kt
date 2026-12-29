@@ -41,6 +41,8 @@ import com.nexoworko.app.data.Kits
 import com.nexoworko.app.data.Todo
 import com.nexoworko.app.data.Load
 import com.nexoworko.app.data.MyKit
+import com.nexoworko.app.data.Fast
+import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.OwnedKit
 import com.nexoworko.app.data.Week
 import com.nexoworko.app.data.WeekDay
@@ -129,7 +131,11 @@ data class GymData(
     val kit: MyKit = MyKit(),
     /** What the user wants to do in this workout, in the order it was added. */
     val todos: List<Todo> = emptyList(),
+    /** Newest first. */
+    val fasts: List<Fast> = emptyList(),
 ) {
+    /** The one going on. */
+    val fast: Fast? get() = fasts.firstOrNull { it.endedAt == null }
     fun todo(id: String?): Todo? = todos.firstOrNull { it.exerciseId == id }
     fun isDone(t: Todo): Boolean = t.done(setsByExercise[t.exerciseId].orEmpty())
 
@@ -284,18 +290,18 @@ private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").
 /** How many weights to suggest at least. */
 private const val HINTS = 8
 
-private class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList())
+private data class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList(), val fasts: List<Fast> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
-    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos,
+    x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos, x.fasts,
 )
 
 /** The same view of the database for the widgets, read once. */
 suspend fun GymDao.snapshot() =
     gymData(
         allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(),
-        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals(), allWeek(), allMeasurements(), allBodyGoals()),
+        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals(), allWeek(), allMeasurements(), allBodyGoals(), fasts = allFasts()),
     )
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
@@ -382,7 +388,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal(), dao.kit(), settings.map { it.onlyMine to it.barWeight }.distinctUntilChanged(), dao.todos()) { m, b, k, (on, bar), t -> Triple(m, b, MyKit(on, k, bar)) to t }) { x, c, g, w, (mbk, t) ->
             val (m, b, k) = mbk
             Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b, k, t)
-        },
+        }.combine(dao.fasts()) { x, f -> x.copy(fasts = f) },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
@@ -472,7 +478,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Session -------------------------------------------------------------------------------------------------
 
     private suspend fun ensureSession(fasted: Boolean = false, name: String = ""): Session = writes.withLock {
-        dao.openSessions().firstOrNull() ?: Session(startedAt = System.currentTimeMillis(), fasted = fasted, name = name)
+        dao.openSessions().firstOrNull() ?: Session(startedAt = System.currentTimeMillis(), fasted = fasted || dao.allFasts().any { it.endedAt == null }, name = name)
             .let { it.copy(id = dao.insert(it)) }
     }
 
@@ -482,6 +488,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { ensureSession(fasted, plan?.name.orEmpty()) }
         (if (plan != null) plan.exerciseIds.firstOrNull() else data.value.let { d -> d.todos.firstOrNull { !d.isDone(it) }?.exerciseId })?.let(::select)
     }
+
+    // ---- Fasting -------------------------------------------------------------------------------------------------------
+
+    fun startFast(at: Long) { viewModelScope.launch { app.fasts.start(at) } }
+    fun stopFast(at: Long) { viewModelScope.launch { app.fasts.stop(at) } }
+    fun saveFast(fast: Fast) { viewModelScope.launch { app.fasts.save(fast) } }
+    fun deleteFast(fast: Fast) { viewModelScope.launch { app.fasts.delete(fast) } }
 
     fun setFasted(session: Session, on: Boolean) = viewModelScope.launch { dao.update(session.copy(fasted = on)) }
 
@@ -1412,6 +1425,18 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 dao.update(s.copy(fasted = c.on))
                 feedback(if (c.on) "Fasted session" else "Not fasted", speak = true)
             }
+            is Command.Fast -> {
+                val now = System.currentTimeMillis()
+                val length = d.fast?.let { Fasting.describe(it.length(now)) }
+                val problem = when (c.on) { true -> app.fasts.start(now); false -> app.fasts.stop(now); null -> null }
+                val text = when {
+                    problem != null -> if (length != null) "$problem: $length so far" else problem
+                    c.on == true -> "Fasting starts now"
+                    c.on == false -> "Fast ended after $length"
+                    else -> if (length != null) "You have fasted for $length" else "You are not fasting"
+                }
+                feedback(text, speak = true, spoken = text.replace(Regex("(\\d+) h\\b"), "$1 hours").replace(Regex("(\\d+) min\\b"), "$1 minutes"))
+            }
             is Command.Rest -> { startRest(c.seconds.coerceIn(5, 3600)); feedback("Resting ${c.seconds} seconds") }
             is Command.RestAlways -> ui.value.exerciseId.let { id ->
                 if (id == null) feedback("Pick an exercise first", problem = true, speak = true)
@@ -1684,7 +1709,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
         commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
-        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

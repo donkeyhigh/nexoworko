@@ -12,6 +12,8 @@
     <string name="widget_quote_about">Tap it for another one</string>
     <string name="widget_dashboard">Dashboard</string>
     <string name="widget_dashboard_about">Buttons, progress and the quote in one</string>
+    <string name="widget_fast">Fasting</string>
+    <string name="widget_fast_about">Start and stop a fast, with a running timer</string>
     <string name="widget_custom">Your own</string>
     <string name="widget_custom_about">Choose what it shows</string>
 </resources>

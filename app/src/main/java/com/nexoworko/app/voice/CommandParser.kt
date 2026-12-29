@@ -47,6 +47,8 @@ sealed interface Command {
     data class HowTo(val exerciseId: String) : Command
     data class AskBest(val exerciseId: String) : Command
     data class Fasted(val on: Boolean) : Command
+    /** Starts or stops a fast now; null asks how long it has lasted. */
+    data class Fast(val on: Boolean?) : Command
     data class Rest(val seconds: Int) : Command
     /** The rest to use after this exercise from now on. */
     data class RestAlways(val seconds: Int) : Command
@@ -290,6 +292,12 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
         }
         if (s.matches(Regex("help( me)?|what can i (say|do)|what do you understand|show commands"))) return Command.Open(Target.GUIDE)
         if (s.matches(Regex("(show |open )?my commands"))) return Command.Open(Target.COMMANDS)
+        if (w.any { it.startsWith("fast") || it == "fast" }) {
+            val said = w.filter { it !in setOf("i", "my", "a", "the", "now", "just", "have", "been", "am", "im", "to", "please") }.joinToString(" ")
+            if (said.matches(Regex("(start|started|starting|begin|began|begun|beginning) (fast|fasting)"))) return Command.Fast(true)
+            if (said.matches(Regex("(stop|stopped|end|ended|break|broke|finish|finished) (fast|fasting)"))) return Command.Fast(false)
+            if (said.matches(Regex("(how long|what time|hours)( is| has| did)? (fast|fasted|fasting)( so far| lasted)?"))) return Command.Fast(null)
+        }
         val question = w.first() in setOf("what", "whats", "how", "when", "show", "tell")
         if (question) {
             val exercise = matchExercise(stemAll(w))?.first?.id ?: ctx.exerciseId ?: return Command.Unclear

@@ -51,6 +51,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.nexoworko.app.voice.Command
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import com.nexoworko.app.voice.CommandParser
+import com.nexoworko.app.voice.Need
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -174,7 +177,9 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
         }
     }
 
-    if (writing) WriteDialog(ui, { writing = false }) { text, instead -> writing = false; vm.write(text, instead) }
+    val asked = ui.draft?.let { it.missing(data.exerciseById[it.exerciseId]) }
+    if (writing && asked != null && asked != Need.EXERCISE) NumberDialog(data, ui.draft, asked, { writing = false }) { writing = false; vm.fill(it) }
+    else if (writing) WriteDialog(ui, { writing = false }) { text, instead -> writing = false; vm.write(text, instead) }
     if (finishing) {
         val sets = session?.let { data.setsBySession[it.id] }.orEmpty()
         Confirm(
@@ -310,6 +315,41 @@ private fun WriteDialog(ui: WorkoutUi, onClose: () -> Unit, onSend: (String, Boo
             }
         },
         confirmButton = { BigButton("SEND", { send() }, Modifier.fillMaxWidth(), color = Accent, enabled = text.text.isNotBlank()) },
+    )
+}
+
+/** Large keys like those for a PIN, for questions that only a number can answer. */
+@Composable
+private fun NumberDialog(data: GymData, draft: Command.Draft, need: Need, onClose: () -> Unit, onDone: (Command.Draft) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val cardio = data.exerciseById[draft.exerciseId]?.kind == Kind.CARDIO
+    val n = text.toDoubleOrNull()
+    val filled = when (need) {
+        Need.WEIGHT -> n?.let(Units::kg)?.takeIf { it > 0 && it <= CommandParser.MAX_KG }?.let { draft.copy(weightKg = it) }
+        Need.REPS -> n?.toInt()?.takeIf { it in 1..CommandParser.MAX_REPS.toInt() }?.let { draft.copy(reps = it) }
+        else -> n?.let { it * if (cardio) 60 else 1 }?.toInt()?.takeIf { it in 1..86_400 }?.let { draft.copy(seconds = it) }
+    }
+    val unit = when (need) { Need.WEIGHT -> Units.weight.label; Need.REPS -> "reps"; else -> if (cardio) "minutes" else "seconds" }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(data.question(draft), fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${text.ifEmpty { "–" }} $unit", Modifier.fillMaxWidth(), fontSize = 34.sp, fontWeight = FontWeight.Black, color = if (text.isEmpty() || filled != null) Ink else Warm, textAlign = TextAlign.Center)
+                listOf("123", "456", "789", if (need == Need.WEIGHT) ".0<" else " 0<").forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { k ->
+                            when (k) {
+                                ' ' -> Box(Modifier.weight(1f))
+                                '<' -> IconTile(Icons.AutoMirrored.Filled.Backspace, "Delete", { text = text.dropLast(1) }, Modifier.weight(1f))
+                                else -> BigButton("$k", { if (text.length < 5 && !(k == '.' && ('.' in text || text.isEmpty()))) text += k }, Modifier.weight(1f), height = 64.dp, fontSize = 26.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { BigButton("OK", { filled?.let(onDone) }, Modifier.fillMaxWidth(), color = Accent, enabled = filled != null) },
     )
 }
 

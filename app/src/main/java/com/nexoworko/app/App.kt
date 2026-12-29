@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.room.Room
 import com.nexoworko.app.ai.AiClient
+import com.nexoworko.app.data.FastLog
 import com.nexoworko.app.data.GymDatabase
 import com.nexoworko.app.data.Prefs
 import com.nexoworko.app.data.Secrets
@@ -28,9 +29,10 @@ class App : Application(), ViewModelStoreOwner {
 
     val prefs by lazy { Prefs(this) }
     val secrets by lazy { Secrets(this) }
-    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8).build().dao() }
+    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9).build().dao() }
     val ai by lazy { AiClient({ secrets.gemini }, { prefs.settings.value.backupProvider }, secrets::backupKey) }
 
+    val fasts by lazy { FastLog(dao) }
     val updater by lazy { Updater(this) }
     val sfx by lazy { Sfx(this) }
 

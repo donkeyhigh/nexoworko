@@ -1,0 +1,115 @@
+package com.nexoworko.app.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+
+/** A period without food. It is still running while [endedAt] is null, and at most one is. */
+@Serializable
+@Entity(tableName = "fasts")
+data class Fast(@PrimaryKey(autoGenerate = true) val id: Long = 0, val startedAt: Long, val endedAt: Long? = null) {
+    fun covers(at: Long) = at >= startedAt && at < (endedAt ?: Long.MAX_VALUE)
+    fun length(now: Long) = ((endedAt ?: now) - startedAt).coerceAtLeast(0)
+}
+
+object Fasting {
+    const val MINUTE = 60_000L
+    const val HOUR = 60 * MINUTE
+
+    /** "16 h 30 min". */
+    fun describe(ms: Long): String {
+        val minutes = ms / MINUTE
+        return listOfNotNull("${minutes / 60} h".takeIf { minutes >= 60 }, "${minutes % 60} min".takeIf { minutes % 60 > 0 || minutes < 60 }).joinToString(" ")
+    }
+
+    /** "16:30:05", for a running clock. */
+    fun clock(ms: Long): String = (ms / 1000).let { "%d:%02d:%02d".format(Locale.US, it / 3600, it / 60 % 60, it % 60) }
+
+    /** Why [f] cannot be saved, or null. Fasts may touch each other but not overlap. */
+    fun problem(f: Fast, all: List<Fast>, now: Long): String? {
+        val end = f.endedAt ?: Long.MAX_VALUE
+        return when {
+            f.startedAt > now -> "The start is in the future"
+            f.endedAt != null && f.endedAt > now -> "The end is in the future"
+            end <= f.startedAt -> "It ends before it starts"
+            // A clock picks whole minutes, so less than one does not count.
+            all.any { it.id != f.id && f.startedAt < (it.endedAt ?: Long.MAX_VALUE) - MINUTE && it.startedAt < end - MINUTE } -> "It overlaps another fast"
+            else -> null
+        }
+    }
+
+    /** Whole hours of each fast that ended on [day], for the calendar. The running one counts today. */
+    fun hours(day: LocalDate, all: List<Fast>, now: Long): List<Int> = bounds(day, day.plusDays(1)).let { range ->
+        all.filter { (it.endedAt ?: now) in range }.sortedBy { it.startedAt }.map { Math.round(it.length(now) / HOUR.toDouble()).toInt() }.filter { it > 0 }
+    }
+
+    fun bounds(from: LocalDate, until: LocalDate, zone: ZoneId = ZoneId.systemDefault()): LongRange =
+        from.atStartOfDay(zone).toInstant().toEpochMilli() until until.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** The fasts that touch [range], newest first. */
+    fun within(range: LongRange, all: List<Fast>, now: Long): List<Fast> =
+        all.filter { it.startedAt <= range.last && (it.endedAt ?: now) > range.first }.sortedByDescending { it.startedAt }
+
+    /** How much of [range] was fasted. A fast through the night counts for both days. */
+    fun total(range: LongRange, all: List<Fast>, now: Long): Long =
+        all.sumOf { (minOf(it.endedAt ?: now, range.last + 1) - maxOf(it.startedAt, range.first)).coerceAtLeast(0) }
+
+    class Totals(val days: Int, val time: Long) { val perDay get() = if (days == 0) 0 else time / days }
+
+    /** Sums the fasts that ended from [from] and before [until], each with its whole length, as the calendar shows them. */
+    fun totals(from: LocalDate, until: LocalDate, all: List<Fast>, now: Long): Totals {
+        val list = bounds(from, until).let { range -> all.filter { (it.endedAt ?: now) in range } }
+        return Totals(list.map { (it.endedAt ?: now).toDate() }.distinct().size, list.sumOf { it.length(now) })
+    }
+    fun hoursText(ms: Long) = "${Math.round(ms / HOUR.toDouble())} h"
+
+    /** The fasted parts of [range], from 0 to 1. */
+    fun parts(range: LongRange, all: List<Fast>, now: Long): List<Pair<Float, Float>> {
+        val length = (range.last + 1 - range.first).toFloat()
+        return within(range, all, now).map { ((it.startedAt - range.first) / length).coerceAtLeast(0f) to (((it.endedAt ?: now) - range.first) / length).coerceAtMost(1f) }
+    }
+}
+
+/** Changes to the fasts, from the app, the widgets and the voice. Workouts begun during a fast are marked as fasted. */
+class FastLog(private val dao: GymDao) {
+    private val lock = Mutex()
+
+    /** Each returns why it did not work, or null. */
+    suspend fun start(at: Long): String? = lock.withLock {
+        if (dao.allFasts().any { it.endedAt == null }) "You are already fasting" else store(Fast(startedAt = at))
+    }
+
+    suspend fun stop(at: Long): String? = lock.withLock {
+        val f = dao.allFasts().firstOrNull { it.endedAt == null } ?: return@withLock "You are not fasting"
+        // Started by mistake and stopped again.
+        if (at - f.startedAt in 0 until Fasting.MINUTE) remove(f) else store(f.copy(endedAt = at))
+    }
+
+    suspend fun save(f: Fast): String? = lock.withLock { store(f) }
+    suspend fun delete(f: Fast): String? = lock.withLock { remove(f) }
+
+    private suspend fun store(f: Fast): String? {
+        val all = dao.allFasts()
+        Fasting.problem(f, all, System.currentTimeMillis())?.let { return it }
+        dao.put(f)
+        mark(all.firstOrNull { it.id == f.id && f.id != 0L }, f)
+        return null
+    }
+
+    private suspend fun remove(f: Fast): String? {
+        dao.deleteFast(f.id)
+        mark(f, null)
+        return null
+    }
+
+    /** Only workouts that the change moves in or out, so what the user set by hand stays. */
+    private suspend fun mark(old: Fast?, new: Fast?) = dao.allSessions().forEach { s ->
+        val now = new?.covers(s.startedAt) == true
+        if ((old?.covers(s.startedAt) == true) != now) dao.update(s.copy(fasted = now))
+    }
+}

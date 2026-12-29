@@ -86,6 +86,8 @@ object Shortcuts {
         CommandAction.BEST -> (c.arg.ifEmpty { exerciseId })?.let(Command::AskBest)
         CommandAction.FASTED -> Command.Fasted(true)
         CommandAction.NOT_FASTED -> Command.Fasted(false)
+        CommandAction.START_FAST -> Command.Fast(true)
+        CommandAction.STOP_FAST -> Command.Fast(false)
         CommandAction.END_SUPERSET -> Command.EndSuperset
         CommandAction.BUTTONS -> Command.Buttons
         CommandAction.OPEN -> Target.entries.firstOrNull { it.name == c.arg }?.let(Command::Open)

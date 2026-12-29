@@ -89,6 +89,7 @@ import com.nexoworko.app.data.Plan
 import com.nexoworko.app.data.PlanMaker
 import com.nexoworko.app.data.WeekDay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Settings
@@ -124,8 +125,8 @@ private fun Page(content: LazyListScope.() -> Unit) =
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit) {
-    var fasted by rememberSaveable { mutableStateOf(false) }
+fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit) {
+    val fasted = data.fast != null
     var removing by remember { mutableStateOf<Plan?>(null) }
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
@@ -140,11 +141,11 @@ fun HomeScreen(vm: GymViewModel, data: GymData, onWorkout: () -> Unit, onSession
                     ?: data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
             )
         }
+        item { FastButton(vm, data, onFasting) }
         data.today()?.let { day -> item { TodayCard(vm, data, day, onWeek, if (active != null) null else ({ vm.startWorkout(fasted, day.plan()); onWorkout() })) } }
         // The plan ends with the goal, so ask for a new one.
         if (data.week.isNotEmpty() && data.bodyGoal.let { it != null && it.endDay < LocalDate.now().toEpochDay() }) item { BodyGoalCard(data, onBody) }
         item { BigButton("AI COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, sub = if (data.week.isEmpty()) "get a week plan, or ask for advice" else "change your week, or ask for advice") }
-        if (active == null) item { ToggleTile("Fasted session", fasted, { fasted = it }) }
         // Right after a workout is when it is fun to show it.
         val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
         if (done != null && data.setsBySession[done.id].orEmpty().any { !it.warmup }) item { ShareButton(data, done.id, "SHARE THE WORKOUT") }
@@ -523,12 +524,13 @@ private fun LineChart(points: List<Pair<LocalDate, Double>>) {
 // ---- Calendar --------------------------------------------------------------------------------------------------------
 
 @Composable
-fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: () -> Unit, onWeek: () -> Unit, onStart: (WeekDay) -> Unit, onSession: (Long) -> Unit) {
+fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: () -> Unit, onWeek: () -> Unit, onStart: (WeekDay) -> Unit, onFasting: () -> Unit, onSession: (Long) -> Unit) {
     val today = LocalDate.now()
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
     val ym = YearMonth.parse(month)
     val chosen = LocalDate.parse(selected)
+    val now = System.currentTimeMillis()
     val byDay = remember(data.sessions) { data.sessions.groupBy { it.startedAt.toDate() } }
     Page {
         item {
@@ -555,17 +557,22 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
                                     if (data.week.isEmpty()) settings.remindersOn && day.dayOfWeek.value in settings.trainingDays
                                     else PlanMaker.on(day, data.week, data.bodyGoal)?.list?.isNotEmpty() == true
                                 val goalDay = data.bodyGoal?.endDay == day.toEpochDay()
+                                val fasts = if (day.isAfter(today)) emptyList() else Fasting.hours(day, data.fasts, now)
                                 Box(
                                     Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(14.dp))
                                         .background(when { done == null -> CardHigh.copy(alpha = 0.45f); done.any { it.fasted } -> Cool; else -> Accent })
                                         .then(if (day == chosen) Modifier.border(3.dp, Ink, RoundedCornerShape(14.dp)) else Modifier)
                                         .clickable { selected = day.toString() }
-                                        .semantics { contentDescription = "${day.format(dayFormat)}${if (done != null) ", trained" else if (planned) ", planned" else ""}${if (goalDay) ", goal day" else ""}" },
+                                        .semantics { contentDescription = "${day.format(dayFormat)}${if (done != null) ", trained" else if (planned) ", planned" else ""}${if (goalDay) ", goal day" else ""}${if (fasts.isNotEmpty()) ", fasted ${fasts.joinToString(" and ")} hours" else ""}" },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("$n", fontSize = 19.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium, color = if (done != null) OnAccent else Ink)
+                                    if (fasts.isNotEmpty()) Text(
+                                        "${fasts.sum()}h", Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), fontSize = 13.sp, lineHeight = 15.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1, color = if (done != null) OnAccent else Cool,
+                                    )
+                                    Text("$n", Modifier.padding(bottom = if (fasts.isEmpty()) 0.dp else 14.dp), fontSize = 19.sp, fontWeight = if (day == today) FontWeight.Black else FontWeight.Medium, color = if (done != null) OnAccent else Ink)
                                     if (goalDay) Icon(Icons.Filled.Flag, null, Modifier.align(Alignment.TopEnd).padding(3.dp).size(15.dp), tint = if (done != null) OnAccent else Accent)
-                                    if (planned) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(7.dp).clip(CircleShape).background(Warm))
+                                    if (planned) Box(Modifier.align(if (fasts.isEmpty()) Alignment.BottomCenter else Alignment.TopStart).padding(5.dp).size(7.dp).clip(CircleShape).background(Warm))
                                 }
                             }
                         }
@@ -575,14 +582,22 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Legend(Accent, "Trained"); Legend(Cool, "Fasted")
+                Legend(Accent, "Trained"); Legend(Cool, "Trained fasted")
                 if (settings.remindersOn || data.week.isNotEmpty()) Legend(Warm, "Planned")
             }
+            if (data.fasts.isNotEmpty()) Text("16h is how long you fasted, on the day the fast ended", Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Muted)
         }
         item { Heading(chosen.pretty()) }
         val sessions = byDay[chosen].orEmpty()
         val plan = if (chosen.isBefore(today)) null else PlanMaker.on(chosen, data.week, data.bodyGoal)
         if (sessions.isEmpty() && plan == null) item { Text(if (chosen.isAfter(today)) "Nothing yet" else "Rest day", fontSize = 20.sp) }
+        val fasted = Fasting.total(Fasting.bounds(chosen, chosen.plusDays(1)), data.fasts, now)
+        if (fasted > 0) item {
+            RowCard(onFasting) {
+                Text("Fasted ${Fasting.describe(fasted)}", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cool)
+                Text("Change ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+            }
+        }
         items(sessions, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
         if (plan != null) item { DayPlan(data, plan, chosen, onWeek, if (chosen == today && data.active == null && plan.list.isNotEmpty()) ({ onStart(plan) }) else null) }
         item {

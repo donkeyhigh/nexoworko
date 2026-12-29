@@ -9,10 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import com.nexoworko.app.App
 import com.nexoworko.app.R
+import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
@@ -61,6 +63,7 @@ class QuickWidget : GymWidget(listOf(WidgetBlock.TALK, WidgetBlock.SAME))
 class ProgressWidget : GymWidget(listOf(WidgetBlock.WEEK, WidgetBlock.STREAK))
 class QuoteWidget : GymWidget(listOf(WidgetBlock.QUOTE))
 class DashboardWidget : GymWidget(listOf(WidgetBlock.START, WidgetBlock.TALK, WidgetBlock.WEEK, WidgetBlock.LAST, WidgetBlock.QUOTE))
+class FastWidget : GymWidget(listOf(WidgetBlock.FAST, WidgetBlock.FAST_LOG))
 /** Shows a [Setup] the user has made. Any number can be placed. */
 class CustomWidget : GymWidget(emptyList())
 
@@ -74,6 +77,7 @@ object Widgets {
     const val START = "com.nexoworko.app.START"
     const val SAME = "com.nexoworko.app.SAME"
     const val PLAN = "com.nexoworko.app.PLAN"
+    const val FASTING = "com.nexoworko.app.FASTING"
     const val CALENDAR = "com.nexoworko.app.CALENDAR"
     const val EXERCISES = "com.nexoworko.app.EXERCISES"
     const val EXERCISE = "com.nexoworko.app.EXERCISE"
@@ -84,7 +88,7 @@ object Widgets {
 
     val ready: List<Pair<String, GymWidget>> = listOf(
         "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Progress" to ProgressWidget(),
-        "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(),
+        "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
 
     private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
@@ -231,6 +235,28 @@ object Widgets {
         WidgetBlock.PLAN -> {
             val plan = f.data.plans.firstOrNull { it.id == tile.arg }
             button(c, R.drawable.ic_widget_play, plan?.name ?: "Plan", if (plan == null) "deleted" else "${plan.exerciseIds.size} exercises", open(c, PLAN, tile.arg), w, h, dark = true)
+        }
+        WidgetBlock.FAST -> f.data.fast.let { fast ->
+            // A question on top of the home screen, so a stray tap neither starts nor ends anything.
+            val ask = PendingIntent.getActivity(c, 0, Intent(c, FastActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            if (fast == null) button(c, R.drawable.ic_widget_fast, "FAST", "tap to start", ask, w, h, dark = true)
+            else RemoteViews(c.packageName, R.layout.widget_fast).apply {
+                // Android counts on by itself, so the clock runs without waking the app.
+                setChronometer(R.id.widget_value, SystemClock.elapsedRealtime() - fast.length(System.currentTimeMillis()), null, true)
+                setTextViewText(R.id.widget_title, if (w < 150) "FASTED" else "FASTING · tap to stop")
+                setViewVisibility(R.id.widget_title, if (h < 44) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.widget_icon, if (w < 150) View.GONE else View.VISIBLE)
+                tighten(c, w)
+                setOnClickPendingIntent(R.id.widget_cell, ask)
+            }
+        }
+        WidgetBlock.FAST_LOG -> {
+            val done = f.data.fasts.filter { it.endedAt != null }
+            val lately = done.take(7).map { it.length(0) }
+            fact(
+                c, "Last fast", done.firstOrNull()?.let { Fasting.describe(it.length(0)) } ?: "None yet",
+                if (lately.size < 2) "see and change" else "usually ${Math.round(lately.average() / Fasting.HOUR)} h", open(c, FASTING), w, h,
+            )
         }
         WidgetBlock.SEARCH -> button(c, R.drawable.ic_widget_search, "FIND", "exercises", open(c, EXERCISES), w, h, dark = true)
         WidgetBlock.WEEK -> {

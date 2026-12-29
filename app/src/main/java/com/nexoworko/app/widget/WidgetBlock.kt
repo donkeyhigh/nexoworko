@@ -9,6 +9,8 @@ enum class WidgetBlock(val label: String, val about: String, val button: Boolean
     START("Start", "or continue", true, WidgetPage.TRAIN, 2, 1),
     SAME("Same set", "logs it again", true, WidgetPage.TRAIN, 2, 1),
     PLAN("Plan", "starts a plan", true, WidgetPage.TRAIN, 2, 1),
+    FAST("Fasting", "on and off, with a timer", true, WidgetPage.TRAIN, 2, 1),
+    FAST_LOG("Fasting log", "your last fast", false, WidgetPage.TRAIN, 2, 1),
     LAST("Last workout", "or the one now", false, WidgetPage.TRAIN, 2, 1),
     QUOTE("Quote", "tap for another", false, WidgetPage.TRAIN, 4, 1),
     CALENDAR("Calendar", "days you trained", false, WidgetPage.CALENDAR, 4, 3),

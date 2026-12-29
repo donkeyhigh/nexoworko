@@ -58,6 +58,9 @@ object Guide {
         Group("You", listOf(
             Line("I'm fasted", "jeg er fastende", "Marks the session"),
             Line("not fasted", "ikke fastende", "Takes it back"),
+            Line("start fasting", "start fasten", "Starts the fasting clock"),
+            Line("stop fasting", "stopp fasten", "Ends the fast"),
+            Line("how long have I fasted", "hvor lenge har jeg fastet", "Reads the clock"),
             Line("I weigh 82.5 kilos", "jeg veier 82,5 kilo", "Saves your body weight"),
             Line("my left shoulder hurts", "jeg har vondt i venstre skulder", "Shows what to swap"),
             Line("my shoulder is better", "skulderen min er bedre", "Removes the warning"),
