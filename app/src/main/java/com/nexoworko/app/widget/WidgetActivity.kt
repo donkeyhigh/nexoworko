@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -60,6 +61,7 @@ class WidgetActivity : ComponentActivity() {
     private val store by lazy { Setups(this) }
     private var setups by mutableStateOf(emptyList<Setup>())
     private var editing by mutableStateOf<Setup?>(null)
+    private var choosing by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +71,10 @@ class WidgetActivity : ComponentActivity() {
             if (AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)?.provider?.packageName != packageName) return finish()
         }
         setups = store.all()
-        if (placing) editing = store.get(Widgets.linked(this, widgetId)) ?: if (setups.isEmpty()) fresh() else null
+        if (placing) {
+            editing = store.get(Widgets.linked(this, widgetId))
+            choosing = editing == null && setups.isEmpty()
+        }
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         setContent {
@@ -80,7 +85,8 @@ class WidgetActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(Background).safeDrawingPadding()) {
                         val f = facts ?: return@Box
                         val e = editing
-                        if (e == null) SetupList(f)
+                        if (e == null && choosing) Templates(f)
+                        else if (e == null) SetupList(f)
                         else androidx.compose.runtime.key(e.id) {
                             WidgetEditor(
                                 setup = e, saved = setups.any { it.id == e.id }, facts = f, sharedBy = Widgets.uses(this@WidgetActivity, e.id),
@@ -93,7 +99,7 @@ class WidgetActivity : ComponentActivity() {
         }
     }
 
-    private fun fresh() = Setup(Setups.newId(), Setups.freeName("My widget", setups.map { it.name }), Design.STARTER)
+    private fun fresh(design: Design) = Setup(Setups.newId(), Setups.freeName("My widget", setups.map { it.name }), design)
 
     private fun save(s: Setup) {
         store.save(s)
@@ -113,6 +119,32 @@ class WidgetActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun Preview(d: Design, f: Widgets.Facts) = BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp).background(Background, RoundedCornerShape(24.dp)).padding(4.dp)) {
+        val unit = maxWidth / Design.COLUMNS
+        Box(Modifier.fillMaxWidth().height(unit * 0.8f * d.rows)) { d.tiles.forEach { TilePreview(it, f, unit, unit * 0.8f) } }
+    }
+
+    @Composable
+    private fun Templates(f: Widgets.Facts) {
+        val back = { if (placing && setups.isEmpty()) finish() else choosing = false }
+        BackHandler { back() }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Title("Start from", onBack = back)
+            Text("Everything can be moved, resized and swapped afterwards.", fontSize = 17.sp, color = Muted)
+            Design.TEMPLATES.forEach { (name, design) ->
+                Panel {
+                    if (design.tiles.isNotEmpty()) Preview(design, f)
+                    BigButton(name.uppercase(), { editing = fresh(design); choosing = false }, Modifier.fillMaxWidth(), color = Accent)
+                }
+            }
+            Box(Modifier.height(20.dp))
+        }
+    }
+
+    @Composable
     private fun SetupList(f: Widgets.Facts) {
         var failed by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<Setup?>(null) }
@@ -122,15 +154,12 @@ class WidgetActivity : ComponentActivity() {
         ) {
             Title(if (placing) "Choose a setup" else "Widgets", onBack = ::finish)
             if (failed) Text("This launcher cannot do that. Hold an empty spot on the home screen and choose Widgets.", fontSize = 17.sp, color = Warm)
-            BigButton("NEW WIDGET", { editing = fresh() }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, height = 88.dp, sub = "build it your way")
+            BigButton("NEW WIDGET", { choosing = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent, height = 88.dp, sub = "build it your way")
             setups.forEach { s ->
                 Panel {
                     Text(s.name, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     if (!placing) Widgets.uses(this@WidgetActivity, s.id).let { n -> Text(if (n == 0) "Not on the home screen" else "On the home screen: $n", fontSize = 15.sp, color = Muted) }
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp).background(Background, RoundedCornerShape(24.dp)).padding(4.dp)) {
-                        val unit = maxWidth / Design.COLUMNS
-                        Box(Modifier.fillMaxWidth().height(unit * 0.8f * s.design.rows)) { s.design.tiles.forEach { TilePreview(it, f, unit, unit * 0.8f) } }
-                    }
+                    Preview(s.design, f)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BigButton(if (placing) "USE" else "ADD", { if (placing) use(s) else failed = !Widgets.pin(this@WidgetActivity, CustomWidget(), s, f) }, Modifier.weight(1f), color = Accent, fontSize = 18.sp)
                         BigButton("EDIT", { editing = s }, Modifier.weight(1f), fontSize = 18.sp)

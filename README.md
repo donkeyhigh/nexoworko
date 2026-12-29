@@ -11,11 +11,16 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Records** trigger a full-screen celebration with sound and vibration.
 - **Progress**: difference from the last session, weekly averages, estimated one-rep max, fasted compared with not fasted.
 - **Calendar, search and browsing** by muscle group, category or equipment. About 150 built-in exercises, plus your own.
+- **Supersets**: say "superset with barbell row" or tap the link on the exercise card. The app moves between the two and rests after both.
+- **Rest per exercise**: tap the countdown, or say "always rest 3 minutes".
+- **Pain notes**: say "left shoulder hurts" and the app reminds you next time you do that exercise. "Shoulder doesn't hurt" removes it.
+- **Body weight**: say "I weigh 82.5 kilos". Progress shows it over time and against your big lifts.
+- **Weekly report** on Sunday at 18:00: kilos, records and muscles you did not train.
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
 - **Widgets**: Talk, Start workout, Quick log, Progress, Quote of the day, and Dashboard. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
-- **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Save as many setups as you like, edit them later, or copy one and change it.
-- **Backup**: automatic file after every workout, plus export and import.
+- **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
+- **Backup**: automatic file after every workout, plus export and import. Includes widget setups, body weight, pain notes and rests.
 
 ## When something fails
 

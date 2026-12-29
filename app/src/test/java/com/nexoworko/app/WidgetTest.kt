@@ -1,5 +1,7 @@
 package com.nexoworko.app
 
+import com.nexoworko.app.data.Backup
+import com.nexoworko.app.data.BuiltInPlans
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.widget.Design
@@ -70,6 +72,19 @@ class WidgetTest {
                 d = next
             }
         }
+    }
+
+    @Test fun `templates fit and use plans that exist`() {
+        for ((name, d) in Design.TEMPLATES) {
+            assertTrue(name, d.sound())
+            d.tiles.filter { it.block == PLAN }.forEach { t -> assertTrue(t.arg, BuiltInPlans.all.any { it.id == t.arg }) }
+        }
+    }
+
+    @Test fun `old backups without the new parts can still be read`() {
+        val b = Json.decodeFromString<Backup>("""{"createdAt":1,"sessions":[{"id":1,"startedAt":1}],"sets":[]}""")
+        assertEquals("", b.sessions.single().superset)
+        assertTrue(b.widgets.isEmpty() && b.pain.isEmpty() && b.rests.isEmpty() && b.bodyWeights.isEmpty())
     }
 
     @Test fun `size buttons go all the way up and down`() {

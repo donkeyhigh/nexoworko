@@ -68,6 +68,25 @@ data class Design(val tiles: List<Tile> = emptyList()) {
             else SIZES.lastOrNull { it.first * it.second < area || it.first * it.second == area && it.first < t.w }
         }
 
+        /** Places to start from when building a widget. */
+        val TEMPLATES: List<Pair<String, Design>> by lazy {
+            listOf(
+                "Starter" to STARTER,
+                "Dashboard" to Design(listOf(
+                    Tile(WidgetBlock.START, 0, 0, 2, 1), Tile(WidgetBlock.TALK, 2, 0, 2, 1), Tile(WidgetBlock.WEEK, 0, 1, 2, 1),
+                    Tile(WidgetBlock.LAST, 2, 1, 2, 1), Tile(WidgetBlock.QUOTE, 0, 2, 4, 1),
+                )),
+                "Big mic" to Design(listOf(Tile(WidgetBlock.TALK, 0, 0, 4, 2), Tile(WidgetBlock.SAME, 0, 2, 2, 1), Tile(WidgetBlock.LAST, 2, 2, 2, 1))),
+                "Numbers" to Design(listOf(
+                    Tile(WidgetBlock.WEEK, 0, 0, 2, 1), Tile(WidgetBlock.STREAK, 2, 0, 1, 1), Tile(WidgetBlock.TALK, 3, 0, 1, 1),
+                    Tile(WidgetBlock.CHART, 0, 1, 4, 2), Tile(WidgetBlock.RECORD, 0, 3, 4, 1),
+                )),
+                "Calendar" to Design(listOf(Tile(WidgetBlock.CALENDAR, 0, 0, 4, 3), Tile(WidgetBlock.START, 0, 3, 2, 1), Tile(WidgetBlock.STREAK, 2, 3, 2, 1))),
+                "My plans" to Design(listOf("push", "pull", "legs", "full-body").mapIndexed { i, id -> Tile(WidgetBlock.PLAN, i % 2 * 2, i / 2, 2, 1, id) }),
+                "Blank" to Design(),
+            )
+        }
+
         val STARTER = Design(listOf(Tile(WidgetBlock.TALK, 0, 0, 2, 2), Tile(WidgetBlock.START, 2, 0, 2, 1), Tile(WidgetBlock.STREAK, 2, 1, 2, 1)))
     }
 }
