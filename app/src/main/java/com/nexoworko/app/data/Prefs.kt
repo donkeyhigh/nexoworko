@@ -45,6 +45,8 @@ data class Settings(
     /** 0 turns the "you have been away" nudge off. */
     val inactivityDays: Int = 4,
     val weeklyReport: Boolean = true,
+    /** Last month in short, on the first. */
+    val monthlyReport: Boolean = true,
     /** Hours to fast. */
     val fastGoal: Int = 16,
     /** Say so when a fast reaches the goal. */
@@ -65,6 +67,11 @@ class Prefs(context: Context) {
     val settings: StateFlow<Settings> = _settings
 
     init { follow(_settings.value) }
+
+    /** The last month that began with a report, as "2027-01". */
+    var monthTold: String
+        get() = p.getString("monthTold", null).orEmpty()
+        set(value) { p.edit().putString("monthTold", value).apply() }
 
     /** When the last goal that needs no more telling was reached. */
     var fastTold: Long
@@ -94,6 +101,7 @@ class Prefs(context: Context) {
             reminderMinute = p.getInt("reminderMinute", d.reminderMinute),
             inactivityDays = p.getInt("inactivityDays", d.inactivityDays),
             weeklyReport = p.getBoolean("weeklyReport", d.weeklyReport),
+            monthlyReport = p.getBoolean("monthlyReport", d.monthlyReport),
             fastGoal = p.getInt("fastGoal", d.fastGoal),
             fastNotice = p.getBoolean("fastNotice", d.fastNotice),
             lockScreen = p.getBoolean("lockScreen", d.lockScreen),
@@ -122,6 +130,7 @@ class Prefs(context: Context) {
             .putInt("reminderMinute", s.reminderMinute)
             .putInt("inactivityDays", s.inactivityDays)
             .putBoolean("weeklyReport", s.weeklyReport)
+            .putBoolean("monthlyReport", s.monthlyReport)
             .putInt("fastGoal", s.fastGoal)
             .putBoolean("fastNotice", s.fastNotice)
             .putBoolean("lockScreen", s.lockScreen)

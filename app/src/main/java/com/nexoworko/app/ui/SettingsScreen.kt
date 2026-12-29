@@ -141,6 +141,7 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onCommands
         }
 
         ToggleTile("Weekly report", s.weeklyReport, { on -> vm.changeSettings { it.copy(weeklyReport = on) }; if (on) onNeedNotifications() }, sub = "Sunday at 18:00")
+        ToggleTile("Monthly report", s.monthlyReport, { on -> vm.changeSettings { it.copy(monthlyReport = on) }; if (on) onNeedNotifications() }, sub = "The 1st at 10:00")
 
         Heading("AI")
         Text("Plain phrases are read by the app itself. If that fails, your words and a short recent log go to Gemini, then to the backup. Turning speech into text is done by Android's own speech service.", fontSize = 16.sp, color = Muted)

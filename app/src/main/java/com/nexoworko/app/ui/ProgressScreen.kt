@@ -18,13 +18,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,18 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.Units
-import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.describe
-import com.nexoworko.app.data.signed
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.weekStart
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 /** How far back to look. [bars] is the number of weeks or months shown. */
 internal enum class Reach(val label: String, val months: Boolean, val bars: Int) { WEEKS("8 weeks", false, 8), HALF("6 months", true, 6), YEAR("Year", true, 12), ALL("All", true, 0) }
@@ -121,51 +113,6 @@ internal fun ReachPanels(data: GymData) = Column(verticalArrangement = Arrangeme
             }
         }
     }
-}
-
-/** One month next to the one before, or the same month last year. */
-@Composable
-internal fun MonthPanel(data: GymData) {
-    val today = LocalDate.now()
-    var back by rememberSaveable { mutableIntStateOf(0) }
-    var year by rememberSaveable { mutableStateOf(false) }
-    val month = today.withDayOfMonth(1).minusMonths(back.toLong())
-    val other = if (year) month.minusYears(1) else month.minusMonths(1)
-    val (a, b) = remember(data, month, other) { listOf(month, other).map { m -> WorkoutLog.totals(m, m.plusMonths(1), data.sessions, { data.setsBySession[it].orEmpty() }, data::factor) } }
-    val records = remember(data) { Stats.allRecords(data.sets) { data.exerciseById[it]?.kind } }
-    fun records(m: LocalDate) = records.count { it.set.createdAt.toDate().withDayOfMonth(1) == m }
-    Heading("Compare months")
-    Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Month before", { back++ })
-            Text(month.format(monthName), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Month after", { if (back > 0) back-- }, tint = if (back > 0) Ink else Muted)
-        }
-        Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Choice("Last month", !year, Modifier.weight(1f)) { year = false }
-            Choice("Last year", year, Modifier.weight(1f)) { year = true }
-        }
-        Row {
-            Text("", Modifier.weight(1.1f))
-            Text(month.format(shortMonth), Modifier.weight(1f), fontSize = 15.sp, color = Muted, textAlign = TextAlign.End)
-            Text(other.format(shortMonth) + if (year) " ${other.year}" else "", Modifier.weight(1f), fontSize = 15.sp, color = Muted, textAlign = TextAlign.End)
-            Text("change", Modifier.weight(1f), fontSize = 15.sp, color = Muted, textAlign = TextAlign.End)
-        }
-        MonthRow("Workouts", "${a.workouts}", "${b.workouts}", (a.workouts - b.workouts).toDouble())
-        MonthRow("Sets", "${a.sets}", "${b.sets}", (a.sets - b.sets).toDouble())
-        (a.volume - b.volume).let { d -> MonthRow("Lifted", Units.total(a.volume), Units.total(b.volume), d, (if (d < 0) "−" else "+") + Units.total(abs(d))) }
-        (a.time - b.time).let { d -> MonthRow("Time", Fasting.hoursText(a.time), Fasting.hoursText(b.time), d.toDouble(), (if (d < 0) "−" else "+") + Fasting.hoursText(abs(d))) }
-        MonthRow("Records", "${records(month)}", "${records(other)}", (records(month) - records(other)).toDouble())
-        if (back == 0) Text("This month is not over yet.", Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Muted)
-    }
-}
-
-@Composable
-private fun MonthRow(label: String, now: String, before: String, delta: Double, change: String = delta.signed()) = Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1.1f), fontSize = 16.sp)
-    Text(now, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.End, maxLines = 1)
-    Text(before, Modifier.weight(1f), fontSize = 16.sp, color = Muted, textAlign = TextAlign.End, maxLines = 1)
-    Text(change, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, color = deltaColor(delta), maxLines = 1)
 }
 
 /** Every record since the start, or the best there is in each exercise. */

@@ -25,6 +25,7 @@ import com.nexoworko.app.data.WeekDay
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.ui.GymViewModel
+import com.nexoworko.app.ui.MonthReport
 import com.nexoworko.app.ui.snapshot
 import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -46,6 +48,7 @@ object Alarms {
     const val DAILY = "daily"
     const val WIDGETS = "widgets"
     const val WEEKLY = "weekly"
+    const val MONTHLY = "monthly"
     const val FAST = "fast"
     const val SAME = "same"
     const val EXTEND = "extend"
@@ -98,10 +101,22 @@ object Alarms {
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, DAILY))
         c.getSystemService(AlarmManager::class.java).cancel(intent(c, WEEKLY))
         if (s.weeklyReport) set(c, nextReport(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), WEEKLY)
+        c.getSystemService(AlarmManager::class.java).cancel(intent(c, MONTHLY))
+        if (s.monthlyReport) set(c, nextMonth(LocalDateTime.now(), c.applicationContext.let { it as App }.prefs.monthTold).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), MONTHLY)
         if (!s.remindersOn) return
         val time = LocalDate.now().atTime(s.reminderMinute / 60, s.reminderMinute % 60)
         val next = if (time.isAfter(LocalDateTime.now())) time else time.plusDays(1)
         set(c, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), DAILY)
+    }
+
+    /** The first of the month at ten. Up to two days late when the phone was off then and [told] says it is still to come. */
+    fun nextMonth(now: LocalDateTime, told: String): LocalDateTime {
+        val first = now.toLocalDate().withDayOfMonth(1).atTime(10, 0)
+        return when {
+            told == YearMonth.from(now).toString() || now.dayOfMonth > 3 -> first.plusMonths(1)
+            first.isAfter(now) -> first
+            else -> now.plusMinutes(1)
+        }
     }
 
     private val fastLock = Mutex()
@@ -169,7 +184,7 @@ object Alarms {
     fun hideWorkout(c: Context) = NotificationManagerCompat.from(c).cancel(WORKOUT.hashCode())
 
     fun notify(c: Context, tag: String, title: String, text: String) {
-        val open = if (tag == FAST) Widgets.fasting(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = if (tag == FAST) Widgets.fasting(c) else if (tag == MONTHLY) Widgets.lastMonth(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(c, if (tag == REST) REST_CHANNEL else REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(c.getColor(R.color.accent))
@@ -246,6 +261,19 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.FAST -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch { try { Alarms.scheduleFast(context, changed = false); Widgets.drawAll(context) } finally { pending.finish() } }
+            }
+            Alarms.MONTHLY -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        app.prefs.monthTold = YearMonth.now().toString()
+                        val r = MonthReport.of(app.dao.snapshot(), LocalDate.now().withDayOfMonth(1).minusMonths(1), app.prefs.settings.value.fastGoal, System.currentTimeMillis())
+                        if (!r.empty) r.notice().let { Alarms.notify(context, Alarms.MONTHLY, it.first, it.second) }
+                        Alarms.scheduleDaily(context)
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
             Alarms.WEEKLY -> {
                 val pending = goAsync()

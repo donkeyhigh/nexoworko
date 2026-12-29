@@ -58,6 +58,7 @@ object Guide {
         Group("You", listOf(
             Line("I'm fasted", "jeg er fastende", "Marks the session"),
             Line("not fasted", "ikke fastende", "Takes it back"),
+            Line("monthly report", "månedsrapport", "Training, fasting and weight in one month"),
             Line("start fasting", "start fasten", "Starts the fasting clock"),
             Line("stop fasting", "stopp fasten", "Ends the fast"),
             Line("how long have I fasted", "hvor lenge har jeg fastet", "The clock, and how much is left"),

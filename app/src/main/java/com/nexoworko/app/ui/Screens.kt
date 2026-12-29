@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
@@ -833,13 +834,14 @@ fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Uni
 // ---- Stats -----------------------------------------------------------------------------------------------------------
 
 @Composable
-fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: () -> Unit, onRecords: () -> Unit, onExercise: (String) -> Unit) {
+fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: () -> Unit, onRecords: () -> Unit, onReport: () -> Unit, onExercise: (String) -> Unit) {
     val today = LocalDate.now()
     val weeks = remember(data, today) { Stats.weekly(data.sets, data::factor, today, 2) }
     Page {
         item { Title("Progress") }
         item { BodyWeightPanel(vm, data, onMeasure) }
         item { BodyGoalCard(data, onBody) }
+        item { BigButton("MONTHLY REPORT", onReport, Modifier.fillMaxWidth(), icon = Icons.Filled.CalendarMonth, sub = "training, fasting and weight") }
         if (data.sets.isEmpty()) {
             item { Panel { Icon(Icons.Filled.FitnessCenter, null, Modifier.size(48.dp), tint = Accent); Text("Log a workout to see your progress", fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
             return@Page
@@ -864,7 +866,6 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: 
         }
         item { BigButton("RECORDS", onRecords, Modifier.fillMaxWidth(), icon = Icons.Filled.EmojiEvents, sub = "newest, and best of each") }
         item { ReachPanels(data) }
-        item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { MonthPanel(data) } }
         item { Heading("Your lifts") }
         items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
     }

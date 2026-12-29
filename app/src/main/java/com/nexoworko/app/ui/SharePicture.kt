@@ -24,7 +24,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What a shared workout says. Injuries, body weight and notes are left out on purpose. */
+/** What a shared workout or month says. Injuries and notes are left out on purpose, and body weight unless the user adds it. */
 data class ShareCard(val title: String, val date: String, val stats: List<Pair<String, String>>, val rows: List<Row>, val more: Int, val picture: Int) {
     data class Row(val name: String, val best: String, val sets: String, val badge: String?)
 
@@ -66,7 +66,7 @@ object SharePicture {
     private const val W = 1080
     private const val PAD = 72f
 
-    suspend fun send(context: Context, card: ShareCard) {
+    suspend fun send(context: Context, card: ShareCard, title: String = "Share the workout") {
         val file = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "shared").apply { mkdirs() }
             // Recent ones may still be on their way out through another app.
@@ -79,8 +79,8 @@ object SharePicture {
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri("Workout", uri)
-        context.startActivity(Intent.createChooser(send, "Share the workout"))
+        send.clipData = ClipData.newRawUri("nexoworko", uri)
+        context.startActivity(Intent.createChooser(send, title))
     }
 
     fun draw(context: Context, card: ShareCard): Bitmap {

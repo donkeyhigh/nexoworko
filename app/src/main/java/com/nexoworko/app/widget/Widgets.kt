@@ -79,6 +79,7 @@ object Widgets {
     const val SAME = "com.nexoworko.app.SAME"
     const val PLAN = "com.nexoworko.app.PLAN"
     const val FASTING = "com.nexoworko.app.FASTING"
+    const val LAST_MONTH = "com.nexoworko.app.LAST_MONTH"
     const val CALENDAR = "com.nexoworko.app.CALENDAR"
     const val EXERCISES = "com.nexoworko.app.EXERCISES"
     const val EXERCISE = "com.nexoworko.app.EXERCISE"
@@ -341,6 +342,7 @@ object Widgets {
 
     /** The address makes each plan and exercise its own intent; Android would mix them up otherwise. */
     fun fasting(c: Context) = open(c, FASTING)
+    fun lastMonth(c: Context) = open(c, LAST_MONTH)
 
     /** Asks whether to start or stop the fast, on top of whatever is open. */
     fun askFast(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, FastActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

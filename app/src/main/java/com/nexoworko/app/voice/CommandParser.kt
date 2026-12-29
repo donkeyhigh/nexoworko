@@ -299,6 +299,7 @@ class CommandParser(exercises: List<Exercise>, private val norwegian: Boolean = 
             return Command.RestAlways(it.groupValues[1].toInt().let { n -> if (it.groupValues[2] == "min") n * 60 else n }.coerceIn(10, 900))
         }
         if (s.matches(Regex("help( me)?|what can i (say|do)|what do you understand|show commands"))) return Command.Open(Target.GUIDE)
+        if (s.matches(Regex("(show |open |see )?(me )?(my |the )?(monthly|month) (report|summary|review)|(show|open|see) (me )?my month|how (was|is|did) my month( go| going)?"))) return Command.Open(Target.REPORT)
         if (s.matches(Regex("(show |open )?my commands"))) return Command.Open(Target.COMMANDS)
         if (w.any { it.startsWith("fast") || it == "fast" }) {
             val said = w.filter { it !in setOf("i", "my", "a", "the", "now", "just", "have", "been", "am", "im", "to", "please") }.joinToString(" ")
