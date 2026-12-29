@@ -6,6 +6,7 @@ import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParsedSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
@@ -71,6 +72,7 @@ class AiClient(
 
     /** Models that worked last go first; cleared when they fail. */
     private var geminiModel: String? = null
+    private var geminiRejected = false
     private var geminiModels: List<String>? = null
     private var backupModels: Pair<BackupProvider, List<String>>? = null
 
@@ -106,6 +108,20 @@ class AiClient(
             line("Gemini", geminiKey() != null) { askGemini(system, "ping", it) },
             line(provider.label, backupKey(provider) != null) { askBackup(system, "ping", it) },
         )
+    }
+
+    /**
+     * Google may turn a brand new key down for about a minute, so a rejection only counts after that.
+     * True once Gemini stops rejecting the key.
+     */
+    suspend fun waitForNewGeminiKey(pauseMs: Long = 10_000, tries: Int = 9): Boolean = withContext(Dispatchers.IO) {
+        repeat(tries) { i ->
+            if (i > 0) delay(pauseMs)
+            geminiRejected = false
+            askGemini("Reply with the JSON object {\"reply\":\"ok\"} and nothing else.", "ping", mutableListOf())
+            if (!geminiRejected) return@withContext true
+        }
+        false
     }
 
     fun forgetModels() {
@@ -170,6 +186,7 @@ class AiClient(
             } catch (e: Exception) {
                 errors += "$name: ${e.friendly()}"
                 // A bad key or a dead network fails the same way for every model.
+                if (e is HttpError && e.code == 401 && name == "Gemini") geminiRejected = true
                 if (e is HttpError && e.code in listOf(401, 403)) return null
                 if (e is IOException && e !is HttpError) return null
             }
@@ -179,13 +196,14 @@ class AiClient(
 
     private fun rethrowOffline(e: Throwable, errors: MutableList<String>): Unit? {
         if (e is HttpError && e.code !in listOf(400, 401, 403)) return Unit
+        if (e is HttpError && e.code == 401) geminiRejected = true
         errors += "Gemini: ${e.friendly()}"
         return null
     }
 
     private fun Throwable.friendly(): String = when {
         this is HttpError && code == 429 -> "free quota used up for now"
-        this is HttpError && code in listOf(401, 403) -> "key was rejected"
+        this is HttpError && code in listOf(401, 403) -> "key was rejected. Make a new one and paste it"
         this is HttpError && code == 400 -> "request or key was rejected"
         this is HttpError -> "server error $code"
         this is IOException -> "no connection"

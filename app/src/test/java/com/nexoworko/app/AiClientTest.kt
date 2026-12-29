@@ -2,6 +2,7 @@ package com.nexoworko.app
 
 import com.nexoworko.app.ai.AiClient
 import com.nexoworko.app.ai.AiResult
+import com.nexoworko.app.ai.ApiKeys
 import com.nexoworko.app.ai.ModelRanking
 import com.nexoworko.app.data.BackupProvider
 import com.nexoworko.app.data.Catalog
@@ -55,6 +56,28 @@ class AiClientTest {
         assertSquat(c.ask())
         assertEquals(1, calls.size)
         assertTrue("gemini-9-flash:" in calls.single())
+    }
+
+    @Test fun `waits for a brand new key but not for one that is refused for good`() {
+        var asked = 0
+        val c = client(backup = null) { if (asked++ < 2) 401 to "{}" else if ("generateContent" in it) geminiOk else geminiList }
+        assertTrue(runBlocking { c.waitForNewGeminiKey(pauseMs = 1) })
+        assertTrue(asked > 2)
+        assertFalse(runBlocking { client { 401 to "{}" }.waitForNewGeminiKey(pauseMs = 1, tries = 3) })
+        calls.clear()
+        runBlocking { client { 403 to "{}" }.waitForNewGeminiKey(pauseMs = 1) }
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `accepts keys whatever they start with`() {
+        val new = "AQ.Ab8" + "x".repeat(45)
+        val old = "AIza" + "y".repeat(35)
+        val unknown = "Zz9_" + "q".repeat(40)
+        for (k in listOf(new, old, unknown)) assertEquals(k, ApiKeys.clean(" $k\n"))
+        assertEquals(new, ApiKeys.clean("My key is $new. Keep it safe!"))
+        assertEquals(unknown, ApiKeys.clean("GEMINI_API_KEY=\"$unknown\""))
+        listOf(null, "", "bench press 80 for 8", "short", ApiKeys.GEMINI_PAGE + "?a=" + "b".repeat(20)).forEach { assertNull(it, ApiKeys.clean(it)) }
+        assertNull(ApiKeys.find(unknown))
     }
 
     @Test fun `backup takes over when gemini is down, offline or rejects the key`() {
