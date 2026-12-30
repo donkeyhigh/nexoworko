@@ -4,10 +4,10 @@ package com.nexoworko.app.data
  * How a set was done. A set can have several, and none makes it a standard set. They are stored as one number,
  * so the bits must never change.
  */
-enum class SetType(val bit: Int, val label: String, /** For lists, where there is little room. */ val short: String) {
-    FAILURE(1, "To failure", "failure"),
-    DROP(2, "Drop down set", "drop set"),
-    MYO(4, "MYO rep", "myo reps");
+enum class SetType(val bit: Int, val label: String, /** For lists, where there is little room. */ val short: String, /** On the small buttons beside a set. */ val chip: String) {
+    FAILURE(1, "To failure", "failure", "F"),
+    DROP(2, "Drop Down Set", "drop set", "DDS"),
+    MYO(4, "MYO rep", "myo reps", "MYO");
 
     companion object {
         val ALL = entries.sumOf { it.bit }

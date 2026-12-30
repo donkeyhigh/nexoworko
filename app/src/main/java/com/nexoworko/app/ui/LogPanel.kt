@@ -2,7 +2,6 @@ package com.nexoworko.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,36 +12,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -67,70 +61,37 @@ import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.Need
 import kotlinx.coroutines.delay
 
-/** How many exercises of a session the start screen shows. The rest is one tap away. */
-private const val SHOWN = 5
-
-/** Says and shows what is done: the microphone, quick picks and the list of this session. Nothing here starts a workout. */
+/** Says and shows what is done: the button to talk to, an answer when there is one, and the list of this session. Nothing here starts a workout. */
 @Composable
-fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
+fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, folding: Folding, onToggle: (String) -> Unit, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
-    val settings by vm.settings.collectAsState()
+    var byHand by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A remark goes inside the button: the list must not move under a finger. It is said out loud too, so it does not have to stay.
+        var remark by remember(ui.line) { mutableStateOf(ui.line.isNotEmpty()) }
+        LaunchedEffect(ui.line) { delay(8000); remark = false }
+        SayButton(ui, if (remark) ui.line else "", onMic)
         val draft = ui.draft
-        if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.fillMaxWidth().height(250.dp))
         // The bar at the bottom says what was logged, with a way back. It stays away while a workout runs.
-        else Feedback(if (data.active == null && ui.message.startsWith("✓")) ui.copy(message = "") else ui, onTeach, onGuide, { writing = true }, {}, null, hint = "Say what you did: \"bench press ${Units.example}\"", chatty = settings.persona.chatty)
-        MicButton(ui, onMic, Modifier.fillMaxWidth().height(172.dp), idle = "LOG WHAT YOU DID", small = "\"yesterday at 6 pm\" works too")
-        val often = remember(data) { data.often(8) }
-        if (often.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            often.forEach { e ->
-                BigButton(e.name, { onPicked(e.id) }, Modifier.widthIn(max = 210.dp), height = 68.dp, fontSize = 16.sp, sub = data.setsByExercise[e.id].orEmpty().lastOrNull { !it.warmup }?.describe(e.kind))
-            }
+        val answer = ui.copy(line = "", message = if (data.active == null && ui.message.startsWith("✓")) "" else ui.message)
+        if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.fillMaxWidth().height(250.dp))
+        else if (ui.phase == VoicePhase.IDLE && (answer.message.isNotEmpty() || answer.teach != null)) Feedback(answer, onTeach, onGuide, { writing = true }, {}, null)
+        // A workout that runs must be easy to get back to.
+        data.active?.let { s ->
+            val n = data.setsBySession[s.id].orEmpty().size
+            BigButton("CONTINUE WORKOUT", onWorkout, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, height = 64.dp, fontSize = 18.sp, sub = if (n == 1) "1 set so far" else "$n sets so far")
         }
-        SessionList(vm, data, onSession, onLog)
+        SessionCards(vm, data, folding, onToggle, onSession, onLog)
+        Row(
+            Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { byHand = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) { Icon(Icons.Filled.Add, null, tint = Muted); Text("Add by hand", fontSize = 17.sp) }
     }
+    if (byHand) ByHandDialog(data, { byHand = false }, { byHand = false; writing = true }) { byHand = false; onPicked(it) }
     val asked = ui.draft?.let { it.missing(data.exerciseById[it.exerciseId]) }
     if (writing && asked != null && asked != Need.EXERCISE) NumberDialog(data, ui.draft, asked, { writing = false }) { writing = false; vm.fill(it) }
     else if (writing) WriteDialog(ui, { writing = false }) { text, instead -> writing = false; vm.write(text, instead) }
     picked?.let(data.exerciseById::get)?.let { e -> DoneDialog(vm, data, e) { onPicked(null) } }
-}
-
-/** The list of the workout going on, which stays open for three hours after the last set. The arrows leaf through the ones before it. */
-@Composable
-private fun SessionList(vm: GymViewModel, data: GymData, onSession: (Long) -> Unit, onLog: () -> Unit) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(data) { while (true) { now = System.currentTimeMillis(); delay(20_000) } }
-    val current = WorkoutLog.current(now, data.sessions) { data.setsBySession[it].orEmpty() }
-    val older = data.sessions.filter { it.id != current?.id && data.setsBySession[it.id].orEmpty().isNotEmpty() }
-    // A new list comes up by itself, whatever was looked at before.
-    var back by rememberSaveable(current?.id, data.setsBySession[current?.id]?.size) { mutableIntStateOf(0) }
-    val s = if (back == 0) current else older.getOrNull(back - 1)
-    val groups = s?.let { data.setsBySession[it.id] }.orEmpty().groupBy { it.exerciseId }.entries.toList().let { if (back == 0) it.sortedByDescending { g -> g.value.last().createdAt } else it }
-    Panel {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (s == null) "New session" else if (back == 0) "This session" else s.startedAt.toDate().pretty(), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "The session before", { if (back < older.size) back++ }, Modifier.height(48.dp), color = Color.Transparent, tint = if (back < older.size) Ink else CardHigh)
-            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowRight, "The session after", { if (back > 0) back-- }, Modifier.height(48.dp), color = Color.Transparent, tint = if (back > 0) Ink else CardHigh)
-        }
-        if (groups.isEmpty()) Text("Nothing yet. What you say is saved right away.", fontSize = 17.sp)
-        groups.take(SHOWN).forEach { (id, sets) ->
-            val name = data.exerciseById[id]?.name ?: "Unknown exercise"
-            // Checked only when it is true for all of them. The lines tell them apart otherwise.
-            val common = sets.fold(SetType.ALL) { m, x -> m and x.marks }
-            Column(Modifier.padding(top = 10.dp)) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Edit $name") { s?.let { onSession(it.id) } }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f), fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black)
-                    Icon(Icons.Filled.Edit, "Edit $name", Modifier.padding(10.dp), tint = Muted)
-                }
-                SetLines(vm, data.exerciseById[id]?.kind ?: Kind.WEIGHT, sets, known = common)
-                SetTypes(common, Modifier.padding(top = 4.dp)) { type, on -> vm.markSets(sets, type, on) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (s != null) Text(if (groups.size > SHOWN) "${groups.size - SHOWN} more ›" else "Details ›", Modifier.clickable(onClickLabel = "Show the workout") { onSession(s.id) }.heightIn(min = 44.dp).padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
-            Text("All sessions ›", Modifier.clickable(onClickLabel = "Show the training log", onClick = onLog).heightIn(min = 44.dp).padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
-        }
-    }
 }
 
 /** "18:04–18:40", or only when it began while it is short or still going on. */

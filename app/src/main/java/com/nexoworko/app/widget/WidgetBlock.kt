@@ -26,7 +26,7 @@ enum class WidgetBlock(val label: String, val about: String, val button: Boolean
     LOG("Session log", "what you did, latest first", false, WidgetPage.TRAIN, 4, 3),
     UNDO("Undo", "takes back the last set", true, WidgetPage.TRAIN, 2, 1),
     FAILURE("To failure", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
-    DROP("Drop down set", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
+    DROP("Drop Down Set", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
     MYO("MYO rep", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
     OFTEN_2("Done second most", "log the next one", true, WidgetPage.TRAIN, 2, 1),
 }

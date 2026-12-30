@@ -12,9 +12,12 @@ import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.full
 import com.nexoworko.app.ui.CardHigh
+import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.Value
 import com.nexoworko.app.ui.colored
+import com.nexoworko.app.ui.next
 import com.nexoworko.app.ui.parts
+import com.nexoworko.app.ui.setLine
 import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.ParseContext
@@ -142,6 +145,22 @@ class SetTypeTest {
         assertEquals("2sets 60sec", text(s.copy(seconds = 60), Kind.TIMED))
         // Kilos in the log, pounds on screen.
         try { Units.weight = com.nexoworko.app.data.WeightUnit.LB; assertEquals("2sets 3reps 308.6lb", text(set(1, 1), Kind.WEIGHT)) } finally { Units.weight = com.nexoworko.app.data.WeightUnit.KG }
+    }
+
+    @Test fun `a line for each set, and one more like the last`() {
+        assertEquals("Set\u00A01: 140\u00A0kg\u00A0· 3\u00A0reps", setLine("Set 1", set(1, 1), Kind.WEIGHT).text)
+        assertEquals("28\u00A0min\u00A0· 5\u00A0km", setLine("", SetEntry(1, 1, "treadmill", seconds = 1680, distanceKm = 5.0, createdAt = 1), Kind.CARDIO).text)
+        val warm = set(3, 3).copy(warmup = true)
+        assertEquals("the last working set, as a standard one", 2L to 0, next(listOf(set(1, 1), set(2, 2, f), warm)).let { it.id to it.marks })
+        assertFalse(next(listOf(warm)).warmup)
+    }
+
+    @Test fun `the switch does all and a tap does one`() {
+        var x = Folding(true).toggle("a")
+        assertFalse(x.isOpen("a")); assertTrue(x.isOpen("b")); assertTrue(x.toggle("a").isOpen("a"))
+        x = Folding(false).toggle("a")
+        assertTrue(x.isOpen("a")); assertFalse(x.isOpen("b"))
+        assertEquals(listOf("F", "DDS", "MYO"), SetType.entries.map { it.chip })
     }
 
     @Test fun `every kind of number has its own readable colour`() {

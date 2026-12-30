@@ -21,6 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,34 +134,43 @@ fun LocalDate.pretty(): String = when (this) {
 private val pad = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp)
 
 @Composable
-private fun Page(content: LazyListScope.() -> Unit) =
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+private fun Page(state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) =
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = pad, verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 
 // ---- Home ----------------------------------------------------------------------------------------------------------
+
+/** Where the rest of the start screen begins, after the header, the log and the arrow. */
+private const val MORE = 3
 
 @Composable
 fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit, onNeedNotifications: () -> Unit) {
     val fasted = data.fast != null
     val active = data.active
     val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
-    Page {
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var folding by remember { mutableStateOf(Folding(vm.expanded)) }
+    Page(list) {
         item {
-            val s by vm.settings.collectAsStateWithLifecycle()
-            Title("nexoworko") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconTile(if (s.speak) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, if (s.speak) "Mute the voice" else "Let the voice talk", { vm.setSpeak(!s.speak) }, tint = if (s.speak) Ink else Muted)
-                    IconTile(Icons.Filled.Settings, "Settings", onSettings)
-                }
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("nexoworko", Modifier.weight(1f), fontSize = 24.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                FoldSwitch(folding.open) { vm.expanded = it; folding = Folding(it) }
+                IconButton(onSettings, Modifier.size(width = 42.dp, height = 48.dp)) { Icon(Icons.Outlined.Settings, "Settings", Modifier.size(26.dp), tint = Muted) }
+            }
+        }
+        item(key = "log") { LogPanel(vm, data, ui, folding, { folding = folding.toggle(it) }, picked, onPicked, onMic, onTeach, onGuide, onWorkout, onSession, onLog) }
+        // Everything else is one tap or a swipe further down.
+        item {
+            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                IconButton({ scope.launch { list.animateScrollToItem(MORE) } }, Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF333844))) { Icon(Icons.Filled.KeyboardArrowDown, "Workouts, fasting, plans and more", Modifier.size(28.dp), tint = Ink) }
             }
         }
         item { UpdateCard(vm, always = false) }
-        item(key = "log") { LogPanel(vm, data, ui, picked, onPicked, onMic, onTeach, onGuide, onSession, onLog) }
-        item {
+        if (active == null) item {
             BigButton(
-                if (active != null) "CONTINUE" else "START WORKOUT", { if (active == null) vm.startWorkout(fasted); onWorkout() },
+                "START WORKOUT", { vm.startWorkout(fasted); onWorkout() },
                 Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, color = Accent, height = 96.dp, fontSize = 26.sp,
-                sub = active?.let { data.setsBySession[it.id].orEmpty().size.let { n -> if (n == 1) "1 set so far" else "$n sets so far" } }
-                    ?: data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
+                sub = data.todos.size.takeIf { it > 0 }?.let { n -> if (n == 1) "1 exercise on your list" else "$n exercises on your list" },
             )
         }
         item { FastButton(vm, data, onNeedNotifications, onFasting) }
@@ -789,7 +805,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
 }
 
 @Composable
-private fun EditSetDialog(data: GymData, set: SetEntry, siblings: List<SetEntry>, onMove: (List<SetEntry>, String) -> Unit, kind: Kind, onClose: () -> Unit, onDelete: () -> Unit, onSave: (SetEntry) -> Unit) {
+internal fun EditSetDialog(data: GymData, set: SetEntry, siblings: List<SetEntry>, onMove: (List<SetEntry>, String) -> Unit, kind: Kind, onClose: () -> Unit, /** Null for a set that is not logged yet. */ onDelete: (() -> Unit)?, onSave: (SetEntry) -> Unit) {
     var weight by remember { mutableDoubleStateOf(set.weightKg) }
     var reps by remember { mutableIntStateOf(set.reps) }
     var seconds by remember { mutableIntStateOf(set.seconds) }
@@ -800,7 +816,7 @@ private fun EditSetDialog(data: GymData, set: SetEntry, siblings: List<SetEntry>
     var wrong by remember { mutableStateOf<Exercise?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
+        title = { Text(if (onDelete == null) "Add set" else "Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (kind != Kind.CARDIO) SmallStepper(Units.shown(weight).trim(), Units.weight.label, { weight = Units.stepMass(weight, false, 0.5, 1.0) }, { weight = Units.stepMass(weight, true, 0.5, 1.0) })
@@ -809,13 +825,13 @@ private fun EditSetDialog(data: GymData, set: SetEntry, siblings: List<SetEntry>
                 if (kind == Kind.CARDIO) SmallStepper(Units.shownDistance(km).trim(), Units.distance.label, { km = Units.stepLength(km, false) }, { km = Units.stepLength(km, true) })
                 Choice("Warm-up", warmup, Modifier.fillMaxWidth()) { warmup = !warmup }
                 SetTypes(marks) { type, on -> marks = SetType.with(marks, type, on) }
-                BigButton("WRONG EXERCISE?", { picking = true }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
+                if (onDelete != null) BigButton("WRONG EXERCISE?", { picking = true }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
             }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("DELETE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
-                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km, warmup = warmup, marks = marks)) }, Modifier.weight(1f), color = Accent)
+                if (onDelete != null) BigButton("DELETE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
+                BigButton(if (onDelete == null) "ADD" else "SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km, warmup = warmup, marks = marks)) }, Modifier.weight(1f), color = Accent)
             }
         },
     )

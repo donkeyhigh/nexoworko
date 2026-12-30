@@ -612,6 +612,16 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** One more set of an exercise in the list, done just now. */
+    fun addSet(s: SetEntry) {
+        viewModelScope.launch { log(listOf(ParsedSet(s.exerciseId, s.weightKg, s.reps, s.seconds, s.distanceKm, s.warmup, s.marks)), ticked = true, done = true) }
+    }
+
+    /** How the start screen was left: every exercise open, or only the names. */
+    var expanded: Boolean
+        get() = app.prefs.expanded
+        set(value) { app.prefs.expanded = value }
+
     /** All sets of a workout once more, ending now or starting at [at]. */
     fun copyWorkout(id: Long, at: Long?, onDone: (Long) -> kotlin.Unit) {
         viewModelScope.launch {

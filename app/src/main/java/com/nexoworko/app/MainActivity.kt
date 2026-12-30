@@ -59,6 +59,7 @@ import com.nexoworko.app.data.Target
 import com.nexoworko.app.voice.Command
 import com.nexoworko.app.ui.Accent
 import com.nexoworko.app.ui.Backdrop
+import com.nexoworko.app.ui.HomeBackground
 import com.nexoworko.app.ui.CalendarScreen
 import com.nexoworko.app.ui.ToldBar
 import com.nexoworko.app.ui.CelebrationOverlay
@@ -326,7 +327,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(stack.size > 1) { back() }
 
         Box(Modifier.fillMaxSize()) {
-            Backdrop()
+            if (screen == Screen.Home) Box(Modifier.fillMaxSize().background(HomeBackground)) else Backdrop()
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {

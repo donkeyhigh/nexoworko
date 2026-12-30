@@ -82,6 +82,10 @@ class Prefs(context: Context) {
         set(value) { p.edit().putString("monthTold", value).apply() }
 
     /** When the last goal that needs no more telling was reached. */
+    /** Whether the exercises on the start screen are open, as the switch was left. */
+    var expanded: Boolean
+        get() = p.getBoolean("expanded", true)
+        set(value) { p.edit().putBoolean("expanded", value).apply() }
     var fastTold: Long
         get() = p.getLong("fastTold", 0)
         set(value) { p.edit().putLong("fastTold", value).apply() }

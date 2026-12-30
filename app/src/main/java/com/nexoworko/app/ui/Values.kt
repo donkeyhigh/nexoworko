@@ -35,7 +35,7 @@ import com.nexoworko.app.data.trim
 
 /** Every kind of number has its own colour, the same in the app and on the widgets, so a log can be scanned at a glance. */
 enum class Value(val argb: Long) {
-    SETS(0xFFFF9EC7), REPS(0xFF6FD3FF), WEIGHT(0xFFC8FF3E), TIME(0xFFFFC65C), DISTANCE(0xFFB9A5FF);
+    SETS(0xFFFF9EC7), REPS(0xFF66AAFF), WEIGHT(0xFFC8FF3E), TIME(0xFFFFC65C), DISTANCE(0xFFB9A5FF);
 
     val color get() = Color(argb)
 }
@@ -79,7 +79,7 @@ fun SetTypes(marks: Int, modifier: Modifier = Modifier, onChange: (SetType, Bool
     SetType.entries.forEach { t ->
         val on = marks and t.bit != 0
         Row(
-            Modifier.weight(if (t == SetType.DROP) 1.25f else 1f).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else CardHigh)
+            Modifier.weight(if (t == SetType.DROP) 1.25f else 1f).clip(RoundedCornerShape(14.dp)).background(if (on) Accent else CardHigh)
                 .toggleable(on, role = Role.Checkbox) { onChange(t, it) }.heightIn(min = 48.dp).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
