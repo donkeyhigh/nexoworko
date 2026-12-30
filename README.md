@@ -4,9 +4,11 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 
 ## What it does
 
-- **Log what is done** on the start screen, without starting a workout: say it, or tap one of the exercises you do most, filled in with the last weight and reps. It is saved at once and listed under **Done today**. Tap any number of sets, reps or weight to change it, or **Undo** within a few seconds.
+- **Log what is done** on the start screen, without starting a workout: say it, or tap one of the exercises you do most, filled in with the last weight and reps. It is saved at once and listed under **This session**: the exercise in large letters, and sets, reps, weight, time and distance below it, each in its own colour. Tap any number to change it, the pencil for everything else, or **Undo** within a few seconds. Date, clock times and fasting are in the details of the session.
+- **Set types**: check **To failure**, **Drop down set** or **MYO rep** for each exercise, or say it: "leg press 140 kilos 8 reps to failure". Nothing checked is a standard set. During a workout they stay checked for the next sets of that exercise.
+- **Sessions**: the list stays open for three hours after the last set. Then it is archived by itself, and the next set starts a new list. The arrows on the list leaf through the earlier ones.
 - **Any time**: "yesterday at 6 pm I did bench press 80 kilos 8 reps", "two hours ago", "this morning" or "on Monday". Without a time of day it goes with what you did that day, or at 17:00.
-- **Workouts make themselves**: sets less than two hours apart belong together, and a longer break starts a new workout, so a day can have several. Each one shows its clock times in the calendar. Workouts started from two different plans are kept apart.
+- **Workouts make themselves**: sets less than three hours apart belong together, and a longer break starts a new workout, so a day can have several. Each one shows its clock times in the calendar. Workouts started from two different plans are kept apart.
 - **Log or add** on every exercise: fill in sets, reps and weight, then **Already completed** (now, or a day and time you set) or **Add to** today's list, a fixed day of the week or a plan. What is done counts in the log, records and statistics whether it was planned or not.
 - **Log it again**: copy an earlier workout to now or another day.
 - **Learns your words**: say "12 sets of barbells, 15 kg each" and it asks which exercise that was, then remembers it. See or change it under **My commands**. Seven sets or more without reps are taken as reps.
@@ -57,8 +59,9 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Notifications**: a switch for each kind in Settings (rest is over, running workout, training days, after a break, fasting goal, weekly and monthly report), and one that silences them all.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
-- **Widgets**: Talk, Start workout, Quick log, Log what is done, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
-- **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
+- **Voice log widget**: one big voice button with the list of the session below it. Tap it and say "leg press 140 kg 3 reps 2 sets"; a small window on top of the home screen shows what was heard, asks for what is missing, and lets you correct it. It goes into the same log as everything else, with calendar, records and statistics. The arrows show earlier sessions, and a tap on an exercise opens the session in the app.
+- **Widgets**: Voice log, Talk, Start workout, Quick log, Log what is done, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
+- **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. The voice button, the session log, Undo and the three set types are building blocks too. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
 - **Backup**: automatic file after every workout and everything you log, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
 
 ## When something fails
@@ -126,5 +129,5 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 | `calendar/` | Copies workouts and plan to the phone's calendar |
 | `notify/` | Rest timer and reminders |
 | `update/` | In-app update from GitHub Releases |
-| `widget/` | Home screen widgets and their setup screen |
+| `widget/` | Home screen widgets, their setup screen, and the voice window (`VoiceActivity`) |
 | `ui/` | View model and screens |
