@@ -8,19 +8,29 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import com.nexoworko.app.App
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Fasting
+import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Quotes
+import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.SetType
+import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.data.Units
+import com.nexoworko.app.ui.parts
 import com.nexoworko.app.ui.pretty
 import com.nexoworko.app.ui.atClock
 import com.nexoworko.app.ui.snapshot
@@ -31,7 +41,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** The home screen widgets. They differ only in which blocks they start with, and all can be resized. */
-abstract class GymWidget(val blocks: List<WidgetBlock>) : AppWidgetProvider() {
+abstract class GymWidget(val blocks: List<WidgetBlock>, /** A fixed arrangement, for when the size of the tiles matters. */ val design: Design? = null) : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = work(context) { Widgets.draw(context, ids.toList()) }
 
@@ -44,6 +54,7 @@ abstract class GymWidget(val blocks: List<WidgetBlock>) : AppWidgetProvider() {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         when (intent.action) {
             Widgets.NEXT_QUOTE -> work(context) { Widgets.nextQuote(context, id); Widgets.draw(context, listOf(id)) }
+            Widgets.OLDER, Widgets.NEWER -> work(context) { Widgets.leaf(context, id, if (intent.action == Widgets.OLDER) 1 else -1); Widgets.draw(context, listOf(id)) }
             Widgets.PINNED -> if (id != AppWidgetManager.INVALID_APPWIDGET_ID) work(context) {
                 intent.getStringExtra(Widgets.SETUP)?.let { Widgets.link(context, id, it) }
                 Widgets.draw(context, listOf(id))
@@ -66,11 +77,14 @@ class QuoteWidget : GymWidget(listOf(WidgetBlock.QUOTE))
 class DashboardWidget : GymWidget(listOf(WidgetBlock.START, WidgetBlock.TALK, WidgetBlock.WEEK, WidgetBlock.LAST, WidgetBlock.QUOTE))
 class FastWidget : GymWidget(listOf(WidgetBlock.FAST, WidgetBlock.FAST_LOG))
 class DoneWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.AGAIN, WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2))
+class VoiceLogWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.LOG), Design.VOICE_LOG)
 /** Shows a [Setup] the user has made. Any number can be placed. */
 class CustomWidget : GymWidget(emptyList())
 
 object Widgets {
     const val NEXT_QUOTE = "com.nexoworko.app.NEXT_QUOTE"
+    const val OLDER = "com.nexoworko.app.LOG_OLDER"
+    const val NEWER = "com.nexoworko.app.LOG_NEWER"
     const val PINNED = "com.nexoworko.app.WIDGET_PINNED"
     const val SETUP = "setup"
 
@@ -79,7 +93,9 @@ object Widgets {
     const val START = "com.nexoworko.app.START"
     const val SAME = "com.nexoworko.app.SAME"
     /** For the log of what is done. These never start a workout. */
+    const val SESSION = "com.nexoworko.app.SESSION"
     const val DONE = "com.nexoworko.app.DONE"
+    const val UNDO = "com.nexoworko.app.UNDO"
     const val AGAIN = "com.nexoworko.app.AGAIN"
     const val PICK = "com.nexoworko.app.PICK"
     const val PLAN = "com.nexoworko.app.PLAN"
@@ -94,7 +110,7 @@ object Widgets {
     private const val ENTRY = "com.nexoworko.app.WidgetEntry"
 
     val ready: List<Pair<String, GymWidget>> = listOf(
-        "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Log what is done" to DoneWidget(), "Progress" to ProgressWidget(),
+        "Voice log" to VoiceLogWidget(), "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Log what is done" to DoneWidget(), "Progress" to ProgressWidget(),
         "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
 
@@ -106,7 +122,7 @@ object Widgets {
     fun uses(c: Context, setup: String): Int =
         AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, CustomWidget::class.java)).count { linked(c, it) == setup }
 
-    fun forget(c: Context, ids: IntArray) = prefs(c).edit().apply { ids.forEach { remove("setup_$it"); remove("quote_$it") } }.apply()
+    fun forget(c: Context, ids: IntArray) = prefs(c).edit().apply { ids.forEach { remove("setup_$it"); remove("quote_$it"); remove("list_$it") } }.apply()
 
     /** How many times today the user asked this widget for another quote. */
     private fun quoteSkip(c: Context, id: Int): Int {
@@ -116,6 +132,14 @@ object Widgets {
 
     fun nextQuote(c: Context, id: Int) =
         prefs(c).edit().putString("quote_$id", "${LocalDate.now().toEpochDay()}:${quoteSkip(c, id) + 1}").apply()
+
+    /** How many sessions back the list of this widget is. A new set brings the open list back. */
+    private fun back(c: Context, id: Int, f: Facts): Int {
+        val (set, back) = prefs(c).getString("list_$id", null)?.split(":")?.map { it.toLong() } ?: return 0
+        return if (set == (f.lastSet?.id ?: 0)) back.toInt().coerceIn(0, f.older.size) else 0
+    }
+
+    suspend fun leaf(c: Context, id: Int, by: Int) = facts(c).let { f -> prefs(c).edit().putString("list_$id", "${f.lastSet?.id ?: 0}:${(back(c, id, f) + by).coerceIn(0, f.older.size)}").apply() }
 
     private fun placed(c: Context): List<Int> {
         val m = AppWidgetManager.getInstance(c)
@@ -137,19 +161,21 @@ object Widgets {
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 160
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 90
             val provider = manager.getAppWidgetInfo(id)?.provider?.className
-            val blocks = ready.firstOrNull { it.second.javaClass.name == provider }?.second?.blocks
-            val spots = if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
+            val widget = ready.firstOrNull { it.second.javaClass.name == provider }?.second
+            val blocks = widget?.blocks
+            val spots = if (widget?.design != null) spots(widget.design) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
         }
-        scheduleMidnight(c)
+        scheduleRedraw(c, facts)
     }
 
-    /** "Yesterday", the week and the quote change at midnight. Does not wake the phone. */
-    private fun scheduleMidnight(c: Context) {
-        val at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 5_000
+    /** "Yesterday", the week and the quote change at midnight, and the list of a session is put away when it is over. At most ten minutes late. Does not wake the phone. */
+    private fun scheduleRedraw(c: Context, f: Facts) {
+        val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val at = minOf(midnight, f.open?.let { WorkoutLog.closesAt(it, f.data.setsBySession[it.id].orEmpty()) } ?: midnight) + 5_000
         val intent = Intent(c, com.nexoworko.app.notify.AlarmReceiver::class.java).setAction(com.nexoworko.app.notify.Alarms.WIDGETS)
         c.getSystemService(AlarmManager::class.java)
-            .set(AlarmManager.RTC, at, PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setWindow(AlarmManager.RTC, at, 10 * 60_000L, PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     }
 
     /** Asks the launcher to place a widget, with [setup] if it is the user's own. False when the launcher cannot do that. */
@@ -182,6 +208,11 @@ object Widgets {
         val same = current?.let { data.sameAsLast(it) }
         val last = data.sessions.firstOrNull { it.endedAt != null }
         val lastSet = data.sets.lastOrNull()
+        /** The session whose list is open, and the ones that are archived. */
+        val open = WorkoutLog.current(System.currentTimeMillis(), data.sessions) { data.setsBySession[it].orEmpty() }
+        val older = data.sessions.filter { it.id != open?.id && !data.setsBySession[it.id].isNullOrEmpty() }
+        /** The sets logged last that are alike: what "to failure" is about. */
+        val lastLine = open?.let { WorkoutLog.lines(data.setsBySession[it.id].orEmpty()).lastOrNull() }.orEmpty()
         val often = data.often(2)
         val trained = data.sets.map { it.createdAt.toDate() }.toSet()
         val volumes = Stats.weekly(data.sets, data::factor, today, 8).map { it.volume }
@@ -215,10 +246,12 @@ object Widgets {
         fun column(n: Int) = RemoteViews(c.packageName, columnLayouts[n - 1])
         val root = RemoteViews(c.packageName, R.layout.widget_root)
         root.removeAllViews(R.id.widget_root)
+        // Android fills a scrolling list only from the outermost layer, so that is done last. One widget can have one.
+        val lists = mutableListOf<(RemoteViews) -> Unit>().takeIf { id != 0 && Build.VERSION.SDK_INT >= 31 }
         spots.forEach { s ->
             val t = s.tile
             val cell = column(t.w)
-            cell.addView(R.id.widget_column, tile(c, id, t, f, w * t.w / s.columns - 6, h * t.h / s.rows - 6))
+            cell.addView(R.id.widget_column, tile(c, id, t, f, w * t.w / s.columns - 6, h * t.h / s.rows - 6, lists))
             val line = row(t.h)
             if (t.x > 0) line.addView(R.id.widget_row, column(t.x))
             line.addView(R.id.widget_row, cell)
@@ -229,11 +262,12 @@ object Widgets {
             (s.rows - t.y - t.h).let { if (it > 0) slot.addView(R.id.widget_slot, row(it)) }
             root.addView(R.id.widget_root, slot)
         }
+        lists?.forEach { it(root) }
         return root
     }
 
-    /** One tile of [w] x [h] dp. The editor shows these too, so what you see there is what you get. */
-    fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int): RemoteViews = when (tile.block) {
+    /** One tile of [w] x [h] dp. The editor shows these too, so what you see there is what you get. [lists] takes what has to be done on the whole widget. */
+    fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>? = null): RemoteViews = when (tile.block) {
         WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", "say your set", open(c, TALK), w, h)
         WidgetBlock.START ->
             if (f.active == null) button(c, R.drawable.ic_widget_play, "START", "new workout", open(c, START), w, h)
@@ -241,11 +275,24 @@ object Widgets {
         WidgetBlock.SAME ->
             if (f.same == null || f.current == null) button(c, R.drawable.ic_widget_repeat, "SAME", "after your first set", open(c, START), w, h, dark = true)
             else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), open(c, SAME), w, h, dark = true)
-        WidgetBlock.DONE -> button(c, R.drawable.ic_widget_mic, "LOG IT", "say what you did", open(c, DONE), w, h)
+        WidgetBlock.DONE -> button(c, R.drawable.ic_widget_mic, "LOG IT", "say what you did", ask(c, DONE), w, h, big = true)
         WidgetBlock.AGAIN -> {
             val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
-            if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "AGAIN", "after your first set", open(c, DONE), w, h, dark = true)
+            if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "AGAIN", "after your first set", ask(c, DONE), w, h, dark = true)
             else button(c, R.drawable.ic_widget_repeat, "AGAIN", "${e.name} ${f.lastSet.describe(e.kind)}", open(c, AGAIN), w, h, dark = true)
+        }
+        WidgetBlock.LOG -> log(c, id, f, w, h, lists)
+        WidgetBlock.UNDO -> button(c, R.drawable.ic_widget_undo, "UNDO", if (f.lastLine.isEmpty()) "nothing to undo" else "the last set", ask(c, UNDO), w, h, dark = true)
+        WidgetBlock.FAILURE, WidgetBlock.DROP, WidgetBlock.MYO -> {
+            val type = when (tile.block) { WidgetBlock.FAILURE -> SetType.FAILURE; WidgetBlock.DROP -> SetType.DROP; else -> SetType.MYO }
+            val s = f.lastLine.lastOrNull()
+            val e = s?.let { f.data.exerciseById[it.exerciseId] }
+            val on = s != null && s.marks and type.bit != 0
+            val tap = if (s == null) ask(c, DONE) else PendingIntent.getBroadcast(
+                c, 0, Intent(c, com.nexoworko.app.notify.AlarmReceiver::class.java).setAction(com.nexoworko.app.notify.Alarms.MARK).setData(Uri.fromParts("nexoworko", type.name, null)),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            button(c, if (on) R.drawable.ic_widget_check else R.drawable.ic_widget_uncheck, type.label, if (s == null || e == null) "after your first set" else "${e.name} ${s.describe(e.kind)}", tap, w, h, dark = !on)
         }
         WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2 -> {
             val e = f.often.getOrNull(if (tile.block == WidgetBlock.OFTEN_1) 0 else 1)
@@ -346,6 +393,72 @@ object Widgets {
 
     private const val NARROW = 110
 
+    /** "2 sets  3 reps  140 kg", a line for each kind of set, with the colours of the app. */
+    private fun numbers(sets: List<SetEntry>, kind: Kind): CharSequence = SpannableStringBuilder().apply {
+        WorkoutLog.lines(sets).forEachIndexed { i, line ->
+            if (i > 0) append("\n")
+            parts(line, kind).forEachIndexed { n, p ->
+                if (n > 0) append("  ")
+                val from = length
+                append(p.number)
+                setSpan(ForegroundColorSpan(p.what.argb.toInt()), from, length, 0)
+                setSpan(StyleSpan(Typeface.BOLD), from, length, 0)
+                append(" ${p.unit}")
+            }
+            listOfNotNull("warm-up".takeIf { line.last().warmup }, SetType.describe(line.last().marks).ifEmpty { null }).forEach { append(" · $it") }
+        }
+    }
+
+    /** The open session, or an earlier one after a tap on the arrows. It scrolls where Android can do that without a service of its own. */
+    private fun log(c: Context, id: Int, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>?): RemoteViews {
+        val back = if (id == 0) 0 else back(c, id, f)
+        val s = if (back == 0) f.open else f.older.getOrNull(back - 1)
+        val sets = s?.let { f.data.setsBySession[it.id] }.orEmpty()
+        val title = if (sets.isEmpty()) "New session" else if (back == 0) "This session" else s!!.startedAt.toDate().pretty()
+        val groups = sets.groupBy { it.exerciseId }.entries.toList().let { if (back == 0) it.sortedByDescending { g -> g.value.last().createdAt } else it }
+        fun kind(e: String) = f.data.exerciseById[e]?.kind ?: Kind.WEIGHT
+        fun name(e: String) = f.data.exerciseById[e]?.name ?: "Unknown exercise"
+        val tap = if (s == null) ask(c, DONE) else open(c, SESSION, "${s.id}")
+        // Too small for a list: only what was done last.
+        if (h < 96 || w < NARROW) return groups.firstOrNull().let { g -> fact(c, title, g?.let { name(it.key) } ?: "Nothing yet", g?.let { numbers(WorkoutLog.lines(it.value).last(), kind(it.key)) } ?: "say what you do", tap, w, h) }
+        val scrolls = lists != null && lists.isEmpty()
+        fun item(e: String, list: List<SetEntry>) = RemoteViews(c.packageName, R.layout.widget_log_item).apply {
+            setTextViewText(R.id.widget_value, name(e))
+            setTextViewText(R.id.widget_sub, numbers(list, kind(e)))
+        }
+        return RemoteViews(c.packageName, if (scrolls) R.layout.widget_log_scroll else R.layout.widget_log).apply {
+            setTextViewText(R.id.widget_title, title)
+            setOnClickPendingIntent(R.id.widget_cell, tap)
+            val provider = AppWidgetManager.getInstance(c).getAppWidgetInfo(id)?.provider
+            fun arrow(view: Int, action: String, there: Boolean) {
+                setViewVisibility(view, if (there) View.VISIBLE else View.INVISIBLE)
+                if (provider != null) setOnClickPendingIntent(view, PendingIntent.getBroadcast(c, id, Intent(action).setComponent(provider).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
+            arrow(R.id.widget_back, OLDER, back < f.older.size)
+            arrow(R.id.widget_forward, NEWER, back > 0)
+            var rest = if (groups.isEmpty()) "Nothing yet. Say what you do, and it is listed here." else ""
+            if (scrolls) {
+                if (Build.VERSION.SDK_INT >= 31) lists!! += { root ->
+                    val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
+                    groups.forEachIndexed { i, (e, list) -> items.addItem(i.toLong(), item(e, list).apply { setOnClickFillInIntent(R.id.widget_item, Intent()) }) }
+                    root.setRemoteAdapter(R.id.widget_scroll, items.build())
+                }
+                setViewVisibility(R.id.widget_scroll, if (groups.isEmpty()) View.GONE else View.VISIBLE)
+                // Android fills in the tapped row, so this one has to be mutable. It names the app's own window, which no other app can open.
+                if (s != null) setPendingIntentTemplate(R.id.widget_scroll, open(c, SESSION, "${s.id}", mutable = true))
+            } else {
+                removeAllViews(R.id.widget_list)
+                var room = h - 48
+                val fits = groups.takeWhile { (_, list) -> room -= 34 + 20 * WorkoutLog.lines(list).size; room >= 0 }.ifEmpty { groups.take(1) }
+                fits.forEach { (e, list) -> addView(R.id.widget_list, item(e, list)) }
+                if (fits.size < groups.size) rest = "${groups.size - fits.size} more"
+            }
+            // Its own name: the rows have a widget_sub too, and Android changes the first one it finds.
+            setTextViewText(R.id.widget_more, rest)
+            setViewVisibility(R.id.widget_more, if (rest.isEmpty()) View.GONE else View.VISIBLE)
+        }
+    }
+
     private fun RemoteViews.tighten(c: Context, w: Int) {
         if (w >= NARROW) return
         val px = (6 * c.resources.displayMetrics.density).toInt()
@@ -365,18 +478,21 @@ object Widgets {
     /** Asks whether to start or stop the fast, on top of whatever is open. */
     fun askFast(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, FastActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    private fun open(c: Context, action: String, arg: String = ""): PendingIntent = PendingIntent.getActivity(
-        c, 0,
+    /** Listens, or asks about undoing, in a small window on top of the home screen. */
+    private fun ask(c: Context, action: String): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, VoiceActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun open(c: Context, action: String, arg: String = "", mutable: Boolean = false): PendingIntent = PendingIntent.getActivity(
+        c, if (mutable) 1 else 0,
         Intent(action, if (arg.isEmpty()) null else Uri.fromParts("nexoworko", arg, null))
             .setComponent(ComponentName(c.packageName, ENTRY)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        PendingIntent.FLAG_UPDATE_CURRENT or if (!mutable) PendingIntent.FLAG_IMMUTABLE else if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0,
     )
 
     fun isEntry(intent: Intent) = intent.component?.className == ENTRY
 
-    private fun button(c: Context, icon: Int, label: String, sub: String, tap: PendingIntent, w: Int, h: Int, dark: Boolean = false): RemoteViews {
+    private fun button(c: Context, icon: Int, label: String, sub: String, tap: PendingIntent, w: Int, h: Int, dark: Boolean = false, big: Boolean = false): RemoteViews {
         val tall = h >= 84 || w < NARROW && h >= 50
-        val layout = if (tall) { if (dark) R.layout.widget_button_tall_dark else R.layout.widget_button_tall } else if (dark) R.layout.widget_button_dark else R.layout.widget_button
+        val layout = if (big && h >= 110 && w >= 150) R.layout.widget_button_big else if (tall) { if (dark) R.layout.widget_button_tall_dark else R.layout.widget_button_tall } else if (dark) R.layout.widget_button_dark else R.layout.widget_button
         return RemoteViews(c.packageName, layout).apply {
             setImageViewResource(R.id.widget_icon, icon)
             // A long word needs the room more than the icon does.
@@ -389,7 +505,7 @@ object Widgets {
         }
     }
 
-    private fun fact(c: Context, title: String, value: String, sub: String, tap: PendingIntent, w: Int, h: Int) =
+    private fun fact(c: Context, title: String, value: String, sub: CharSequence, tap: PendingIntent, w: Int, h: Int) =
         RemoteViews(c.packageName, R.layout.widget_fact).apply {
             setTextViewText(R.id.widget_title, title)
             setTextViewText(R.id.widget_value, value)

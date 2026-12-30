@@ -71,6 +71,7 @@ data class Design(val tiles: List<Tile> = emptyList()) {
         /** Places to start from when building a widget. */
         val TEMPLATES: List<Pair<String, Design>> by lazy {
             listOf(
+                "Voice log" to VOICE_LOG,
                 "Starter" to STARTER,
                 "Dashboard" to Design(listOf(
                     Tile(WidgetBlock.START, 0, 0, 2, 1), Tile(WidgetBlock.TALK, 2, 0, 2, 1), Tile(WidgetBlock.WEEK, 0, 1, 2, 1),
@@ -87,6 +88,8 @@ data class Design(val tiles: List<Tile> = emptyList()) {
             )
         }
 
+        /** One big button to talk to, and what it has logged in this session. */
+        val VOICE_LOG = Design(listOf(Tile(WidgetBlock.DONE, 0, 0, 4, 2), Tile(WidgetBlock.LOG, 0, 2, 4, 4)))
         val STARTER = Design(listOf(Tile(WidgetBlock.TALK, 0, 0, 2, 2), Tile(WidgetBlock.START, 2, 0, 2, 1), Tile(WidgetBlock.STREAK, 2, 1, 2, 1)))
     }
 }

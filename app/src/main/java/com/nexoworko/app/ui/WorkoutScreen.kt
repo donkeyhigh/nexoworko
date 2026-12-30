@@ -1,6 +1,5 @@
 package com.nexoworko.app.ui
 
-import com.nexoworko.app.data.short
 import com.nexoworko.app.data.WeightUnit
 import com.nexoworko.app.data.Units
 import androidx.compose.animation.animateColorAsState
@@ -23,6 +22,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
@@ -89,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -113,7 +115,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onFinish: () -> Unit) {
+fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Settings, onPick: () -> Unit, onSuperset: () -> Unit, onInjuries: () -> Unit, onHow: (String) -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onMic: () -> Unit, onSession: (Long) -> Unit, onFinish: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
     val session = data.active
@@ -123,11 +125,9 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (ui.restEndsAt != null) RestBar(ui, vm, data, exercise)
         else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val fasted = session?.fasted == true
-            BigButton(
-                if (fasted) "FASTED: YES" else "FASTED: NO", { session?.let { vm.setFasted(it, !fasted) } }, Modifier.weight(1f),
-                color = if (fasted) Cool else CardHigh, contentColor = if (fasted) OnAccent else Ink, height = 64.dp, fontSize = 18.sp,
-            )
+            // The time, fasting and every set to correct are in there.
+            val count = session?.let { data.setsBySession[it.id] }.orEmpty().size
+            BigButton("LOG", { session?.let { onSession(it.id) } }, Modifier.weight(1f), icon = Icons.Filled.Edit, height = 64.dp, fontSize = 18.sp, sub = if (count == 1) "1 set" else "$count sets")
             BigButton("FINISH", { finishing = true }, Modifier.weight(1f), icon = Icons.Filled.Flag, height = 64.dp, fontSize = 18.sp)
         }
 
@@ -144,7 +144,8 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
             else if (long && open && ui.phase == VoicePhase.IDLE) LongAnswer(ui, onTeach, { writing = true }, Modifier.matchParentSize()) { open = false }
         }
 
-        if (buttons && exercise != null) {
+        if (exercise != null) SetTypes(ui.marks[exercise.id] ?: 0, onChange = vm::markNext)
+        if (buttons) {
             Steppers(vm, data.kit, ui, exercise, settings, Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(
@@ -214,12 +215,12 @@ private fun ExerciseCard(vm: GymViewModel, data: GymData, exercise: Exercise?, o
         val today = history.firstOrNull { it.sessionId == data.active?.id }
         val before = history.firstOrNull { it.sessionId != data.active?.id }
         Text(exercise.name, beside, fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val last = before?.sets?.filter { !it.warmup }?.joinToString("  ") { it.short(exercise.kind) }
-        Text(if (last.isNullOrEmpty()) "First time" else "Last: $last", beside, fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val last = before?.sets?.filter { !it.warmup }
+        Text(if (last.isNullOrEmpty()) AnnotatedString("First time") else AnnotatedString("Last: ") + colored(last, exercise.kind), beside, fontSize = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (today != null) {
             Text(
-                "Today: " + today.sets.takeLast(4).joinToString("  ") { (if (it.warmup) "w" else "") + it.short(exercise.kind) },
-                low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                AnnotatedString("Today: ") + colored(today.sets.takeLast(4), exercise.kind),
+                low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             // At most five lines, so the buttons below stay where they are.
             if (before != null && today.best != null && warning == null) {
@@ -426,7 +427,8 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier, i
         modifier.clip(RoundedCornerShape(30.dp)).background(color).clickable(role = Role.Button, onClickLabel = label, onClick = onMic),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, label, Modifier.size(92.dp).scale(pulse), tint = OnAccent)
+        // The words come first where there is little room.
+        Icon(if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, label, Modifier.weight(1f, fill = false).heightIn(max = 92.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).scale(pulse), tint = OnAccent)
         Text(label, fontSize = 26.sp, fontWeight = FontWeight.Black, color = OnAccent)
         // The empty line keeps the microphone in place while it listens.
         Text(if (ui.phase == VoicePhase.IDLE) small else "", Modifier.padding(horizontal = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OnAccent, textAlign = TextAlign.Center)

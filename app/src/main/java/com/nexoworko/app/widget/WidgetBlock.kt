@@ -20,13 +20,21 @@ enum class WidgetBlock(val label: String, val about: String, val button: Boolean
     STREAK("Streak", "weeks in a row", false, WidgetPage.PROGRESS, 2, 1),
     RECORD("Latest record", "your newest best", false, WidgetPage.PROGRESS, 2, 1),
     CHART("Lifted per week", "the last 8 weeks", false, WidgetPage.PROGRESS, 4, 2),
-    DONE("Log by voice", "say what you did", true, WidgetPage.TRAIN, 2, 1),
+    DONE("Log by voice", "say what you did", true, WidgetPage.TRAIN, 4, 2),
     AGAIN("Last set again", "logs it once more", true, WidgetPage.TRAIN, 2, 1),
     OFTEN_1("Done most", "log your top exercise", true, WidgetPage.TRAIN, 2, 1),
+    LOG("Session log", "what you did, latest first", false, WidgetPage.TRAIN, 4, 3),
+    UNDO("Undo", "takes back the last set", true, WidgetPage.TRAIN, 2, 1),
+    FAILURE("To failure", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
+    DROP("Drop down set", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
+    MYO("MYO rep", "checks it for the last set", true, WidgetPage.TRAIN, 2, 1),
     OFTEN_2("Done second most", "log the next one", true, WidgetPage.TRAIN, 2, 1),
 }
 
 object WidgetLayout {
+    /** What belongs to logging by voice comes first in the editor, in front of the many plans. */
+    val LOGGING = listOf(WidgetBlock.DONE, WidgetBlock.LOG, WidgetBlock.FAILURE, WidgetBlock.DROP, WidgetBlock.MYO, WidgetBlock.UNDO)
+
     private const val MIN_ROW = 56
     private const val MIN_CELL = 84
 

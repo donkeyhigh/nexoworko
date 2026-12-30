@@ -93,15 +93,15 @@ class LogTest {
 
     private fun set(id: Long, session: Long, at: Long, e: String = "squat", kg: Double = 100.0, reps: Int = 5) = SetEntry(id, session, e, kg, reps, createdAt = at)
 
-    @Test fun `two hours make a new workout`() {
+    @Test fun `three hours make a new workout`() {
         val sessions = listOf(Session(1, at(today, 8), at(today, 9)), Session(2, at(today, 16), at(today, 17)))
         val sets = mapOf(1L to listOf(set(1, 1, at(today, 8)), set(2, 1, at(today, 9))), 2L to listOf(set(3, 2, at(today, 16)), set(4, 2, at(today, 17))))
         fun into(h: Int, m: Int = 0) = WorkoutLog.sessionFor(at(today, h, m), sessions) { sets[it].orEmpty() }?.id
-        assertEquals(1L, into(8, 30)); assertEquals(1L, into(11)); assertNull(into(11, 1)); assertNull(into(13, 59)); assertEquals(2L, into(14)); assertEquals(2L, into(19)); assertNull(into(19, 1)); assertEquals(1L, into(6))
-        assertNull(into(5, 59))
+        assertEquals(1L, into(8, 30)); assertEquals(1L, into(12)); assertNull(into(12, 1)); assertNull(into(12, 59)); assertEquals(2L, into(13)); assertEquals(2L, into(20)); assertNull(into(20, 1)); assertEquals(1L, into(5))
+        assertNull(into(4, 59))
         // Written by hand with a later end, which then counts.
         val long = listOf(Session(1, at(today, 8), at(today, 11)))
-        assertEquals(1L, WorkoutLog.sessionFor(at(today, 13), long) { listOf(set(1, 1, at(today, 8))) }?.id)
+        assertEquals(1L, WorkoutLog.sessionFor(at(today, 14), long) { listOf(set(1, 1, at(today, 8))) }?.id)
     }
 
     @Test fun `equal sets share a line`() {

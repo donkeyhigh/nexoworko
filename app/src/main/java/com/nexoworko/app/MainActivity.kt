@@ -136,6 +136,8 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
     private val vm: GymViewModel get() = (application as App).gym
     private var workoutVisible = false
+    /** Everything said on the start screen is something done. */
+    private var atLog = false
     /** Volume up talks on the start screen too, where everything said is logged. */
     private var talkKey = false
     private var widgetAction by mutableStateOf<Intent?>(null)
@@ -202,14 +204,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as App).visible = true
+        (application as App).shows(this, true)
         vm.returned()
         vm.autoCheckForUpdate()
     }
 
+    /** The voice window of a widget logs too, and may have been open in between. */
+    override fun onResume() {
+        super.onResume()
+        vm.setAtLog(atLog)
+    }
+
     override fun onStop() {
         super.onStop()
-        (application as App).visible = false
+        (application as App).shows(this, false)
         vm.stopListening()
         (application as App).refreshWidgets()
     }
@@ -239,6 +247,7 @@ class MainActivity : ComponentActivity() {
                 Widgets.PROGRESS -> open(listOf(Screen.Progress))
                 Widgets.FASTING -> open(listOf(Screen.Home, Screen.Fasting))
                 Widgets.LAST_MONTH -> open(listOf(Screen.Progress, Screen.Report(1)))
+                Widgets.SESSION -> arg.toLongOrNull()?.takeIf { it in vm.data.value.sessionById }?.let { open(listOf(Screen.Home, Screen.SessionView(it))) }
                 Widgets.CALENDAR -> open(listOf(Screen.Calendar))
                 Widgets.EXERCISES -> open(listOf(Screen.Exercises))
                 // In the middle of a workout the exercise is something to do, not something to read about.
@@ -246,10 +255,9 @@ class MainActivity : ComponentActivity() {
                     if (running) { open(listOf(Screen.Home, Screen.Workout)); vm.select(arg) } else open(listOf(Screen.Exercises, Screen.Detail(arg)))
                 }
                 // What is done goes into the log. No workout is started.
-                Widgets.DONE, Widgets.AGAIN, Widgets.PICK -> {
+                Widgets.AGAIN, Widgets.PICK -> {
                     open(listOf(Screen.Home))
                     vm.setAtLog(true)
-                    if (action.action == Widgets.DONE && vm.ui.value.phase == VoicePhase.IDLE) mic()
                     if (action.action == Widgets.AGAIN) vm.logAgain(null)
                     // Another button closes what was being filled in.
                     picked = arg.takeIf { action.action == Widgets.PICK && it in vm.data.value.exerciseById }
@@ -271,7 +279,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         DisposableEffect(screen) {
-            vm.setAtLog(screen == Screen.Home)
+            atLog = screen == Screen.Home
+            vm.setAtLog(atLog)
             workoutVisible = screen == Screen.Workout
             talkKey = workoutVisible || screen == Screen.Home
             if (workoutVisible) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -333,7 +342,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.BodyLog -> BodyLogScreen(vm, data, screen.measure, back)
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }, { go(Screen.Kit) }) { go(Screen.Detail(it)) }
                         Screen.Progress -> StatsScreen(vm, data, { go(Screen.Body) }, { go(Screen.BodyLog(Measure.WEIGHT)) }, { go(Screen.Records) }, { go(Screen.Report(0)) }) { go(Screen.Detail(it)) }
-                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(if (data.todos.isEmpty()) Screen.Picker else Screen.Todo) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, back)
+                        Screen.Workout -> WorkoutScreen(vm, data, ui, settings, { go(if (data.todos.isEmpty()) Screen.Picker else Screen.Todo) }, { go(Screen.SupersetPicker) }, { go(Screen.Injuries) }, { go(Screen.Detail(it)) }, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, ::mic, { go(Screen.SessionView(it)) }, back)
                         Screen.Picker -> PickScreen(vm, data, back, { go(Screen.Detail(it)) }) { stack.remove(Screen.Picker); if (Screen.Todo !in stack) go(Screen.Todo) }
                         Screen.Todo -> TodoScreen(vm, data, back, { go(Screen.Picker) }, { go(Screen.Detail(it)) }, back)
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }

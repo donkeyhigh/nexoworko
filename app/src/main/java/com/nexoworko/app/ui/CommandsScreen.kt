@@ -46,7 +46,7 @@ import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Target
 import com.nexoworko.app.data.Units
-import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.full
 import com.nexoworko.app.data.formatSeconds
 import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.Shortcuts
@@ -71,7 +71,7 @@ fun GymData.explain(c: Command, text: String): String {
     return when (c) {
         is Command.Log -> "Logs " + c.sets.groupBy { it.exerciseId }.map { (id, sets) ->
             name(id) + " " + sets.joinToString(", ") { s ->
-                SetEntry(0, 0, id, s.weightKg, s.reps, s.seconds, s.distanceKm, createdAt = 0).describe(exerciseById.getValue(id).kind)
+                SetEntry(0, 0, id, s.weightKg, s.reps, s.seconds, s.distanceKm, createdAt = 0, marks = s.marks).full(exerciseById.getValue(id).kind)
             }
         }.joinToString("; ")
         is Command.Select -> "Goes to ${name(c.exerciseId)}"

@@ -5,6 +5,7 @@ import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.Injuries
 import com.nexoworko.app.data.Kind
+import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Target
 
 data class ParsedSet(
@@ -14,6 +15,8 @@ data class ParsedSet(
     val seconds: Int = 0,
     val distanceKm: Double = 0.0,
     val warmup: Boolean = false,
+    /** The [SetType]s. 0 is a standard set. */
+    val marks: Int = 0,
 )
 
 sealed interface Command {
@@ -28,6 +31,7 @@ sealed interface Command {
         /** What the exercise was called, when that could be several or none. The answer is remembered for next time. */
         val said: String = "",
         val at: SaidTime.At? = null,
+        val marks: Int = 0,
     ) : Command {
         /** What to ask for next. [e] is the exercise of [exerciseId]. */
         fun missing(e: Exercise?): Need? = when {
@@ -41,11 +45,11 @@ sealed interface Command {
         /** The finished sets, once nothing is missing. */
         fun parsed(e: Exercise): List<ParsedSet> {
             val counted = e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT
-            return List(sets) { ParsedSet(e.id, if (e.kind == Kind.CARDIO) 0.0 else weightKg ?: 0.0, if (counted) reps ?: 0 else 0, if (counted) 0 else seconds ?: 0, if (counted) 0.0 else distanceKm ?: 0.0, warmup) }
+            return List(sets) { ParsedSet(e.id, if (e.kind == Kind.CARDIO) 0.0 else weightKg ?: 0.0, if (counted) reps ?: 0 else 0, if (counted) 0 else seconds ?: 0, if (counted) 0.0 else distanceKm ?: 0.0, warmup, marks) }
         }
     }
-    /** A follow-up on the set [from]: it should have been [to], or, with [again], [to] was done next. */
-    data class Edit(val from: ParsedSet, val to: ParsedSet, val again: Boolean) : Command
+    /** A follow-up on the set [from]: it should have been [to], or, with [again], [to] was done next. [one] is only about the very last set. */
+    data class Edit(val from: ParsedSet, val to: ParsedSet, val again: Boolean, val one: Boolean = false) : Command
     data class AskLast(val exerciseId: String) : Command
     /** How the exercise is done. */
     data class HowTo(val exerciseId: String) : Command
@@ -175,7 +179,7 @@ class CommandParser(
         val sets = mutableListOf<ParsedSet>()
         var current = ctx
         var last: Command = Command.Unclear
-        val clauses = splitClauses(words)
+        val clauses = splitClauses(words).flatMap { byExercise(dropped(it)) ?: return Command.Unclear }
         for (part in clauses) {
             val r = clause(part, current)
             when (r) {
@@ -201,7 +205,10 @@ class CommandParser(
     fun answer(text: String, d: Command.Draft): Command.Draft? {
         val e = d.exerciseId?.let(byId::get)
         val missing = d.missing(e) ?: return null
-        val words = read(text)
+        val said = read(text)
+        val marks = marksIn(said)
+        if (marks != 0) return said.filter { it !in MARKS }.takeIf { it.isNotEmpty() }?.let { answer(it.joinToString(" "), d) }?.let { it.copy(marks = it.marks or marks) }
+        val words = said
         if (missing == Need.EXERCISE) {
             val (found, at) = matchExercise(stemAll(words)) ?: return null
             return d.copy(exerciseId = found.id).takeIf { words.filterIndexed { i, _ -> i !in at }.all { it in FILLER || it in ANSWER } }
@@ -234,7 +241,9 @@ class CommandParser(
     fun followUp(text: String, last: ParsedSet): Command.Edit? {
         val e = byId[last.exerciseId] ?: return null
         val counted = e.kind == Kind.WEIGHT || e.kind == Kind.BODYWEIGHT
-        val s = read(text).joinToString(" ")
+        val said = read(text)
+        typed(said, last)?.let { return it }
+        val s = said.joinToString(" ")
         // "5 kg more" needs no "same" in front of it.
         MORE.matchEntire(s)?.let { m ->
             val (amount, word, way, late) = m.destructured
@@ -269,7 +278,7 @@ class CommandParser(
         val count = numbers.count { it.toDoubleOrNull() != null }
         val to = when {
             count == 0 -> base.takeIf { match != null && numbers.isEmpty() }
-            count > 1 -> (clause(listOf("it") + numbers, ParseContext(other.id)) as? Command.Log)?.sets?.singleOrNull()?.copy(warmup = last.warmup)
+            count > 1 -> (clause(listOf("it") + numbers, ParseContext(other.id)) as? Command.Log)?.sets?.singleOrNull()?.copy(warmup = last.warmup, marks = last.marks)
             else -> {
                 val left = numbers.filter { it !in PREPOSITIONS }
                 val n = left.firstOrNull()?.toDoubleOrNull()
@@ -285,6 +294,16 @@ class CommandParser(
             }
         } ?: return null
         return Command.Edit(last, to, again != null).takeIf { to != last && sane(to, other) }
+    }
+
+    /** "That was to failure", "not a drop set" or "same again with myo reps": only how it was done, and no numbers. */
+    private fun typed(words: List<String>, last: ParsedSet): Command.Edit? {
+        val marks = marksIn(words).takeIf { it != 0 } ?: return null
+        val rest = words.filter { it !in MARKS }
+        if (rest.isNotEmpty() && SAME_TYPED.matches(rest.joinToString(" "))) return Command.Edit(last, last.copy(marks = marks), true)
+        if (rest.any { it !in FILLER && it !in ANSWER && it !in TYPE_WORDS }) return null
+        val off = rest.any { it == "not" || it == "no" }
+        return Command.Edit(last, last.copy(marks = if (off) last.marks and marks.inv() else last.marks or marks), false, one = "last" in rest || words.any { it in LAST_MARKS })
     }
 
     /** What a number without a unit is about: the one it replaces, or the closest one. */
@@ -393,6 +412,39 @@ class CommandParser(
         return out.map { c -> c.dropWhile { it == "and" }.dropLastWhile { it == "and" } }.filter { it.isNotEmpty() }
     }
 
+    /** "80 for 8, drop set 60 for 10" are two sets, and only the second one is a drop set. */
+    private fun dropped(w: List<String>): List<List<String>> {
+        val at = w.indices.firstOrNull { i ->
+            if (w[i] != DROP) return@firstOrNull false
+            val n = if (w.getOrNull(i + 1) in PREPOSITIONS) i + 2 else i + 1
+            if (w.getOrNull(n)?.toDoubleOrNull() == null || w.getOrNull(n + 1) == "set") return@firstOrNull false
+            val before = w.take(i)
+            "rep" in before || before.indices.count { before[it].toDoubleOrNull() != null && before.getOrNull(it + 1) != "set" } >= 2
+        } ?: return listOf(w)
+        return listOf(w.take(at)) + dropped(w.drop(at + 1)).let { l -> listOf(listOf(DROP) + l.first()) + l.drop(1) }
+    }
+
+    /** "Leg press 140 kg 3 reps bench press 80 kg 8 reps": every exercise with what follows it. Null when it is unclear what belongs to which. */
+    private fun byExercise(parts: List<List<String>>): List<List<String>>? = parts.flatMap { words ->
+        val stems = stemAll(words)
+        val starts = mutableListOf<Int>()
+        var i = 0
+        while (i < stems.size) {
+            val size = sizes.firstOrNull { n -> i + n <= stems.size && stems.subList(i, i + n).let { s -> phrases(n).contains(s) || loose[n]?.containsKey(s.sorted()) == true } }
+            if (size == null) i++ else { starts += i; i += size }
+        }
+        if (starts.size < 2) return@flatMap listOf(words)
+        if (words.take(starts.first()).any { it.toDoubleOrNull() != null }) return null
+        val cuts = listOf(0) + starts.drop(1) + words.size
+        val out = cuts.zipWithNext { a, b -> words.subList(a, b).dropLastWhile { it == "and" } }
+        // "2 sets of squats" after another exercise: the number belongs to what comes.
+        if (out.dropLast(1).any { it.last() in PREPOSITIONS || it.last().toDoubleOrNull() != null }) return null
+        out.takeIf { l -> l.all { clause(it, ParseContext()) is Command.Log } } ?: return null
+    }
+
+    private val named = bySize.mapValues { (_, l) -> l.map { it.first }.toSet() }
+    private fun phrases(size: Int) = named[size].orEmpty()
+
     private fun matchExercise(stems: List<String>): Pair<Exercise, IntRange>? {
         for (size in sizes) {
             if (size > stems.size) continue
@@ -413,7 +465,21 @@ class CommandParser(
     private enum class Unit { NONE, KG, REPS, SETS, SEC, KM }
     private data class Qty(val value: Double, val unit: Unit, val prep: String?, val nextPrep: String?)
 
+    /** One exercise, or more of the one before. The set types are taken out first, so they never get in the way of the numbers. */
     private fun clause(words: List<String>, ctx: ParseContext, lenient: Boolean = false): Command {
+        val marks = marksIn(words.filter { it !in LAST_MARKS })
+        val onLast = marksIn(words.filter { it in LAST_MARKS })
+        if (marks or onLast == 0) return plain(words, ctx, lenient)
+        return when (val c = plain(words.filter { it !in MARKS }, ctx, lenient)) {
+            is Command.Log -> c.copy(sets = c.sets.mapIndexed { i, s -> s.copy(marks = if (i == c.sets.lastIndex) marks or onLast else marks) })
+            is Command.Draft -> c.copy(marks = if (c.sets == 1) marks or onLast else marks)
+            // Done, and not only chosen.
+            is Command.Select -> Command.Draft(c.exerciseId, null, null, marks = marks or onLast)
+            else -> c
+        }
+    }
+
+    private fun plain(words: List<String>, ctx: ParseContext, lenient: Boolean): Command {
         val match = matchExercise(stemAll(words)) ?: matchOwn(stemAll(words))
         val rest = if (match == null) words else words.filterIndexed { i, _ -> i !in match.second }
         // "12 sets of barbells" names something, but not which exercise. The one before is only a guess.
@@ -600,6 +666,14 @@ class CommandParser(
             "plan", "week", "month", "goal", "fast", "fasting", "rest", "then", "than", "last", "next", "hva", "hvor", "kan", "vil", "skal", "bor", "har", "hvordan", "ikke",
         )
 
+        private const val DROP = "dropset"
+        /** The words [normalize] makes of the set types. With "last" in front they are only about the last set. */
+        private val MARKS = mapOf("tofailure" to SetType.FAILURE, DROP to SetType.DROP, "myorep" to SetType.MYO).let { m -> m + m.mapKeys { "last" + it.key } }.mapValues { it.value.bit }
+        private val LAST_MARKS = MARKS.keys.filter { it.startsWith("last") }.toSet()
+        private fun marksIn(words: List<String>) = words.fold(0) { sum, w -> sum or (MARKS[w] ?: 0) }
+        private val TYPE_WORDS = setOf("not", "no", "sorry", "meant", "make", "be", "should", "one", "1", "last", "rep", "those", "these", "this", "them", "went", "as")
+        private val SAME_TYPED = Regex("(same|again|repeat|same again|same thing|same weight|another|another 1|1 more|another set|same set|do it again|repeat that|and again)( (with|but|and|for|as))*")
+
         private val WEIGHT_PREPS = setOf("at", "with", "plus", "using")
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
@@ -665,6 +739,11 @@ class CommandParser(
                 .replace(Regex("\\bwarm(ing)?[ -]?up\\b"), "warmup")
                 .replace(Regex("\\bbody weight\\b"), "bodyweight")
                 .replace(Regex("\\bsuper[ -]?sets?\\b"), "superset")
+                .replace(Regex("\\b(?:all the way )?(?:(?:taken|went|going|go) )?(?:to|til|till|until|for|at|with) (?:complete |total |absolute |muscle |muscular |technical )*(?:failure|exhaustion|fail)\\b|\\bfailure\\b"), "tofailure")
+                .replace(Regex("\\bdrop[ -]?(?:down[ -]?)?sets\\b"), "dropset plural").replace(Regex("\\bdrop[ -]?(?:down[ -]?)?set\\b"), "dropset")
+                // Speech recognition does not know the word.
+                .replace(Regex("\\b(?:myo|mio|miyo|maya|mayo|my o)[ -]?reps?(?: match)?( sets?)?\\b|\\b(?:myo|mio|miyo|mayo|my o)[ -]?(sets?)\\b")) { if (it.groupValues[1].isEmpty() && it.groupValues[2].isEmpty()) "myorep" else "myorep plural" }
+                .replace(Regex("(?:\\band )?\\b(?:the )?last (?:one |set |1 )?(?:was |is )?(?:a )?(tofailure|dropset|myorep)\\b"), "last$1")
                 .replace(Regex("(\\d+)[.,]000\\b(?=\\s*(m|met))"), "$1000")
                 .replace(Regex("(\\d),(\\d)"), "$1.$2")
                 .replace(Regex("(\\d):(\\d\\d)\\b"), "$1 min $2 sec")
@@ -675,7 +754,23 @@ class CommandParser(
                 .replace(Regex("[^a-z0-9.×]+"), " ")
                 .replace(Regex("(?<!\\d)\\.|\\.(?!\\d)"), " ")
             val tokens = spaced.split(" ").filter { it.isNotEmpty() }.map { SYNONYMS[it] ?: it }
-            return joinNumbers(tokens)
+            return counted(joinNumbers(tokens))
+        }
+
+        /** "3 drop sets" counts sets and "12 myo reps" counts reps, where "8 drop set" is only 8 of something. */
+        private fun counted(t: List<String>): List<String> {
+            if (t.none { it in MARKS }) return t
+            val out = mutableListOf<String>()
+            t.forEachIndexed { i, w ->
+                val number = t.getOrNull(i - 1)?.toDoubleOrNull() != null
+                val plural = t.getOrNull(i + 1) == "plural"
+                if (number && w in MARKS) when {
+                    plural || w == DROP && t[i - 1] == "1" && t.getOrNull(i - 2) !in PREPOSITIONS -> out += "set"
+                    w == "myorep" -> out += "rep"
+                }
+                if (w != "plural" || t.getOrNull(i - 1) !in MARKS) out += w
+            }
+            return out
         }
 
         /** "eighty two point five" -> "82.5", "a hundred and ten" -> "110", "20 and a half" -> "20.5" */

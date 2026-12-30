@@ -18,6 +18,7 @@ import com.nexoworko.app.App
 import com.nexoworko.app.MainActivity
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Fasting
+import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.PlanMaker
@@ -55,6 +56,8 @@ object Alarms {
     const val EXTEND = "extend"
     const val SKIP = "skip"
     const val UNDO = "undo"
+    /** Checks a set type for the sets logged last, or takes it off again. */
+    const val MARK = "mark"
     private const val WORKOUT = "workout"
     private const val WORKOUT_CHANNEL = "workout"
     // A channel keeps the sound it was made with, so the silent ones have new names.
@@ -274,6 +277,20 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.EXTEND -> gym(app) { extendRest() }
             Alarms.SKIP -> gym(app) { skipRest() }
             Alarms.UNDO -> gym(app) { undo() }
+            Alarms.MARK -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val type = SetType.entries.firstOrNull { it.name == intent.data?.schemeSpecificPart } ?: return@launch
+                        val line = Widgets.facts(context).lastLine
+                        val on = line.lastOrNull()?.let { it.marks and type.bit == 0 } ?: return@launch
+                        line.forEach { app.dao.update(it.copy(marks = SetType.with(it.marks, type, on))) }
+                        Widgets.drawAll(context)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             Alarms.WIDGETS -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch { try { Widgets.drawAll(context) } finally { pending.finish() } }

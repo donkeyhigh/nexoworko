@@ -9,4 +9,10 @@
     <item name="widget_title" type="id" />
     <item name="widget_value" type="id" />
     <item name="widget_sub" type="id" />
+    <item name="widget_more" type="id" />
+    <item name="widget_scroll" type="id" />
+    <item name="widget_list" type="id" />
+    <item name="widget_item" type="id" />
+    <item name="widget_back" type="id" />
+    <item name="widget_forward" type="id" />
 </resources>

@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -29,14 +33,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +55,7 @@ import com.nexoworko.app.data.Fasting
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.PlanItem
 import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Todo
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.Week
@@ -58,13 +65,12 @@ import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.trim
 import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.Need
-import java.time.LocalDate
 import kotlinx.coroutines.delay
 
-/** How many exercises of today the start screen shows. The rest is one tap away. */
+/** How many exercises of a session the start screen shows. The rest is one tap away. */
 private const val SHOWN = 5
 
-/** Says and shows what is done: the microphone, quick picks and today's log. Nothing here starts a workout. */
+/** Says and shows what is done: the microphone, quick picks and the list of this session. Nothing here starts a workout. */
 @Composable
 fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
@@ -81,7 +87,7 @@ fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, on
                 BigButton(e.name, { onPicked(e.id) }, Modifier.widthIn(max = 210.dp), height = 68.dp, fontSize = 16.sp, sub = data.setsByExercise[e.id].orEmpty().lastOrNull { !it.warmup }?.describe(e.kind))
             }
         }
-        TodayLog(vm, data, onSession, onLog)
+        SessionList(vm, data, onSession, onLog)
     }
     val asked = ui.draft?.let { it.missing(data.exerciseById[it.exerciseId]) }
     if (writing && asked != null && asked != Need.EXERCISE) NumberDialog(data, ui.draft, asked, { writing = false }) { writing = false; vm.fill(it) }
@@ -89,32 +95,40 @@ fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, on
     picked?.let(data.exerciseById::get)?.let { e -> DoneDialog(vm, data, e) { onPicked(null) } }
 }
 
+/** The list of the workout going on, which stays open for three hours after the last set. The arrows leaf through the ones before it. */
 @Composable
-private fun TodayLog(vm: GymViewModel, data: GymData, onSession: (Long) -> Unit, onLog: () -> Unit) {
-    val context = LocalContext.current
-    val today = LocalDate.now()
-    val sessions = data.sessions.filter { it.startedAt.toDate() == today && data.setsBySession[it.id].orEmpty().isNotEmpty() }
+private fun SessionList(vm: GymViewModel, data: GymData, onSession: (Long) -> Unit, onLog: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(data) { while (true) { now = System.currentTimeMillis(); delay(20_000) } }
+    val current = WorkoutLog.current(now, data.sessions) { data.setsBySession[it].orEmpty() }
+    val older = data.sessions.filter { it.id != current?.id && data.setsBySession[it.id].orEmpty().isNotEmpty() }
+    // A new list comes up by itself, whatever was looked at before.
+    var back by rememberSaveable(current?.id, data.setsBySession[current?.id]?.size) { mutableIntStateOf(0) }
+    val s = if (back == 0) current else older.getOrNull(back - 1)
+    val groups = s?.let { data.setsBySession[it.id] }.orEmpty().groupBy { it.exerciseId }.entries.toList().let { if (back == 0) it.sortedByDescending { g -> g.value.last().createdAt } else it }
     Panel {
-        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Show the training log", onClick = onLog).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Done today", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
-            Text("Training log ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (s == null) "New session" else if (back == 0) "This session" else s.startedAt.toDate().pretty(), Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "The session before", { if (back < older.size) back++ }, Modifier.height(48.dp), color = Color.Transparent, tint = if (back < older.size) Ink else CardHigh)
+            IconTile(Icons.AutoMirrored.Filled.KeyboardArrowRight, "The session after", { if (back > 0) back-- }, Modifier.height(48.dp), color = Color.Transparent, tint = if (back > 0) Ink else CardHigh)
         }
-        if (sessions.isEmpty()) Text("Nothing yet. What you say is saved right away.", fontSize = 17.sp)
-        var left = SHOWN
-        sessions.forEach { s ->
-            if (left <= 0) return@forEach
-            val groups = data.setsBySession.getValue(s.id).groupBy { it.exerciseId }.entries.sortedByDescending { it.value.last().createdAt }
-            if (sessions.size > 1) Text(data.clock(s.id, context), Modifier.clickable(onClickLabel = "Show the workout") { onSession(s.id) }.padding(top = 6.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Cool)
-            groups.take(left).forEach { (id, sets) ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Show the workout") { onSession(s.id) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(data.exerciseById[id]?.name ?: "Unknown exercise", Modifier.weight(1f), fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Black)
-                    Text(sets.last().createdAt.atClock(context), fontSize = 15.sp, color = Muted)
+        if (groups.isEmpty()) Text("Nothing yet. What you say is saved right away.", fontSize = 17.sp)
+        groups.take(SHOWN).forEach { (id, sets) ->
+            val name = data.exerciseById[id]?.name ?: "Unknown exercise"
+            // Checked only when it is true for all of them. The lines tell them apart otherwise.
+            val common = sets.fold(SetType.ALL) { m, x -> m and x.marks }
+            Column(Modifier.padding(top = 10.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Edit $name") { s?.let { onSession(it.id) } }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black)
+                    Icon(Icons.Filled.Edit, "Edit $name", Modifier.padding(10.dp), tint = Muted)
                 }
-                SetLines(vm, data.exerciseById[id]?.kind ?: Kind.WEIGHT, sets)
+                SetLines(vm, data.exerciseById[id]?.kind ?: Kind.WEIGHT, sets, known = common)
+                SetTypes(common, Modifier.padding(top = 4.dp)) { type, on -> vm.markSets(sets, type, on) }
             }
-            val more = groups.size - left
-            left -= groups.size
-            if (more > 0) Text("$more more ›", Modifier.clickable { onSession(s.id) }.heightIn(min = 40.dp).padding(top = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (s != null) Text(if (groups.size > SHOWN) "${groups.size - SHOWN} more ›" else "Details ›", Modifier.clickable(onClickLabel = "Show the workout") { onSession(s.id) }.heightIn(min = 44.dp).padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
+            Text("All sessions ›", Modifier.clickable(onClickLabel = "Show the training log", onClick = onLog).heightIn(min = 44.dp).padding(top = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
         }
     }
 }
@@ -128,28 +142,32 @@ internal fun GymData.clock(sessionId: Long, context: android.content.Context): S
 
 private enum class Field { SETS, REPS, WEIGHT, SECONDS, MINUTES, DISTANCE }
 
-/** The sets of one exercise in small print, alike ones together. Every number opens the keys to change it. */
+/** The sets of one exercise, alike ones together. Every number opens the keys to change it. [known] set types are shown elsewhere. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetLines(vm: GymViewModel, kind: Kind, sets: List<SetEntry>, onEdit: ((SetEntry) -> Unit)? = null) {
+fun SetLines(vm: GymViewModel, kind: Kind, sets: List<SetEntry>, known: Int = 0, onEdit: ((SetEntry) -> Unit)? = null) {
     var editing by remember { mutableStateOf<Pair<List<Long>, Field>?>(null) }
     val lines = WorkoutLog.lines(sets)
     Column {
         lines.forEach { line ->
             val s = line.last()
-            fun edit(f: Field): () -> Unit = { editing = line.map { it.id } to f }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Number("${line.size}", if (line.size == 1) "set" else "sets", edit(Field.SETS))
-                when (kind) {
-                    Kind.WEIGHT, Kind.BODYWEIGHT -> Number("${s.reps}", if (s.reps == 1) "rep" else "reps", edit(Field.REPS))
-                    Kind.TIMED -> Number("${s.seconds}", "sec", edit(Field.SECONDS))
-                    Kind.CARDIO -> { Number((Math.round(s.seconds / 6.0) / 10.0).trim(), "min", edit(Field.MINUTES)); Number(Units.shownDistance(s.distanceKm).trim(), Units.distance.label, edit(Field.DISTANCE)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    parts(line, kind, all = onEdit != null).forEach { p ->
+                        Number(p) {
+                            editing = line.map { it.id } to when (p.what) {
+                                Value.SETS -> Field.SETS
+                                Value.REPS -> Field.REPS
+                                Value.WEIGHT -> Field.WEIGHT
+                                Value.TIME -> if (kind == Kind.CARDIO) Field.MINUTES else Field.SECONDS
+                                Value.DISTANCE -> Field.DISTANCE
+                            }
+                        }
+                    }
+                    val notes = listOfNotNull("warm-up".takeIf { s.warmup }, SetType.describe(s.marks and known.inv()).ifEmpty { null })
+                    if (notes.isNotEmpty()) Text(notes.joinToString(", "), Modifier.padding(start = 6.dp).align(Alignment.CenterVertically), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (s.warmup) Warm else Ink)
                 }
-                if (kind != Kind.CARDIO) Number(Units.shown(s.weightKg).trim(), Units.weight.label, edit(Field.WEIGHT))
-                if (s.warmup) Text("warm-up", fontSize = 14.sp, color = Warm)
-                if (onEdit != null) {
-                    Box(Modifier.weight(1f))
-                    Icon(Icons.Filled.Edit, "More changes", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onEdit(s) }.padding(12.dp), tint = Muted)
-                }
+                if (onEdit != null) Icon(Icons.Filled.Edit, "More changes", Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onEdit(s) }.padding(12.dp), tint = Muted)
             }
         }
     }
@@ -168,14 +186,14 @@ fun SetLines(vm: GymViewModel, kind: Kind, sets: List<SetEntry>, onEdit: ((SetEn
     }
 }
 
-/** A number to tap, with its unit in small print. */
+/** A number to tap, in the colour of its kind, with its unit in small print. */
 @Composable
-private fun Number(value: String, unit: String, onClick: () -> Unit) = Row(
-    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Change", onClick = onClick).padding(horizontal = 6.dp),
+private fun Number(p: Amount, onClick: () -> Unit) = Row(
+    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Change", onClick = onClick).padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(value, Modifier.clip(RoundedCornerShape(8.dp)).background(CardHigh).padding(horizontal = 9.dp, vertical = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Text(unit, Modifier.padding(start = 5.dp), fontSize = 15.sp, color = Muted)
+    Text(p.number, Modifier.clip(RoundedCornerShape(8.dp)).background(CardHigh).padding(horizontal = 9.dp, vertical = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.what.color)
+    Text(p.unit, Modifier.padding(start = 5.dp), fontSize = 15.sp, color = Muted)
 }
 
 /** Large keys for one number. The first key replaces [start]. */

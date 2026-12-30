@@ -60,6 +60,11 @@ object Norwegian {
         "med" to "with", "pa" to "at", "ganget med" to "x", "og sa" to "then", "deretter" to "then", "sa" to "then", "og" to "and",
         "jeg" to "i", "tok" to "did", "gjorde" to "did", "loftet" to "did", "i" to "in", "av" to "of", "per hand" to "per hand",
         "oppvarmingssett" to "warmup", "oppvarming" to "warmup", "hver" to "each", "arm" to "arm", "na" to "now", "som" to "it",
+        // How a set was done
+        "til utmattelse" to "to failure", "til failure" to "to failure", "til total utmattelse" to "to failure", "til det stoppet" to "to failure", "helt til utmattelse" to "to failure", "til jeg ikke klarte mer" to "to failure", "failure" to "failure",
+        "dropp sett" to "drop set", "droppsett" to "drop set", "dropsett" to "drop set", "drop sett" to "drop set", "drop down sett" to "drop set", "dropset" to "drop set", "drop set" to "drop set", "drop down set" to "drop set", "dropsets" to "drop sets",
+        "myoreps" to "myo reps", "myorep" to "myo reps", "myo reps" to "myo reps", "myo repetisjoner" to "myo reps", "myosett" to "myo sets", "myo sett" to "myo sets", "myorepsett" to "myo rep sets",
+        "siste sett" to "last set", "siste settet" to "last set", "det siste settet" to "last set", "siste" to "last",
         // Exercises
         "benkpress" to "bench press", "benk press" to "bench press", "benken" to "bench press", "benk" to "bench press",
         "skra benkpress" to "incline bench press", "skrabenk" to "incline bench press", "skrabenkpress" to "incline bench press",

@@ -7,8 +7,8 @@ import java.time.ZoneId
 object WorkoutLog {
     class Totals(val workouts: Int, val days: Int, val sets: Int, val volume: Double, val time: Long)
 
-    /** Sets with less than this between them belong to the same workout. */
-    const val GAP = 2 * Fasting.HOUR
+    /** A workout stays open this long after the last thing done in it. Then its list is archived, and the next set starts a new one. */
+    const val GAP = 3 * Fasting.HOUR
 
     /** When the last thing in it was done. An end long after the last set was written by the user, so it counts. */
     fun lastIn(s: Session, sets: List<SetEntry>): Long {
@@ -24,12 +24,21 @@ object WorkoutLog {
         (s to if (at < from) from - at else (at - until).coerceAtLeast(0)).takeIf { it.second <= GAP }
     }.minWithOrNull(compareBy({ it.second }, { -it.first.startedAt }))?.first
 
+    /** The workout whose list is open: the running one, or the one that something done [now] would be added to. */
+    fun current(now: Long, sessions: List<Session>, setsOf: (Long) -> List<SetEntry>): Session? {
+        val open = sessions.filter { it.startedAt <= now && closesAt(it, setsOf(it.id)) > now }
+        return open.firstOrNull { it.endedAt == null } ?: open.filter { setsOf(it.id).isNotEmpty() }.maxByOrNull { lastIn(it, setsOf(it.id)) }
+    }
+
+    /** When the list of [s] is archived, if nothing more is done. */
+    fun closesAt(s: Session, sets: List<SetEntry>): Long = lastIn(s, sets) + GAP
+
     /** Sets that are alike and follow each other, as one line. */
     fun lines(sets: List<SetEntry>): List<List<SetEntry>> {
         val out = mutableListOf<MutableList<SetEntry>>()
         for (s in sets) {
             val l = out.lastOrNull()?.last()
-            if (l != null && l.exerciseId == s.exerciseId && l.weightKg == s.weightKg && l.reps == s.reps && l.seconds == s.seconds && l.distanceKm == s.distanceKm && l.warmup == s.warmup) out.last() += s
+            if (l != null && l.exerciseId == s.exerciseId && l.weightKg == s.weightKg && l.reps == s.reps && l.seconds == s.seconds && l.distanceKm == s.distanceKm && l.warmup == s.warmup && l.marks == s.marks) out.last() += s
             else out += mutableListOf(s)
         }
         return out

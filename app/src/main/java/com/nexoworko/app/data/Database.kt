@@ -42,6 +42,8 @@ data class SetEntry(
     val distanceKm: Double = 0.0,
     val warmup: Boolean = false,
     val createdAt: Long,
+    /** The [SetType]s of the set. 0 is a standard set. */
+    @ColumnInfo(defaultValue = "0") val marks: Int = 0,
 )
 
 @Serializable
@@ -308,7 +310,7 @@ data class Backup(
 
 @Database(
     entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class],
-    version = 10,
+    version = 11,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -330,6 +332,12 @@ abstract class GymDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
             }
         }
+
+        /** Adds how a set was done: to failure, as a drop set or with myo reps. Every old set is a standard one. */
+        val FROM_10_TO_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) = SETS_TO_11.forEach(db::execSQL)
+        }
+        val SETS_TO_11 = listOf("ALTER TABLE sets ADD COLUMN marks INTEGER NOT NULL DEFAULT 0")
 
         /** Adds pain over time, and injuries that have healed. */
         val FROM_9_TO_10 = object : Migration(9, 10) {

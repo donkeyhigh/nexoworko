@@ -303,7 +303,7 @@ private fun PaletteItem(label: String, about: String, onAdd: () -> Unit, onDrag:
 
 /** What can be added from a page. Plans and exercises are listed one by one, the most used exercises first. */
 private fun palette(page: WidgetPage, f: Widgets.Facts): List<Triple<Tile, String, String>> =
-    WidgetBlock.entries.filter { it.page == page }.flatMap { b ->
+    (WidgetLayout.LOGGING + WidgetBlock.entries).distinct().filter { it.page == page }.flatMap { b ->
         when (b) {
             WidgetBlock.PLAN -> f.data.plans.map { Triple(Tile(b, 0, 0, b.w, b.h, it.id), it.name, "starts this plan") }
             WidgetBlock.EXERCISE -> f.favourites.map { Triple(Tile(b, 0, 0, b.w, b.h, it.id), it.name, b.about) }

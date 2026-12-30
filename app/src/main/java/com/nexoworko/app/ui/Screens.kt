@@ -1,6 +1,5 @@
 package com.nexoworko.app.ui
 
-import com.nexoworko.app.data.short
 import com.nexoworko.app.data.Units
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,6 +99,7 @@ import com.nexoworko.app.data.Measure
 import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.Reading
 import com.nexoworko.app.data.SetEntry
+import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
@@ -205,9 +205,6 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
             }
             item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Edit, sub = "make, change and copy plans") }
         }
-        val recent = data.sessions.filter { it.endedAt != null }.take(3)
-        if (recent.isNotEmpty()) item { Heading("Recent") }
-        items(recent, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
     }
 }
 
@@ -519,7 +516,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
             RowCard({ onSession(h.sessionId) }) {
                 Column(Modifier.weight(1f)) {
                     Text(h.date.toDate().pretty() + if (h.fasted) " · fasted" else "", fontSize = 17.sp, color = Muted)
-                    Text(h.sets.joinToString("  ") { (if (it.warmup) "w" else "") + it.short(e.kind) }, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(colored(h.sets, e.kind), fontSize = 19.sp)
                 }
                 history.getOrNull(i + 1)?.let { DeltaText(Stats.delta(h, it), e.kind) }
             }
@@ -745,7 +742,11 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
             val e = data.exerciseById[exerciseId]
             item(key = "h$exerciseId") {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onExercise(exerciseId) }.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(e?.name ?: "Unknown exercise", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Column(Modifier.weight(1f)) {
+                        Text(e?.name ?: "Unknown exercise", fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        Text(listOf(list.first(), list.last()).map { it.createdAt.atClock(context) }.distinct().joinToString("–") + if (s.fasted) " · fasted" else "", fontSize = 15.sp, color = Muted)
+                    }
                     if (e != null) {
                         val h = remember(data, exerciseId) { data.history(e) }
                         val i = h.indexOfFirst { it.sessionId == id }
@@ -754,7 +755,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                     }
                 }
             }
-            item(key = "s$exerciseId") { Panel(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { SetLines(vm, e?.kind ?: Kind.WEIGHT, list) { editing = it } } }
+            item(key = "s$exerciseId") { Panel(padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { SetLines(vm, e?.kind ?: Kind.WEIGHT, list, onEdit = { editing = it }) } }
         }
         val notes = data.notes.filter { it.sessionId == id }
         if (notes.isNotEmpty()) {
@@ -794,25 +795,27 @@ private fun EditSetDialog(data: GymData, set: SetEntry, siblings: List<SetEntry>
     var seconds by remember { mutableIntStateOf(set.seconds) }
     var km by remember { mutableDoubleStateOf(set.distanceKm) }
     var warmup by remember { mutableStateOf(set.warmup) }
+    var marks by remember { mutableIntStateOf(set.marks) }
     var picking by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<Exercise?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Edit set", fontSize = 24.sp, fontWeight = FontWeight.Black) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (kind != Kind.CARDIO) SmallStepper(Units.shown(weight).trim(), Units.weight.label, { weight = Units.stepMass(weight, false, 0.5, 1.0) }, { weight = Units.stepMass(weight, true, 0.5, 1.0) })
                 if (kind == Kind.WEIGHT || kind == Kind.BODYWEIGHT) SmallStepper("$reps", "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps++ })
                 else SmallStepper(formatSeconds(seconds), "time", { seconds = (seconds - 15).coerceAtLeast(0) }, { seconds += 15 })
                 if (kind == Kind.CARDIO) SmallStepper(Units.shownDistance(km).trim(), Units.distance.label, { km = Units.stepLength(km, false) }, { km = Units.stepLength(km, true) })
                 Choice("Warm-up", warmup, Modifier.fillMaxWidth()) { warmup = !warmup }
+                SetTypes(marks) { type, on -> marks = SetType.with(marks, type, on) }
                 BigButton("WRONG EXERCISE?", { picking = true }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
             }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("DELETE", onDelete, Modifier.weight(1f), fontSize = 17.sp, contentColor = Danger)
-                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km, warmup = warmup)) }, Modifier.weight(1f), color = Accent)
+                BigButton("SAVE", { onSave(set.copy(weightKg = weight, reps = reps, seconds = seconds, distanceKm = km, warmup = warmup, marks = marks)) }, Modifier.weight(1f), color = Accent)
             }
         },
     )

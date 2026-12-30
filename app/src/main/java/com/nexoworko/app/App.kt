@@ -31,7 +31,7 @@ class App : Application(), ViewModelStoreOwner {
 
     val prefs by lazy { Prefs(this) }
     val secrets by lazy { Secrets(this) }
-    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9, GymDatabase.FROM_9_TO_10).build().dao() }
+    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9, GymDatabase.FROM_9_TO_10, GymDatabase.FROM_10_TO_11).build().dao() }
     val ai by lazy { AiClient({ secrets.gemini }, { prefs.settings.value.backupProvider }, secrets::backupKey, style = { prefs.settings.value.persona.style }) }
 
     val speech by lazy { AiSpeech({ secrets.gemini }, File(cacheDir, "voice")) }
@@ -40,10 +40,12 @@ class App : Application(), ViewModelStoreOwner {
     val updater by lazy { Updater(this) }
     val sfx by lazy { Sfx(this) }
 
-    /** True while the app is on screen. */
-    @Volatile var visible = false
+    private val shown = java.util.Collections.synchronizedSet(mutableSetOf<Any>())
+    /** True while the app or its small voice window is on screen. */
+    val visible: Boolean get() = shown.isNotEmpty()
+    fun shows(window: Any, on: Boolean) { if (on) shown += window else shown -= window }
 
-    /** Widgets are only seen when the app is not, so leaving the app is the moment to redraw them. */
+    /** Leaving the app and every change of the log are the moments to redraw them. */
     fun refreshWidgets() {
         CoroutineScope(Dispatchers.IO).launch {
             // Lets a set or a finished workout reach the database first.

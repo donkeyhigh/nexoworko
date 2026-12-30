@@ -1,5 +1,6 @@
 package com.nexoworko.app.ai
 
+import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.BackupProvider
@@ -53,7 +54,11 @@ internal data class AiSet(
     val seconds: Int? = null,
     @SerialName("distance_km") val distanceKm: Double? = null,
     val warmup: Boolean? = null,
-)
+    val types: List<String>? = null,
+) {
+    /** What it does not know is left out. */
+    val marks: Int get() = SetType.entries.filter { it.name.lowercase() in types.orEmpty().map(String::lowercase) }.sumOf { it.bit }
+}
 
 /**
  * Reads what the on-device parser could not. Gemini goes first with up to three models,
@@ -271,12 +276,12 @@ class AiClient(
                 val noWeight = "weight" in r.missing
                 return AiAnswer(emptyList(), null, source, ask = Command.Draft(
                     s.exerciseId.takeIf { it in validIds }, s.weightKg?.takeIf { !noWeight && it in 0.0..CommandParser.MAX_KG }, s.reps?.takeIf { "reps" !in r.missing && it in 1..CommandParser.MAX_REPS.toInt() },
-                    r.sets.size, s.seconds?.takeIf { it in 1..86_400 }, s.distanceKm?.takeIf { it > 0 && it <= 500 }, loaded = noWeight, warmup = s.warmup ?: false,
+                    r.sets.size, s.seconds?.takeIf { it in 1..86_400 }, s.distanceKm?.takeIf { it > 0 && it <= 500 }, loaded = noWeight, warmup = s.warmup ?: false, marks = s.marks,
                 ))
             }
             val sets = r.sets.map { s ->
                 val set = ParsedSet(
-                    s.exerciseId, s.weightKg ?: 0.0, s.reps ?: 0, s.seconds ?: 0, s.distanceKm ?: 0.0, s.warmup ?: false,
+                    s.exerciseId, s.weightKg ?: 0.0, s.reps ?: 0, s.seconds ?: 0, s.distanceKm ?: 0.0, s.warmup ?: false, s.marks,
                 )
                 val sane = set.exerciseId in validIds && set.weightKg in 0.0..CommandParser.MAX_KG &&
                     set.reps in 0..CommandParser.MAX_REPS.toInt() && set.seconds in 0..86_400 && set.distanceKm in 0.0..500.0 &&
@@ -292,9 +297,10 @@ class AiClient(
         internal fun prompt(exercises: List<Exercise>, current: String?, recent: String, talk: String = "") = """
             You turn speech from someone working out into gym log entries. The text comes from speech recognition and may be
             misheard, and it may be in any language. Answer with one JSON object and nothing else:
-            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false}],"reply":null,"coach":false,"missing":[],"replace":false,"talk":false}
+            {"sets":[{"exercise_id":"","weight_kg":0,"reps":0,"seconds":0,"distance_km":0,"warmup":false,"types":[]}],"reply":null,"coach":false,"missing":[],"replace":false,"talk":false}
             Rules:
             - One object in "sets" for each set performed. "3 sets of 8" is three objects.
+            - "types" says how a set was done and is empty for a standard set: "failure" when it went to failure, "drop" for a drop set (drop down set), "myo" for myo reps, which may be misheard as "mayo reps". One set can have several. "Last set to failure" is only about the last one.
             - exercise_id must be copied exactly from the list below. Pick the closest real match.
             - weight_kg is in kilograms and distance_km in kilometers, so convert. A weight said without a unit is in ${Units.weight.spoken}. Dumbbell weights are per hand. Bodyweight exercises use weight_kg 0 unless weight was added.
             - If no exercise is mentioned, use the current exercise.
