@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
@@ -64,6 +65,8 @@ object Alarms {
     /** The buttons of the widgets that log a set at once. */
     const val LOG_SAME = "log_same"
     const val LOG_AGAIN = "log_again"
+    /** Takes back the sets whose ids are in the address of the intent. */
+    const val TAKE_BACK = "take_back"
     private const val WORKOUT = "workout"
     private const val WORKOUT_CHANNEL = "workout"
     // A channel keeps the sound it was made with, so the silent ones have new names.
@@ -108,6 +111,12 @@ object Alarms {
     /** For the buttons under the countdown on a widget. */
     fun more(c: Context) = intent(c, EXTEND)
     fun skip(c: Context) = intent(c, SKIP)
+
+    /** The address keeps a button drawn earlier from taking back anything else than what it says. */
+    fun takeBack(c: Context, ids: List<Long>): PendingIntent = PendingIntent.getBroadcast(
+        c, 0, Intent(c, AlarmReceiver::class.java).setAction(TAKE_BACK).setData(Uri.fromParts("sets", ids.joinToString(","), null)),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     fun startRest(c: Context, at: Long) {
         NotificationManagerCompat.from(c).cancel(REST.hashCode())
@@ -311,6 +320,15 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.EXTEND -> gym(app) { extendRest() }
             Alarms.SKIP -> gym(app) { skipRest() }
             Alarms.UNDO -> gym(app) { undo() }
+            Alarms.TAKE_BACK -> {
+                val ids = intent.data?.schemeSpecificPart.orEmpty().split(",").mapNotNull(String::toLongOrNull)
+                gym(app) {
+                    data.first { it.loaded }
+                    val gone = takeBack(ids)
+                    Toast.makeText(app, if (gone == null) "Already removed" else "Removed $gone", Toast.LENGTH_SHORT).show()
+                    Widgets.drawAll(app)
+                }
+            }
             Alarms.MARK -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {

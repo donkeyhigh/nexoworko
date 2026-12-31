@@ -165,7 +165,9 @@ object Widgets {
 
     suspend fun drawAll(c: Context) = draw(c, placed(c))
 
-    suspend fun facts(c: Context) = Facts((c.applicationContext as App).dao.snapshot())
+    suspend fun facts(c: Context) = (c.applicationContext as App).let { app ->
+        Facts(app.dao.snapshot(), app.prefs.logged?.takeIf { System.currentTimeMillis() - it.first < WorkoutLog.UNDO_MS })
+    }
 
     /** In portrait Android reports the real size as the smallest width and the largest height. */
     fun width(manager: AppWidgetManager, id: Int): Int = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 160
@@ -182,7 +184,7 @@ object Widgets {
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 90
             val provider = manager.getAppWidgetInfo(id)?.provider?.className
             val widget = all.firstOrNull { it.javaClass.name == provider }
-            if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12, toTop); return@forEach }
+            if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12, h - 12, toTop); return@forEach }
             val blocks = widget?.blocks(h)
             val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
@@ -190,10 +192,10 @@ object Widgets {
         scheduleRedraw(c, facts)
     }
 
-    /** "Yesterday", the week and the quote change at midnight, and the list of a session is put away when it is over. At most ten minutes late. Does not wake the phone. */
+    /** "Yesterday", the week and the quote change at midnight, and the list of a session is put away when it is over, like the button that takes back a set. At most ten minutes late. Does not wake the phone. */
     private fun scheduleRedraw(c: Context, f: Facts) {
         val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val at = minOf(midnight, f.open?.let { WorkoutLog.closesAt(it, f.data.setsBySession[it.id].orEmpty()) } ?: midnight) + 5_000
+        val at = minOf(midnight, f.open?.let { WorkoutLog.closesAt(it, f.data.setsBySession[it.id].orEmpty()) } ?: midnight, f.undoUntil ?: midnight) + 5_000
         val intent = Intent(c, com.nexoworko.app.notify.AlarmReceiver::class.java).setAction(com.nexoworko.app.notify.Alarms.WIDGETS)
         c.getSystemService(AlarmManager::class.java)
             .setWindow(AlarmManager.RTC, at, 10 * 60_000L, PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -217,7 +219,10 @@ object Widgets {
     }
 
     /** Everything the tiles need to know, read once per redraw. */
-    class Facts(val data: GymData) {
+    class Facts(val data: GymData, private val logged: Pair<Long, List<Long>>? = null) {
+        /** What was logged last, while a widget offers to take it back, and until when. */
+        val undo = data.sets.filter { it.id in logged?.second.orEmpty() }
+        val undoUntil = logged?.first?.plus(WorkoutLog.UNDO_MS)?.takeIf { undo.isNotEmpty() }
         val today: LocalDate = LocalDate.now()
         private val weeks = Stats.weekly(data.sets, data::factor, today, 2)
         val week = weeks[1]

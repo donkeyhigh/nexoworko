@@ -33,6 +33,20 @@ object WorkoutLog {
     /** When the list of [s] is archived, if nothing more is done. */
     fun closesAt(s: Session, sets: List<SetEntry>): Long = lastIn(s, sets) + GAP
 
+    /** How long a widget offers to take back what was logged last. */
+    const val UNDO_MS = 10 * Fasting.MINUTE
+
+    /** "Bench Press 80 kg × 8", "3 sets of Squat" or "4 sets: Squat, Plank", for what is about to be taken back. */
+    fun told(sets: List<SetEntry>, exercise: (String) -> Exercise?): String {
+        val names = sets.map { it.exerciseId }.distinct().map { exercise(it)?.name ?: "unknown exercise" }
+        return when {
+            sets.isEmpty() -> ""
+            sets.size == 1 -> "${names[0]} ${sets[0].describe(exercise(sets[0].exerciseId)?.kind ?: Kind.WEIGHT)}"
+            names.size == 1 -> "${sets.size} sets of ${names[0]}"
+            else -> "${sets.size} sets: ${names.joinToString(", ")}"
+        }
+    }
+
     /** Sets that are alike and follow each other, as one line. */
     fun lines(sets: List<SetEntry>): List<List<SetEntry>> {
         val out = mutableListOf<MutableList<SetEntry>>()

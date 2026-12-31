@@ -21,6 +21,7 @@ import com.nexoworko.app.App
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.SetType
+import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.notify.Alarms
@@ -54,6 +55,8 @@ object SessionList {
     /** Below this a set is only called by its number. */
     private const val ROOM_FOR_WORDS = 300
     private const val ROOM_FOR_BOTH = 230
+    /** Height for the rest, the way back and some of the list. */
+    private const val ROOM_FOR_BARS = 170
 
     /** Kept for one session, so a new one starts with every exercise the way the switch says. */
     fun write(f: Folding, session: Long?): String = (listOf("${session ?: 0}", "${f.open}") + f.except).joinToString("\n")
@@ -156,7 +159,7 @@ object SessionList {
     }
 
     /** The list view itself is always the same one, so Android keeps the place it was scrolled to. */
-    fun draw(c: Context, manager: AppWidgetManager, id: Int, widget: SessionWidget, f: Widgets.Facts, w: Int, toTop: Boolean) {
+    fun draw(c: Context, manager: AppWidgetManager, id: Int, widget: SessionWidget, f: Widgets.Facts, w: Int, h: Int, toTop: Boolean) {
         val root = RemoteViews(c.packageName, if (!widget.buttons) R.layout.widget_list else R.layout.widget_list_top)
         val open = folding(c, id, f).open
         fun switch(view: Int, action: String, on: Boolean) = root.run {
@@ -180,7 +183,15 @@ object SessionList {
             root.setViewVisibility(R.id.widget_same, if (both) View.VISIBLE else View.GONE)
             button(R.id.widget_same, WidgetBlock.SAME)
         }
-        val rest = (c.applicationContext as App).prefs.rest
+        // On a low widget the list needs the room, and a mistake is more urgent than the clock.
+        val room = h - (if (widget.buttons) 86 else 44) >= ROOM_FOR_BARS
+        root.setViewVisibility(R.id.widget_undo, if (f.undo.isEmpty()) View.GONE else View.VISIBLE)
+        if (f.undo.isNotEmpty()) {
+            val told = WorkoutLog.told(f.undo) { f.data.exerciseById[it] }
+            root.setTextViewText(R.id.widget_undone, "Undo $told")
+            root.setOnClickPendingIntent(R.id.widget_undo, Alarms.takeBack(c, f.undo.map { it.id }))
+        }
+        val rest = (c.applicationContext as App).prefs.rest?.takeIf { room || f.undo.isEmpty() }
         root.setViewVisibility(R.id.widget_rest, if (rest == null) View.GONE else View.VISIBLE)
         if (rest != null) {
             root.setChronometerCountDown(R.id.widget_clock, true)

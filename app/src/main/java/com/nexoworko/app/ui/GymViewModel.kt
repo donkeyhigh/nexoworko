@@ -643,7 +643,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (WorkoutLog.current(System.currentTimeMillis(), d.sessions) { d.setsBySession[it].orEmpty() }?.id == s.sessionId) return addSet(s)
         viewModelScope.launch {
             val last = dao.allSets().lastOrNull { it.sessionId == s.sessionId } ?: return@launch
-            dao.insert(s.copy(id = 0, createdAt = last.createdAt + 1))
+            val id = dao.insert(s.copy(id = 0, createdAt = last.createdAt + 1))
+            app.prefs.logged = System.currentTimeMillis() to listOf(id)
             backupSoon()
         }
     }
@@ -1227,6 +1228,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             known += saved
             ids += saved.id
         }
+        if (ids.isNotEmpty()) app.prefs.logged = System.currentTimeMillis() to ids
         val last = parsed.lastOrNull() ?: return
         val e = d.exerciseById[last.exerciseId] ?: return
         val summary = if (parsed.map { it.exerciseId }.distinct().size > 1) "Logged ${parsed.size} sets"
@@ -1325,6 +1327,16 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             stopRest()
             feedback(if (ids.size == 1) "Removed the last set" else "Removed ${ids.size} sets", speak = true)
         }
+    }
+
+    /** Takes back exactly [ids], for a button that says what they are. Returns what is gone, or null when it already was. */
+    suspend fun takeBack(ids: Collection<Long>): String? {
+        val sets = dao.allSets().filter { it.id in ids }.ifEmpty { return null }
+        takeOut(sets.map { it.id })
+        ui.update { it.copy(celebration = null, told = null) }
+        stopRest()
+        backupSoon()
+        return WorkoutLog.told(sets) { data.value.exerciseById[it] }
     }
 
     fun deleteSet(id: Long) = viewModelScope.launch {

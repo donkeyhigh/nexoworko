@@ -55,6 +55,7 @@
         </LinearLayout>
     </LinearLayout>
     <include layout="@layout/widget_list_rest" />
+    <include layout="@layout/widget_list_undo" />
     <ListView
         android:id="@id/widget_scroll"
         android:layout_width="match_parent"

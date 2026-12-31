@@ -97,6 +97,11 @@ class Prefs(context: Context) {
         get() = p.getLong("restEndsAt", 0).takeIf { it > System.currentTimeMillis() }?.let { it to p.getInt("restTotal", 0) }
         set(value) { p.edit().putLong("restEndsAt", value?.first ?: 0).putInt("restTotal", value?.second ?: 0).apply() }
 
+    /** What was logged last and when, so a widget can take it back. */
+    var logged: Pair<Long, List<Long>>?
+        get() = p.getString("logged", null)?.split(",")?.mapNotNull(String::toLongOrNull)?.takeIf { it.size > 1 }?.let { it.first() to it.drop(1) }
+        set(value) { p.edit().putString("logged", value?.let { (at, ids) -> (listOf(at) + ids).joinToString(",") }).apply() }
+
     private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
 
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
