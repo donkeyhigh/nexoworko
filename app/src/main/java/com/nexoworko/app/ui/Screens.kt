@@ -1,6 +1,7 @@
 package com.nexoworko.app.ui
 
 import com.nexoworko.app.data.Units
+import com.nexoworko.app.data.WorkoutLog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.IconButton
@@ -35,8 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
@@ -75,9 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,7 +93,6 @@ import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Muscle
 import com.nexoworko.app.data.HowTos
 import com.nexoworko.app.data.Moves
-import com.nexoworko.app.data.Plan
 import com.nexoworko.app.data.PlanMaker
 import com.nexoworko.app.data.WeekDay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -152,11 +147,8 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
     var folding by remember { mutableStateOf(Folding(vm.expanded)) }
     Page(list) {
         item {
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("nexoworko", Modifier.weight(1f), fontSize = 24.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                FoldSwitch(folding.open) { vm.expanded = it; folding = Folding(it) }
-                IconButton(onSettings, Modifier.size(width = 42.dp, height = 48.dp)) { Icon(Icons.Outlined.Settings, "Settings", Modifier.size(26.dp), tint = Muted) }
-            }
+            val listed = remember(data) { WorkoutLog.current(System.currentTimeMillis(), data.sessions) { data.setsBySession[it].orEmpty() }?.let { data.setsBySession[it.id] }.orEmpty().map { it.exerciseId }.toSet() }
+            HomeHeader(vm, data, folding.anyOpen(listed), { vm.expanded = it; folding = Folding(it) }, onNeedNotifications, onSettings)
         }
         item(key = "log") { LogPanel(vm, data, ui, folding, { folding = folding.toggle(it) }, picked, onPicked, onMic, onTeach, onGuide, onWorkout, onSession, onLog) }
         // Everything else is one tap or a swipe further down.

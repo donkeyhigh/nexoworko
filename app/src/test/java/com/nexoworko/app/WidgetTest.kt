@@ -138,4 +138,14 @@ class WidgetTest {
         for (h in 300..600 step 20) Design.voiceLog(h).let { d -> assertTrue("$h", h * d.tiles[0].h / d.rows in 110..150) }
         assertTrue(Design.voiceLog(600).tiles[1].h > Design.voiceLog(360).tiles[1].h)
     }
+
+    @Test fun `the one folding button closes while anything is open`() {
+        val ids = listOf("squat", "bench-press")
+        assertTrue(Folding(true).anyOpen(ids))
+        assertTrue(!Folding(false).anyOpen(ids))
+        assertTrue(Folding(false).toggle("squat").anyOpen(ids))
+        assertTrue(!Folding(true).toggle("squat").toggle("bench-press").anyOpen(ids))
+        // An empty list keeps the last choice.
+        assertTrue(Folding(true).anyOpen(emptyList()) && !Folding(false).anyOpen(emptyList()))
+    }
 }

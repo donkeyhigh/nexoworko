@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,23 +73,9 @@ private val Chip = Color(0xFF59626C)
 /** Which exercises on the start screen are open: what the switch says, except for the ones tapped since. */
 data class Folding(val open: Boolean = true, val except: Set<String> = emptySet()) {
     fun isOpen(id: String) = (id in except) != open
+    /** Whether there is something to close among the exercises [ids]. Without any, it is what the switch says. */
+    fun anyOpen(ids: Collection<String>) = if (ids.isEmpty()) open else ids.any(::isOpen)
     fun toggle(id: String) = copy(except = if (id in except) except - id else except + id)
-}
-
-/** "Minimize All" and "Expand All", with the last choice filled. */
-@Composable
-fun FoldSwitch(open: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).background(Card).selectableGroup().padding(horizontal = 3.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    for ((label, value) in listOf("Minimize All" to false, "Expand All" to true)) Box(
-        Modifier.selectable(open == value, role = Role.RadioButton) { onChange(value) }.heightIn(min = 48.dp).padding(vertical = 8.dp), contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label, Modifier.clip(RoundedCornerShape(9.dp)).background(if (open == value) Color(0xFF343A44) else Color.Transparent).padding(horizontal = 6.dp, vertical = 7.dp),
-            fontSize = 12.sp, letterSpacing = 0.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, color = if (open == value) Ink else Muted, maxLines = 1,
-        )
-    }
 }
 
 /** The one big button of the start screen. While it listens it shows what it hears. */
