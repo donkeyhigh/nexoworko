@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import androidx.compose.material3.AlertDialog
 import com.nexoworko.app.data.DistanceUnit
 import com.nexoworko.app.data.WeightUnit
 import com.nexoworko.app.data.Units
@@ -118,16 +119,34 @@ fun SettingsPageScreen(vm: GymViewModel, s: Settings, page: SettingsPage, onBack
     }
 }
 
+/** Asks before the voice for adults, every time it is chosen. */
+@Composable
+fun AdultDialog(onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onNo,
+    title = { Text("Are you sure you want this shit?", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Black) },
+    text = { Text("Swearing and crude jokes. For adults.", fontSize = 16.sp, color = Muted) },
+    confirmButton = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Hell yea! Give it to me!", onYes, Modifier.fillMaxWidth(), color = Accent)
+            BigButton("Nope. Screw this..", onNo, Modifier.fillMaxWidth())
+        }
+    },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () -> Unit, onGuide: () -> Unit) {
     Heading("Who talks back")
-    Persona.entries.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pair.forEach { p -> Choice(p.label, p == s.persona, Modifier.weight(1f)) { vm.setPersona(p) } } }
+    var asking by remember { mutableStateOf(false) }
+    if (asking) AdultDialog({ asking = false }) { asking = false; vm.setPersona(Persona.RUDE, agreed = true) }
+    Persona.choices.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { p -> Choice(p.label, p == s.persona, Modifier.weight(1f)) { if (p == Persona.RUDE && p != s.persona) asking = true else vm.setPersona(p) } }
+        }
     }
     Panel {
         Text(s.persona.about, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text("“${s.persona.sample}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
+        Text("“${s.persona.sample(saysNorwegian())}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
     }
     ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
     if (s.speak) {
@@ -143,11 +162,13 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices" + if (ai) " AI voices" else " on this phone")
     }
 
+    if (s.speak) BigButton("HEAR COACH", vm::hearCoach, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "always the same, dark and dry")
+
     Heading("Voice language")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         VoiceLanguage.entries.forEach { l -> Choice(l.label, l == s.language) { vm.changeSettings { it.copy(language = l) } } }
     }
-    Text("What you speak. The app answers in English.", fontSize = 16.sp, color = Muted)
+    Text("What you speak. The app answers in English. The two brutally honest ones joke in Norwegian, if the phone has a Norwegian voice.", fontSize = 16.sp, color = Muted)
     BigButton("MY COMMANDS", onCommands, Modifier.fillMaxWidth(), sub = "your own words and short forms")
     BigButton("WHAT CAN I SAY?", onGuide, Modifier.fillMaxWidth(), sub = "everything the app understands")
     ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")

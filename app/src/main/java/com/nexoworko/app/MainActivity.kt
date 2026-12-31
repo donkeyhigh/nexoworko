@@ -1,5 +1,6 @@
 package com.nexoworko.app
 
+import com.nexoworko.app.ui.AdultDialog
 import android.view.ViewTreeObserver
 import android.view.View
 import android.os.SystemClock
@@ -399,6 +400,8 @@ class MainActivity : ComponentActivity() {
             }
             ui.sore?.let { SoreQuestion(it, ui.phase == VoicePhase.LISTENING, { withMic(vm::listenSore) }, vm::answerSore) }
             ui.pep?.let { PepCard(it, ui, { withMic(vm::micPressed) }) { vm.closePep(); vm.hush() } }
+            val asksAgain by vm.asksAgain.collectAsStateWithLifecycle()
+            if (asksAgain) AdultDialog({ vm.askedAgain(false) }) { vm.askedAgain(true) }
             ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
         }
     }

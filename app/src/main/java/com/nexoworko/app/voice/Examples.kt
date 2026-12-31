@@ -52,15 +52,17 @@ object Examples {
     )
 
     /** What the coach's page suggests: two for fun, then goals, then help to get going. A tap asks the coach, which asks back until the goal is clear. */
-    class Starters(val silly: List<String>, val goals: List<String>, val start: List<String>)
+    class Starters(val silly: List<String>, val goals: List<String>, val start: List<String>, /** About the app itself. These are answered without an AI too. */ val app: List<String>)
     fun starters(norwegian: Boolean, kg: Boolean = kilos) = if (norwegian) Starters(
         listOf("Ryggen min er 90 år. Resten av meg er 40.", "Jeg spiste en hel pizza. Alene. Fiks meg."),
         listOf("Jeg vil bygge armer", "Jeg vil ned ${if (kg) "5 kilo" else "10 pund"} på 1 måned", "Jeg vil klare min første pull-up", "Jeg vil ha en sterkere rygg"),
         listOf("Lag en ukeplan til meg", "Jeg er nybegynner. Hvor starter jeg?", "Hva bør jeg trene i dag?"),
+        listOf("Hvordan retter jeg et sett som ble feil?", "Hvordan får jeg en widget på hjemskjermen?", "Hva betyr DDS og MYO?", "Hvordan bytter jeg stemme?"),
     ) else Starters(
         listOf("My back is 90 years old. The rest of me is 40.", "I ate a whole pizza. Alone. Fix me."),
         listOf("I want to build my arms", "I want to lose ${if (kg) "5 kilos" else "10 pounds"} in 1 month", "I want to do my first pull-up", "I want a stronger back"),
         listOf("Make me a week plan", "I'm new to this. Where do I start?", "What should I train today?"),
+        listOf("How do I fix a set that went wrong?", "How do I get a widget on my home screen?", "What do DDS and MYO mean?", "How do I change the voice?"),
     )
 
     /** Every one of [all] in random order, then all over again, never the same twice in a row. */

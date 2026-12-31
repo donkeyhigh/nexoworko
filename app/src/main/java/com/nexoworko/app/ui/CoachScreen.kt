@@ -115,7 +115,9 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     Text("The coach is an AI and needs a key", fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Text("A free Gemini key is enough. Paste it in Settings. Sets you have done are logged without it.", fontSize = 17.sp, color = Muted)
                     BigButton("OPEN SETTINGS", onSettings, Modifier.fillMaxWidth(), color = Accent)
-                } else if (coach.turns.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                }
+                if (!vm.hasAi && coach.turns.isEmpty()) Starters("Or ask about the app", Examples.starters(saysNorwegian()).app, vm::tellCoach)
+                if (vm.hasAi && coach.turns.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val norwegian = saysNorwegian()
                     val starters = remember(norwegian) { Examples.starters(norwegian) }
                     Starters("Try saying something like", starters.silly, vm::askCoach)
@@ -123,6 +125,7 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     Text("Or start straight away", Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Black)
                     starters.start.forEach { BigButton(it, { vm.askCoach(it) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp) }
                     Text("The coach asks until it knows your goal. Nothing goes into your week before you say yes.", fontSize = 16.sp)
+                    Starters("Or ask about the app", starters.app, vm::askCoach)
                     Text("The coach is an AI, not a doctor. Sets you tell it about are logged and stay on the phone. For everything else the AI gets what you write, a short recent log, your week plan and what hurts.", fontSize = 15.sp, color = Muted)
                 }
             }
@@ -160,7 +163,7 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     BigButton("NO THANKS", vm::dropWeekDraft, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
                 }
             }
-            item { if (coach.turns.any { !it.mine && it.logged.isEmpty() }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
+            item { if (coach.turns.any { !it.mine && !it.app && it.logged.isEmpty() }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
         }
         if (listening || problem.isNotEmpty()) Text(if (listening) ui.heard.ifEmpty { "Listening…" } else problem, Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (listening) Ink else Warm)
         if (fixing) Row(verticalAlignment = Alignment.CenterVertically) {

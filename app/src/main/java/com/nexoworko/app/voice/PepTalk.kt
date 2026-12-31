@@ -16,7 +16,7 @@ object PepTalk {
             "iskrem|(spise|kjøpe|ha|lyst på) (\\w+ ){0,3}is|sjokolade|godteri|snop|smågodt|kake[nr]?|boller?|brus|potetgull|søtsug\\w*|sug(en)? (etter|på)|snacks|skrubbsulten|(så|alltid) sulten|spist (alt)?for mye|overspis\\w*)\\b",
     )
     private val tired = Regex(
-        "\\b(can'?t be bothered|(don'?t|do not|didn'?t) (really )?(feel like|want to) (train\\w*|work\\w*|go\\w*|lift\\w*|exercis\\w*|it|do\\w*|mov\\w*)|motivat\\w+|unmotivated|demotivated|(too|so) (tired|lazy)|exhausted|" +
+        "\\b((can'?t|can ?not) be bothered|(don'?t|do not|didn'?t) (really )?(feel like|want to) (train\\w*|work\\w*|go\\w*|lift\\w*|exercis\\w*|it|do\\w*|mov\\w*)|motivat\\w+|unmotivated|demotivated|(too|so) (tired|lazy)|exhausted|" +
             "skip (the gym|gym|my workout|the workout|training|leg day)|(want|about|going|ready) to (give up|quit)|pep ?talk|encourage me|encouragement|cheer me (up|on)|hype me( up)?|i can'?t do (this|it)|" +
             "orker ikke|gidder ikke|umotivert|motivasjon\\w*|motiver meg|(er|så) (lat|sliten|trøtt)|hei på meg|oppmuntr\\w+|(droppe|skulke) (treningen|trening|økten|økta)|gi(r)? opp|ikke lyst til å (trene|gå))\\b",
     )
@@ -49,9 +49,9 @@ object PepTalk {
     const val CARE = "That sounds really heavy, and I'm glad you said it. Please talk to someone you trust or a doctor today. If you may be in danger, call your local emergency number right now."
 
     /** An answer that needs no network. */
-    fun line(p: Persona, topic: Topic, before: String = ""): String = lines(p, topic).let { l -> l.filter { it != before }.ifEmpty { l }.random() }
+    fun line(p: Persona, topic: Topic, before: String = "", norwegian: Boolean = false): String = lines(p, topic, norwegian).let { l -> l.filter { it != before }.ifEmpty { l }.random() }
 
-    fun lines(p: Persona, topic: Topic): List<String> = if (topic == Topic.SERIOUS) listOf(CARE) else LINES.getValue(p).getValue(topic)
+    fun lines(p: Persona, topic: Topic, norwegian: Boolean = false): List<String> = if (topic == Topic.SERIOUS) listOf(CARE) else Honest.talk(p, topic, norwegian) ?: (LINES[p] ?: LINES.getValue(Persona.MAN)).getValue(topic)
 
     private fun four(craving: List<String>, tired: List<String>, down: List<String>, win: List<String>) =
         mapOf(Topic.CRAVING to craving, Topic.TIRED to tired, Topic.DOWN to down, Topic.WIN to win)

@@ -1,5 +1,7 @@
 package com.nexoworko.app.ai
 
+import kotlinx.serialization.json.JsonArray
+import com.nexoworko.app.voice.Persona
 import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.Exercise
@@ -73,14 +75,14 @@ class AiClient(
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(14, TimeUnit.SECONDS)
         .build(),
-    /** The character that answers, as in [com.nexoworko.app.voice.Persona.style]. */
-    private val style: () -> String = { "" },
 ) {
     /** A whole week takes the AI far longer to write than one set. */
     private val patient = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS).build()
     private val jsonType = "application/json".toMediaType()
 
     private class HttpError(val code: Int, message: String) : IOException(message)
+    /** The AI would not answer because of the words. */
+    private class Refused : Exception()
 
     /** Models that worked last go first; cleared when they fail. */
     private var geminiModel: String? = null
@@ -99,12 +101,17 @@ class AiClient(
         talk: String = "",
         /** True when the words are surely no set, so the answer may vary from time to time. */
         chat: Boolean = false,
+        /** Who answers. Null for plain words. */
+        persona: Persona? = null,
+        norwegian: Boolean = false,
     ): AiResult {
         if (!configured) return AiResult.Unavailable("No AI key in Settings")
-        val system = prompt(exercises, currentExercise, recent, talk) + acting(style())
+        val plain = prompt(exercises, currentExercise, recent, talk)
         val errors = mutableListOf<String>()
+        fun ask(p: Persona?) = (plain + acting(p, norwegian)).let { askGemini(it, text, errors, temperature = if (chat) 0.9 else 0.0, rude = p == Persona.RUDE) ?: askBackup(it, text, errors) }
         val raw = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { askGemini(system, text, errors, temperature = if (chat) 0.9 else 0.0) ?: askBackup(system, text, errors) }
+            // What is too rude for the AI is asked for once more without the swearing. After that the app has lines of its own.
+            withTimeoutOrNull(TOTAL_TIMEOUT_MS) { ask(persona) ?: if (persona == Persona.RUDE && REFUSED in errors) ask(Persona.BLUNT) else null }
         } ?: return AiResult.Unavailable(errors.lastOrNull() ?: "The AI took too long")
         val answer = parseReply(raw.first, exercises.map { it.id }.toSet(), raw.second)
         return if (answer == null) AiResult.NotUnderstood else AiResult.Ok(answer)
@@ -113,7 +120,7 @@ class AiClient(
     /** The answer, or null with the reason there is none. */
     suspend fun coach(text: String, exercises: List<Exercise>, facts: CoachFacts, unsafe: (Exercise) -> Boolean, instead: (Exercise) -> List<Exercise>): Pair<CoachReply?, String> {
         if (!configured) return null to "No AI key in Settings"
-        val system = Coach.prompt(exercises, facts) + acting(style())
+        val system = Coach.prompt(exercises, facts) + acting(Coach.STYLE)
         val errors = mutableListOf<String>()
         val raw = withContext(Dispatchers.IO) {
             withTimeoutOrNull(COACH_TIMEOUT_MS) { askGemini(system, text, errors, patient) ?: askBackup(system, text, errors, patient) }
@@ -156,7 +163,7 @@ class AiClient(
         backupModels = null
     }
 
-    private fun askGemini(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http, temperature: Double = 0.0): Pair<String, String>? {
+    private fun askGemini(system: String, text: String, errors: MutableList<String>, http: OkHttpClient = this.http, temperature: Double = 0.0, rude: Boolean = false): Pair<String, String>? {
         val key = geminiKey() ?: return null
         fun ask(model: String): String {
             val body = buildJsonObject {
@@ -171,9 +178,15 @@ class AiClient(
                     put("temperature", temperature)
                     put("responseMimeType", "application/json")
                 }
+                // An adult asked to be sworn at. Everything else keeps Google's own limits.
+                if (rude) putJsonArray("safetySettings") {
+                    add(buildJsonObject { put("category", "HARM_CATEGORY_HARASSMENT"); put("threshold", "BLOCK_ONLY_HIGH") })
+                }
             }
             val root = call("$GEMINI/models/$model:generateContent", "x-goog-api-key" to key, body, http)
-            return root["candidates"]!!.jsonArray[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
+            val first = (root["candidates"] as? JsonArray)?.firstOrNull()?.jsonObject
+            if (first == null && "promptFeedback" in root || first?.get("finishReason")?.jsonPrimitive?.contentOrNull in STOPPED) throw Refused()
+            return first!!["content"]!!.jsonObject["parts"]!!.jsonArray
                 .joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
         }
         val listed = geminiModels ?: runCatching {
@@ -210,7 +223,8 @@ class AiClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errors += "$name: ${e.friendly()}"
+                errors += if (e is Refused) REFUSED else "$name: ${e.friendly()}"
+                if (e is Refused) return null
                 // A bad key or a dead network fails the same way for every model.
                 if (e is HttpError && e.code == 401 && name == "Gemini") geminiRejected = true
                 if (e is HttpError && e.code in listOf(401, 403)) return null
@@ -253,6 +267,18 @@ class AiClient(
         private const val TOTAL_TIMEOUT_MS = 30_000L
         private const val COACH_TIMEOUT_MS = 100_000L
         private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+        internal const val REFUSED = "The AI would not answer that"
+        private val STOPPED = setOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST")
+
+        /** The same for the two who do not sugar-coat it: hard on effort and excuses, and never on the body, health or who somebody is. */
+        internal fun acting(p: Persona?, norwegian: Boolean = false): String = if (p?.honest != true) acting(p?.style.orEmpty()) else "\n" + """
+            Write "reply", and nothing else in the JSON, in the voice of this made-up character: ${p.style}.
+            ${if (norwegian) "Write \"reply\" in natural, spoken Norwegian bokmål." else ""}
+            Facts, numbers, limits on length and safety rules stay exactly as above. Go after effort, excuses and skipped days, using what really happened in the log, and invent nothing. ${if (p == Persona.BLUNT) "End with something to do." else ""}
+            Never joke about body, weight, food trouble, looks, health, ethnicity, religion, disability, orientation or gender, never threaten, and assume nothing about who the user is.
+            Drop the character completely and be plain and kind, without swearing, when it is about pain, injury, illness, body weight, an eating disorder, self-hatred or despair, or if the user seems young.
+        """.trimIndent()
 
         /** Gives "reply" a character, but never where it matters that the words are plain. */
         internal fun acting(style: String) = if (style.isEmpty()) "" else "\n" + """

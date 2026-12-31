@@ -81,7 +81,7 @@ class AiSpeechTest {
         assertFalse(speech(key = null) { ok }.ready)
     }
 
-    @Test fun `everybody has AI voices, and only characters a tone`() = Persona.entries.forEach {
+    @Test fun `everybody has AI voices, and only characters a tone`() = Persona.choices.forEach {
         assertEquals(3, AiSpeech.voices(it).distinct().size)
         assertEquals(it.chatty, AiSpeech.tone(it).isNotEmpty())
     }

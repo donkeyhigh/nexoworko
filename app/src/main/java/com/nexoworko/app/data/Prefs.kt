@@ -1,5 +1,6 @@
 package com.nexoworko.app.data
 
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import android.content.Context
@@ -77,6 +78,12 @@ data class Settings(
 
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    /** Written when the user says yes to the voice for adults. It stays on this phone, so a restored app has to ask again. */
+    private val agreed = File(context.noBackupFilesDir, "adult")
+    /** The voice for adults came with a restored app, and nobody has said yes to it on this phone. */
+    val asksAgain = MutableStateFlow(p.getString("persona", null) == Persona.RUDE.name && !agreed.exists())
+    fun agree() { runCatching { agreed.createNewFile() } }
+
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<Settings> = _settings
 
@@ -121,7 +128,7 @@ class Prefs(context: Context) {
         return Settings(
             language = enum("language", d.language),
             speak = p.getBoolean("speak", d.speak),
-            persona = enum("persona", d.persona),
+            persona = enum("persona", d.persona).let { if (it == Persona.COACH || it == Persona.RUDE && !agreed.exists()) d.persona else it },
             voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
             aiVoice = p.getBoolean("aiVoice", d.aiVoice),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),

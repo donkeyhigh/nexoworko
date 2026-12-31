@@ -315,7 +315,7 @@ class AlarmReceiver : BroadcastReceiver() {
             // A banner would cover the top buttons, so the open app only vibrates.
             // The countdown on the screen goes first. This is for when another page is open.
             Alarms.REST -> if (app.visible) { app.sfx.restOver(); gym(app) { delay(1500); restOver() } } else {
-                if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", app.prefs.settings.value.persona.line(Moment.NEXT).ifEmpty { "Next set. You've got this." })
+                if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", app.prefs.settings.value.persona.takeIf { it.clean }?.line(Moment.NEXT).orEmpty().ifEmpty { "Next set. You've got this." })
                 gym(app) { restOver() }
             }
             Alarms.SAME -> gym(app) { logSame() }

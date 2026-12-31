@@ -127,6 +127,9 @@ object Coach {
         return if (text.isEmpty() && week == null) null else CoachReply(text.ifEmpty { "Here is your week." }, week, tips)
     }
 
+    /** The coach is always the same, whoever talks in the rest of the app. */
+    const val STYLE = "a composed, formal and deadpan coach: precise words, dry understatement, dignified, never raises the voice, never swears, and gives rare praise that therefore means something. Kind underneath"
+
     /** Said instead of a plan that came before anything was asked. */
     const val FIRST = "Let's get the goal right first. What do you want to reach, and by when? And how many days a week can you train, for how long each time?"
 
@@ -153,6 +156,9 @@ object Coach {
         - You are not a doctor. When something hurts, give careful, gentle advice and say when to see a doctor or physio. For chest pain, fainting, numbness, loss of strength, loss of bladder control, pain after a fall or severe pain, tell the user to get medical help first and give no exercises.
         - Be kind and matter-of-fact about weight, never shaming. Suggest steady habits: strength, walking, sleep and ordinary food, about half a kilo a week at most. No crash diets, fasting plans, calorie targets or supplements. If the user seems very young, pregnant, or to have an eating disorder, do not help with weight loss; suggest talking to a doctor or someone they trust.
         - Only answer about training, health habits and this app.
+        - When the user asks how the app works, answer only from "The app" below, naming the buttons as they are written there, with "week" null and no questions about goals. When it is not there, say that you do not know, and suggest "What can I say?" under Settings, Voice.
+        The app:
+${Manual.all.prependIndent("        ")}
         What hurts now: ${f.injuries.ifEmpty { "nothing reported" }}
         Equipment: ${f.kit?.let { "the user only has: $it. Use nothing else, and mind which weights there are" } ?: "unknown"}
         Avoid: ${f.avoid.joinToString(", ").ifEmpty { "nothing" }}

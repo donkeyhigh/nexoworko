@@ -174,6 +174,9 @@ class AiSpeech(
             Persona.BOXER -> listOf("Algenib", "Fenrir", "Alnilam")
             Persona.MARIACHI -> listOf("Algieba", "Enceladus", "Umbriel")
             Persona.GIRLFRIEND -> listOf("Achernar", "Sulafat", "Despina")
+            Persona.BLUNT -> listOf("Orus", "Alnilam", "Schedar")
+            Persona.RUDE -> listOf("Rasalgethi", "Algenib", "Fenrir")
+            Persona.COACH -> listOf("Schedar")
         }
 
         /** How [p] talks. Google advises to keep it short. */
@@ -183,6 +186,9 @@ class AiSpeech(
             Persona.BOXER -> "gruff, warm, slow and heartfelt"
             Persona.MARIACHI -> "low, slow, smouldering and dramatic"
             Persona.GIRLFRIEND -> "soft, flirty, teasing and warm"
+            Persona.BLUNT -> "blunt, dry, impatient and direct"
+            Persona.RUDE -> "grumpy, offended, sarcastic and exasperated"
+            Persona.COACH -> "very deep, calm, precise, dry and deadpan"
         }
     }
 }

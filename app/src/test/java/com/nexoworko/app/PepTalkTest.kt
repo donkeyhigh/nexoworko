@@ -45,7 +45,7 @@ class PepTalkTest {
     }
 
     @Test fun `everybody has short answers of their own without network`() {
-        for (p in Persona.entries) for (t in Topic.entries - Topic.SERIOUS) {
+        for (p in Persona.choices) for (t in Topic.entries - Topic.SERIOUS) {
             val lines = PepTalk.lines(p, t)
             assertTrue("$p $t", lines.size >= 2 && lines.all { it.split(' ').size <= 45 })
             repeat(10) { assertNotEquals(lines[0], PepTalk.line(p, t, lines[0])) }

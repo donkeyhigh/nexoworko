@@ -35,7 +35,7 @@ class ExamplesTest {
     }
 
     @Test fun `no example for the coach is logged`() {
-        for (no in listOf(false, true)) for (kg in listOf(false, true)) for (text in Examples.coach(no, kg) + Examples.starters(no, kg).let { it.silly + it.goals + it.start }) assertNull(text, logged(text, if (no) norwegian else english))
+        for (no in listOf(false, true)) for (kg in listOf(false, true)) for (text in Examples.coach(no, kg) + Examples.starters(no, kg).let { it.silly + it.goals + it.start + it.app }) assertNull(text, logged(text, if (no) norwegian else english))
     }
 
     @Test fun `sets told to the coach are logged`() {

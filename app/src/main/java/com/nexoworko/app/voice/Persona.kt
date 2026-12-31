@@ -3,7 +3,7 @@ package com.nexoworko.app.voice
 import kotlin.random.Random
 
 /** When a voice has something to say of its own. */
-enum class Moment { SET, NEXT, RECORD, DONE, LOST }
+enum class Moment { SET, NEXT, RECORD, DONE, LOST, /** The first set after a long break. */ BACK, /** Finished, and it is long since the legs were trained. */ LEGS }
 
 /**
  * Who talks back. The plain ones only confirm. The others have a character, which also shows in writing when the sound is off.
@@ -33,21 +33,45 @@ enum class Persona(
     GIRLFRIEND(
         "Girlfriend", "Flirty, and always on your side", true, 0.94f, 0.94f, listOf("tpf", "iog", "sfg"),
         "the user's flirty, adoring girlfriend: teasing, proud and encouraging, pet names such as honey and big daddy. Suggestive at most, never explicit",
+    ),
+    BLUNT(
+        "Brutally honest", "Says it straight, and means the rare praise", false, 0.92f, 1.06f, listOf("tpd", "iol", "iom"),
+        "a brutally honest training partner: short, direct, dry and impatient, no swearing, no flattery, rare praise that is meant",
+    ),
+    /** The voice of the coach, whoever else talks. Not to be chosen. */
+    COACH("Coach", "Dark, calm and dry", false, 0.66f, 0.92f, listOf("iom", "tpd", "iol")),
+    RUDE(
+        "Brutal honesty 18+", "Grumpy, and takes your success personally", false, 0.8f, 0.98f, listOf("iol", "tpd", "iom"),
+        "a foul-mouthed, sulking old grump who takes every success of the user as a personal insult, for an adult who asked for it: strong swearing in most sentences, childish and inventive insults, " +
+            "crude jokes in passing, and now and then some praise that slips out against their will",
     );
+
+    /** These two do not sugar-coat it, and speak Norwegian to somebody who does. */
+    val honest get() = this == BLUNT || this == RUDE
+    /** Fit for a notification, which anybody can see. */
+    val clean get() = this != RUDE
 
     val chatty get() = style.isNotEmpty()
 
     /** Something to say, or nothing for the plain ones. Not the same twice in a row. */
-    fun line(m: Moment, before: String = "", random: Random = Random): String =
-        lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.random(random) }
+    fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), norwegian: Boolean = false): String {
+        Honest.lines(this, m, norwegian)?.let { return Honest.pick(it, m, facts, norwegian, before, random) }
+        return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.random(random) }
+    }
 
     fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty()
 
     /** A taste of the voice. */
-    val sample get() = lines(Moment.NEXT).firstOrNull() ?: "Bench press logged. Ready when you are."
+    fun sample(norwegian: Boolean = false) = when (this) {
+        COACH -> "Good evening. I have read your log. I am, as you can hear, overjoyed."
+        else -> Honest.lines(this, Moment.NEXT, norwegian)?.hard?.first() ?: lines(Moment.NEXT).firstOrNull() ?: "Bench press logged. Ready when you are."
+    }
 
-    private companion object {
-        val LINES: Map<Persona, Map<Moment, List<String>>> = mapOf(
+    companion object {
+        /** Those to choose between, with the one for adults last. */
+        val choices = entries - COACH
+
+        private val LINES: Map<Persona, Map<Moment, List<String>>> = mapOf(
             LIFEGUARD to mapOf(
                 Moment.SET to listOf(
                     "Even my hair is impressed.", "That's how we do it on the beach!", "Slow motion was made for you.", "Smooth, like a red convertible.", "The ocean just gave you a wave.",
@@ -106,8 +130,8 @@ enum class Persona(
 
 /** Picks among the voices the phone has. Android does not say who is a man or a woman, but the names tell. */
 object Voices {
-    private val women = setOf("sfg", "tpc", "tpf", "iob", "iog", "gba", "gbc", "gbg", "aua", "auc", "ena", "enc")
-    private val men = setOf("iol", "iom", "tpd", "rjs", "gbb", "gbd", "aub", "aud", "end", "ene")
+    private val women = setOf("sfg", "tpc", "tpf", "iob", "iog", "gba", "gbc", "gbg", "aua", "auc", "ena", "enc", "cfl", "rfj", "tfs")
+    private val men = setOf("iol", "iom", "tpd", "rjs", "gbb", "gbd", "aub", "aud", "end", "ene", "cmj", "nmm")
 
     private fun code(name: String) = Regex("-x-([a-z]{3})").find(name.lowercase())?.groupValues?.get(1).orEmpty()
 
