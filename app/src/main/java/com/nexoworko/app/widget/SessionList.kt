@@ -27,11 +27,12 @@ import com.nexoworko.app.ui.pretty
 import com.nexoworko.app.ui.setLine
 import kotlinx.coroutines.runBlocking
 
-/** The session list of the start screen as a widget. [say] and [again] are the two big buttons above it, if it has any. */
-abstract class SessionWidget(val say: WidgetBlock? = null, val again: WidgetBlock? = null) : GymWidget(emptyList())
+/** The session list of the start screen as a widget. With [buttons] it has two big ones above it, and shortcuts at the end. */
+abstract class SessionWidget(val buttons: Boolean = false) : GymWidget(emptyList())
 class ListWidget : SessionWidget()
-class ListDoneWidget : SessionWidget(WidgetBlock.DONE, WidgetBlock.AGAIN)
-class ListQuickWidget : SessionWidget(WidgetBlock.TALK, WidgetBlock.SAME)
+class ListQuickWidget : SessionWidget(buttons = true)
+/** "List + Log what is done" from before it became one with [ListQuickWidget]. It can no longer be added, but those on a home screen live on. */
+class ListDoneWidget : SessionWidget(buttons = true)
 
 object SessionList {
     /** What a tap in the list does. */
@@ -73,7 +74,7 @@ object SessionList {
     private fun tap(what: Tap, arg: String = "", type: SetType? = null) = Intent().putExtra(TAP, what.name).putExtra(ARG, arg).putExtra(TYPE, type?.name)
 
     /** Every line of the list. An exercise is a card made of several lines, so a long one can be scrolled through. */
-    fun rows(c: Context, id: Int, f: Widgets.Facts, w: Int, favourites: Boolean): List<Row> {
+    fun rows(c: Context, id: Int, f: Widgets.Facts, w: Int, shortcuts: Boolean): List<Row> {
         val out = mutableListOf<Row>()
         fun row(key: String, layout: Int, fill: RemoteViews.() -> Unit) { out += Row(key.hashCode().toLong(), RemoteViews(c.packageName, layout).apply(fill)) }
         val folding = folding(c, id, f)
@@ -130,10 +131,10 @@ object SessionList {
                 setOnClickFillInIntent(R.id.widget_edit, tap(Tap.CHANGE, "${next.id}"))
             }
         }
-        // The shortcuts of "Log what is done" are down here, so they take no room from the list.
-        if (favourites && back == 0) f.often.filter { it.id !in groups }.forEach { e ->
+        // The shortcuts are down here, so they take no room from the list.
+        if (shortcuts && back == 0) f.shortcuts.filter { it.id !in groups }.forEach { e ->
             row("often ${e.id}", R.layout.widget_list_go) {
-                setTextViewText(R.id.widget_value, e.name + (f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.let { " · ${it.describe(e.kind)}" } ?: ""))
+                setTextViewText(R.id.widget_value, f.data.starred(e) + (f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.let { " · ${it.describe(e.kind)}" } ?: ""))
                 setOnClickFillInIntent(R.id.widget_item, tap(Tap.PICK, e.id))
             }
         }
@@ -153,7 +154,7 @@ object SessionList {
 
     /** The list view itself is always the same one, so Android keeps the place it was scrolled to. */
     fun draw(c: Context, manager: AppWidgetManager, id: Int, widget: SessionWidget, f: Widgets.Facts, w: Int, toTop: Boolean) {
-        val root = RemoteViews(c.packageName, if (widget.say == null) R.layout.widget_list else R.layout.widget_list_top)
+        val root = RemoteViews(c.packageName, if (!widget.buttons) R.layout.widget_list else R.layout.widget_list_top)
         val open = folding(c, id, f).open
         fun switch(view: Int, action: String, on: Boolean) = root.run {
             setInt(view, "setBackgroundResource", if (on) R.drawable.widget_fold_on else android.R.color.transparent)
@@ -164,7 +165,7 @@ object SessionList {
         }
         switch(R.id.widget_minimize, Widgets.MINIMIZE, !open)
         switch(R.id.widget_expand, Widgets.EXPAND, open)
-        if (widget.say == null) {
+        if (!widget.buttons) {
             root.setTextViewText(R.id.widget_title, if (w < ROOM_FOR_WORDS) "Session" else "This session")
             root.setOnClickPendingIntent(R.id.widget_title, Widgets.home(c))
         }
@@ -172,9 +173,9 @@ object SessionList {
             val both = w >= ROOM_FOR_BOTH
             val each = (w - FOLD_WIDTH) / (if (both) 2 else 1) - 6
             fun button(view: Int, block: WidgetBlock) = root.run { removeAllViews(view); addView(view, Widgets.tile(c, id, Tile(block, 0, 0, 1, 1), f, each, TOP_HEIGHT)) }
-            button(R.id.widget_say, widget.say)
+            button(R.id.widget_say, WidgetBlock.TALK)
             root.setViewVisibility(R.id.widget_same, if (both) View.VISIBLE else View.GONE)
-            widget.again?.let { button(R.id.widget_same, it) }
+            button(R.id.widget_same, WidgetBlock.SAME)
         }
         // Android fills in what was tapped, so this one has to be mutable. It names a window no other app can open.
         root.setPendingIntentTemplate(R.id.widget_scroll, PendingIntent.getActivity(
@@ -183,7 +184,7 @@ object SessionList {
         ))
         if (Build.VERSION.SDK_INT >= 31) {
             val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(VIEW_TYPES)
-            rows(c, id, f, w, widget.again == WidgetBlock.AGAIN).forEach { items.addItem(it.id, it.views) }
+            rows(c, id, f, w, widget.buttons).forEach { items.addItem(it.id, it.views) }
             root.setRemoteAdapter(R.id.widget_scroll, items.build())
             if (toTop) root.setScrollPosition(R.id.widget_scroll, 0)
             manager.updateAppWidget(id, root)
@@ -202,8 +203,8 @@ object SessionList {
         override fun onDestroy() = Unit
         override fun onDataSetChanged() {
             val manager = AppWidgetManager.getInstance(c)
-            val done = manager.getAppWidgetInfo(id)?.provider?.className == ListDoneWidget::class.java.name
-            rows = runBlocking { rows(c, id, Widgets.facts(c), Widgets.width(manager, id) - 12, done) }
+            val buttons = manager.getAppWidgetInfo(id)?.provider?.className != ListWidget::class.java.name
+            rows = runBlocking { rows(c, id, Widgets.facts(c), Widgets.width(manager, id) - 12, buttons) }
         }
         override fun getCount() = rows.size
         override fun getViewAt(at: Int): RemoteViews? = rows.getOrNull(at)?.views

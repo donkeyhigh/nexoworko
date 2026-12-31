@@ -45,6 +45,8 @@ import java.time.ZoneId
 
 /** The home screen widgets. They differ only in which blocks they start with, and all can be resized. */
 abstract class GymWidget(val blocks: List<WidgetBlock>, /** An arrangement for a widget of this height, for when the size of the tiles matters. */ val design: ((Int) -> Design)? = null) : AppWidgetProvider() {
+    /** What there is room for in a widget of this height. */
+    open fun blocks(height: Int): List<WidgetBlock> = blocks
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = work(context) { Widgets.draw(context, ids.toList()) }
 
@@ -75,13 +77,17 @@ abstract class GymWidget(val blocks: List<WidgetBlock>, /** An arrangement for a
 
 class TalkWidget : GymWidget(listOf(WidgetBlock.TALK))
 class StartWidget : GymWidget(listOf(WidgetBlock.START))
-class QuickWidget : GymWidget(listOf(WidgetBlock.TALK, WidgetBlock.SAME))
+open class QuickWidget : GymWidget(listOf(WidgetBlock.TALK, WidgetBlock.SAME, WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2)) {
+    /** In one row there is only room for the two big ones. */
+    override fun blocks(height: Int) = if (height < 100) blocks.take(2) else blocks
+}
+/** "Log what is done" from before it became one with [QuickWidget]. It can no longer be added, but those on a home screen live on. */
+class DoneWidget : QuickWidget()
 class ProgressWidget : GymWidget(listOf(WidgetBlock.WEEK, WidgetBlock.STREAK))
 class QuoteWidget : GymWidget(listOf(WidgetBlock.QUOTE))
 class DashboardWidget : GymWidget(listOf(WidgetBlock.START, WidgetBlock.TALK, WidgetBlock.WEEK, WidgetBlock.LAST, WidgetBlock.QUOTE))
 class FastWidget : GymWidget(listOf(WidgetBlock.FAST, WidgetBlock.FAST_LOG))
-class DoneWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.AGAIN, WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2))
-class VoiceLogWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.LOG), Design::voiceLog)
+class VoiceLogWidget : GymWidget(listOf(WidgetBlock.TALK, WidgetBlock.LOG), Design::voiceLog)
 /** Shows a [Setup] the user has made. Any number can be placed. */
 class CustomWidget : GymWidget(emptyList())
 
@@ -113,10 +119,14 @@ object Widgets {
     private const val ENTRY = "com.nexoworko.app.WidgetEntry"
 
     val ready: List<Pair<String, GymWidget>> = listOf(
-        "Session list" to ListWidget(), "List + Log what is done" to ListDoneWidget(), "List + Quick log" to ListQuickWidget(),
-        "Voice log" to VoiceLogWidget(), "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Log what is done" to DoneWidget(), "Progress" to ProgressWidget(),
+        "Session list" to ListWidget(), "List + Quick log" to ListQuickWidget(),
+        "Voice log" to VoiceLogWidget(), "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Progress" to ProgressWidget(),
         "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
+
+    /** Merged into others: "Log what is done" is Quick log now. Not offered any more, but still drawn where they are placed. */
+    private val merged: List<GymWidget> = listOf(DoneWidget(), ListDoneWidget())
+    private val all get() = ready.map { it.second } + merged
 
     private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
@@ -150,7 +160,7 @@ object Widgets {
 
     private fun placed(c: Context): List<Int> {
         val m = AppWidgetManager.getInstance(c)
-        return (ready.map { it.second.javaClass } + CustomWidget::class.java).flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() }
+        return (all.map { it.javaClass } + CustomWidget::class.java).flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() }
     }
 
     suspend fun drawAll(c: Context) = draw(c, placed(c))
@@ -171,9 +181,9 @@ object Widgets {
             val w = width(manager, id)
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 90
             val provider = manager.getAppWidgetInfo(id)?.provider?.className
-            val widget = ready.firstOrNull { it.second.javaClass.name == provider }?.second
+            val widget = all.firstOrNull { it.javaClass.name == provider }
             if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12, toTop); return@forEach }
-            val blocks = widget?.blocks
+            val blocks = widget?.blocks(h)
             val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
         }
@@ -224,13 +234,14 @@ object Widgets {
         val older = data.sessions.filter { it.id != open?.id && !data.setsBySession[it.id].isNullOrEmpty() }
         /** The sets logged last that are alike: what "to failure" is about. */
         val lastLine = open?.let { WorkoutLog.lines(data.setsBySession[it.id].orEmpty()).lastOrNull() }.orEmpty()
-        val often = data.often(2)
+        /** Every favourite, and what is done most when there are few. */
+        val shortcuts = data.shortcuts(data.favourites.size.coerceIn(2, 8))
         val trained = data.sets.map { it.createdAt.toDate() }.toSet()
         val volumes = Stats.weekly(data.sets, data::factor, today, 8).map { it.volume }
         val record = Stats.latestRecord(data.sets)
-        /** The ones done most, or the big lifts before there is a history. */
-        val favourites = data.sets.groupingBy { it.exerciseId }.eachCount().entries.sortedByDescending { it.value }
-            .mapNotNull { data.exerciseById[it.key] }.take(8).ifEmpty { data.exercises.take(8) }
+        /** To choose from: the favourites and the ones done most, or the big lifts before there is a history. */
+        val likely = data.sets.groupingBy { it.exerciseId }.eachCount().entries.sortedByDescending { it.value }.mapNotNull { data.exerciseById[it.key] }
+            .let { most -> (data.favourites.mapNotNull(data.exerciseById::get) + most).distinct().take(maxOf(8, data.favourites.size)).ifEmpty { data.exercises.take(8) } }
     }
 
     private fun sets(n: Int) = "$n set${if (n == 1) "" else "s"}"
@@ -278,17 +289,16 @@ object Widgets {
     }
 
     /** One tile of [w] x [h] dp. The editor shows these too, so what you see there is what you get. [lists] takes what has to be done on the whole widget. */
-    fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>? = null): RemoteViews = when (tile.block) {
-        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", "say your set", ask(c, DONE), w, h)
+    fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>? = null): RemoteViews = when (tile.block.merged) {
+        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", if (h < 84 && w < 200) "say your set" else "say what you did", ask(c, DONE), w, h, big = true)
         WidgetBlock.START ->
             if (f.active == null) button(c, R.drawable.ic_widget_play, "START", "new workout", open(c, START), w, h)
             else button(c, R.drawable.ic_widget_play, "CONTINUE", "${sets(f.activeSets.size)} so far", open(c, START), w, h)
         WidgetBlock.SAME ->
             // Outside a workout there is no last time to follow, so it is the last set once more.
-            if (f.same == null || f.current == null) again(c, f, "SAME", w, h)
+            if (f.same == null || f.current == null) again(c, f, w, h)
             else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), log(c, Alarms.LOG_SAME), w, h, dark = true)
-        WidgetBlock.DONE -> button(c, R.drawable.ic_widget_mic, "LOG IT", "say what you did", ask(c, DONE), w, h, big = true)
-        WidgetBlock.AGAIN -> again(c, f, "AGAIN", w, h)
+        WidgetBlock.DONE, WidgetBlock.AGAIN -> error("Merged into others")
         WidgetBlock.LOG -> log(c, id, f, w, h, lists)
         WidgetBlock.UNDO -> button(c, R.drawable.ic_widget_undo, "UNDO", if (f.lastLine.isEmpty()) "nothing to undo" else "the last set", ask(c, UNDO), w, h, dark = true)
         WidgetBlock.FAILURE, WidgetBlock.DROP, WidgetBlock.MYO -> {
@@ -303,9 +313,9 @@ object Widgets {
             button(c, if (on) R.drawable.ic_widget_check else R.drawable.ic_widget_uncheck, type.label, if (s == null || e == null) "after your first set" else "${e.name} ${s.describe(e.kind)}", tap, w, h, dark = !on)
         }
         WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2 -> {
-            val e = f.often.getOrNull(if (tile.block == WidgetBlock.OFTEN_1) 0 else 1)
+            val e = f.shortcuts.getOrNull(if (tile.block == WidgetBlock.OFTEN_1) 0 else 1)
             if (e == null) button(c, R.drawable.ic_widget_search, "FIND", "exercises", open(c, EXERCISES), w, h, dark = true)
-            else button(c, R.drawable.ic_widget_play, e.name, f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.describe(e.kind) ?: "log it", PendingIntent.getActivity(c, 0, SetActivity.intent(c, SessionList.Tap.PICK, e.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), w, h, dark = true)
+            else button(c, R.drawable.ic_widget_play, f.data.starred(e), f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.describe(e.kind) ?: "log it", PendingIntent.getActivity(c, 0, SetActivity.intent(c, SessionList.Tap.PICK, e.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), w, h, dark = true)
         }
         WidgetBlock.PLAN -> {
             val plan = f.data.plans.firstOrNull { it.id == tile.arg }
@@ -401,10 +411,10 @@ object Widgets {
 
     private const val NARROW = 110
 
-    private fun again(c: Context, f: Facts, label: String, w: Int, h: Int): RemoteViews {
+    private fun again(c: Context, f: Facts, w: Int, h: Int): RemoteViews {
         val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
-        return if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, label, "after your first set", ask(c, DONE), w, h, dark = true)
-        else button(c, R.drawable.ic_widget_repeat, label, "${e.name} ${f.lastSet.describe(e.kind)}", log(c, Alarms.LOG_AGAIN), w, h, dark = true)
+        return if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "SAME", "after your first set", ask(c, DONE), w, h, dark = true)
+        else button(c, R.drawable.ic_widget_repeat, "SAME", "${e.name} ${f.lastSet.describe(e.kind)}", log(c, Alarms.LOG_AGAIN), w, h, dark = true)
     }
 
     /** Logs without opening anything. */

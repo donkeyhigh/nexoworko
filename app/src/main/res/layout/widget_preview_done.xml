@@ -50,7 +50,7 @@
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="LOG IT"
+                    android:text="TALK"
                     android:textColor="#10150A"
                     android:textStyle="bold" />
                 <TextView
@@ -104,7 +104,7 @@
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="AGAIN"
+                    android:text="SAME"
                     android:textColor="#F5F7F8"
                     android:textStyle="bold" />
                 <TextView

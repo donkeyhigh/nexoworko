@@ -301,12 +301,12 @@ private fun PaletteItem(label: String, about: String, onAdd: () -> Unit, onDrag:
     }
 }
 
-/** What can be added from a page. Plans and exercises are listed one by one, the most used exercises first. */
+/** What can be added from a page. Plans and exercises are listed one by one, with the favourites and the most used exercises first. */
 private fun palette(page: WidgetPage, f: Widgets.Facts): List<Triple<Tile, String, String>> =
-    (WidgetLayout.LOGGING + WidgetBlock.entries).distinct().filter { it.page == page }.flatMap { b ->
+    (WidgetLayout.LOGGING + WidgetBlock.entries).map { it.merged }.distinct().filter { it.page == page }.flatMap { b ->
         when (b) {
             WidgetBlock.PLAN -> f.data.plans.map { Triple(Tile(b, 0, 0, b.w, b.h, it.id), it.name, "starts this plan") }
-            WidgetBlock.EXERCISE -> f.favourites.map { Triple(Tile(b, 0, 0, b.w, b.h, it.id), it.name, b.about) }
+            WidgetBlock.EXERCISE -> f.likely.map { Triple(Tile(b, 0, 0, b.w, b.h, it.id), it.name, b.about) }
             else -> listOf(Triple(Tile(b, 0, 0, b.w, b.h), b.label, b.about))
         }
     }
@@ -315,14 +315,14 @@ private fun palette(page: WidgetPage, f: Widgets.Facts): List<Triple<Tile, Strin
 private fun ExercisePicker(f: Widgets.Facts, onClose: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val words = query.lowercase().split(" ").filter { it.isNotBlank() }
-    val found = remember(query) { f.data.exercises.sortedBy { it.name }.filter { e -> words.all { it in "${e.name} ${e.muscle.group}".lowercase() } } }
+    val found = remember(query) { f.data.exercises.sortedWith(compareBy({ it.id !in f.data.favourites }, { it.name })).filter { e -> words.all { it in "${e.name} ${e.muscle.group}".lowercase() } } }
     Column(Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.weight(1f), placeholder = { Text("Name or muscle", fontSize = 20.sp) }, textStyle = TextStyle(fontSize = 20.sp), singleLine = true, shape = RoundedCornerShape(20.dp))
             IconTile(Icons.Filled.Close, "Close", onClose)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(found, key = { it.id }) { e -> BigButton(e.name, { onPick(e.id) }, Modifier.fillMaxWidth(), sub = e.muscle.group, height = 68.dp) }
+            items(found, key = { it.id }) { e -> BigButton(f.data.starred(e), { onPick(e.id) }, Modifier.fillMaxWidth(), sub = e.muscle.group, height = 68.dp) }
         }
     }
 }

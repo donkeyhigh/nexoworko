@@ -5,7 +5,7 @@
     <string name="widget_start">Start workout</string>
     <string name="widget_start_about">Starts or continues a workout</string>
     <string name="widget_quick">Quick log</string>
-    <string name="widget_quick_about">Talk, or log the same set again</string>
+    <string name="widget_quick_about">Talk, repeat, or pick a favorite</string>
     <string name="widget_done">Log what is done</string>
     <string name="widget_done_about">Say it, repeat it, or pick what you do most</string>
     <string name="widget_voice">Voice log</string>
@@ -15,7 +15,7 @@
     <string name="widget_list_done">List + Log what is done</string>
     <string name="widget_list_done_about">Say what you did or repeat it, with the session list below</string>
     <string name="widget_list_quick">List + Quick log</string>
-    <string name="widget_list_quick_about">Talk or log the same set again, with the session list below</string>
+    <string name="widget_list_quick_about">Talk, repeat or pick a favorite, with the session list below</string>
     <string name="widget_session">This session</string>
     <string name="widget_minimize">Minimize All</string>
     <string name="widget_expand">Expand All</string>
@@ -23,8 +23,8 @@
     <string name="widget_sample_name">Bench press</string>
     <string name="widget_sample_set">80 kg · 8 reps</string>
     <string name="widget_sample_add">Add set</string>
-    <string name="widget_sample_log">LOG IT</string>
-    <string name="widget_sample_again">AGAIN</string>
+    <string name="widget_sample_log">TALK</string>
+    <string name="widget_sample_again">SAME</string>
     <string name="widget_sample_talk">TALK</string>
     <string name="widget_sample_same">SAME</string>
     <string name="widget_log_back">The session before</string>

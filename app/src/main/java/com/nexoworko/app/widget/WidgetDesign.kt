@@ -14,6 +14,9 @@ data class Tile(val block: WidgetBlock, val x: Int, val y: Int, val w: Int, val 
 /** A widget the user has built: tiles on a grid of [COLUMNS] columns. The grid stretches to the size of the widget. */
 @Serializable
 data class Design(val tiles: List<Tile> = emptyList()) {
+    /** With the blocks of today, for a design made before some of them were merged. */
+    fun merged() = Design(tiles.map { it.copy(block = it.block.merged) })
+
     val rows get() = tiles.maxOfOrNull { it.y + it.h } ?: 0
 
     /**
@@ -91,7 +94,7 @@ data class Design(val tiles: List<Tile> = emptyList()) {
         /** One big button to talk to, and what it has logged in this session. */
         val VOICE_LOG = voiceLog(360)
         /** In a taller widget the button stays as it is and the list gets the room. */
-        fun voiceLog(height: Int) = Design(listOf(Tile(WidgetBlock.DONE, 0, 0, 4, 2), Tile(WidgetBlock.LOG, 0, 2, 4, (height / 60 - 2).coerceIn(3, MAX_ROWS))))
+        fun voiceLog(height: Int) = Design(listOf(Tile(WidgetBlock.TALK, 0, 0, 4, 2), Tile(WidgetBlock.LOG, 0, 2, 4, (height / 60 - 2).coerceIn(3, MAX_ROWS))))
         val STARTER = Design(listOf(Tile(WidgetBlock.TALK, 0, 0, 2, 2), Tile(WidgetBlock.START, 2, 0, 2, 1), Tile(WidgetBlock.STREAK, 2, 1, 2, 1)))
     }
 }
@@ -106,6 +109,7 @@ class Setups(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun all(): List<Setup> = runCatching { json.decodeFromString<List<Setup>>(p.getString("all", null) ?: "[]") }.getOrDefault(emptyList())
+        .map { s -> s.copy(design = s.design.merged()) }
     fun get(id: String?): Setup? = all().firstOrNull { it.id == id }
 
     fun save(s: Setup) {

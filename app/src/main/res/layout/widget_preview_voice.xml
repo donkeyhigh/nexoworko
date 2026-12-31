@@ -37,7 +37,7 @@
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
-            android:text="LOG IT"
+            android:text="TALK"
             android:textColor="#10150A"
             android:textStyle="bold" />
         <TextView
