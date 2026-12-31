@@ -328,8 +328,8 @@ class MainActivity : ComponentActivity() {
                         is Screen.Report -> ReportScreen(vm, data, screen.back, back, { go(Screen.Log) }, { go(Screen.Fasting) }) { go(Screen.BodyLog(Measure.WEIGHT)) }
                         Screen.Records -> RecordsScreen(data, back) { go(Screen.Detail(it)) }
                         is Screen.InjuryView -> InjuryScreen(vm, data, screen.id, back)
-                        Screen.Plans -> PlansScreen(vm, data, back) { go(Screen.PlanView(it)) }
-                        is Screen.PlanView -> PlanScreen(vm, data, screen.id, back, { stack.removeAll { it is Screen.PlanView }; go(Screen.PlanView(it)) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(false, it); go(Screen.Workout) }
+                        Screen.Plans -> PlansScreen(vm, data, back, { notifications(); vm.startWorkout(data.fast != null, it); go(Screen.Workout) }) { go(Screen.PlanView(it)) }
+                        is Screen.PlanView -> PlanScreen(vm, data, screen.id, back, { stack.removeAll { it is Screen.PlanView }; go(Screen.PlanView(it)) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(data.fast != null, it); go(Screen.Workout) }
                         Screen.Log -> TrainingScreen(vm, data, back) { go(Screen.SessionView(it)) }
                         is Screen.BodyLog -> BodyLogScreen(vm, data, screen.measure, back)
                         Screen.Exercises -> ExercisesScreen(data, vm, false, null, { go(Screen.Injuries) }, { go(Screen.Kit) }) { go(Screen.Detail(it)) }

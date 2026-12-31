@@ -37,26 +37,28 @@ import com.nexoworko.app.data.Plan
 import com.nexoworko.app.data.moved
 
 @Composable
-private fun PlanRow(data: GymData, p: Plan, onClick: () -> Unit) = RowCard(onClick) {
+private fun PlanRow(data: GymData, p: Plan, onStart: ((Plan) -> Unit)?, onClick: () -> Unit) = RowCard(onClick) {
     Column(Modifier.weight(1f)) {
         Text(p.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(p.exerciseIds.mapNotNull { data.exerciseById[it]?.name }.joinToString(", ").ifEmpty { "No exercises yet" }, fontSize = 16.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Muted)
+    if (onStart != null && p.exerciseIds.isNotEmpty()) IconTile(Icons.Filled.PlayArrow, "Start ${p.name}", { onStart(p) }, Modifier.padding(start = 10.dp), color = Accent, tint = OnAccent)
+    else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Muted)
 }
 
-/** Own plans to change, and the built-in ones to copy. */
+/** Own plans to change, and the built-in ones to copy. All of them can be started right here. */
 @Composable
-fun PlansScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onPlan: (String) -> Unit) {
+fun PlansScreen(vm: GymViewModel, data: GymData, onBack: () -> Unit, onStart: (Plan) -> Unit, onPlan: (String) -> Unit) {
     var naming by remember { mutableStateOf(false) }
+    val start = onStart.takeIf { data.active == null }
     val own = data.plans.filter { it.custom }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Title("My plans", onBack)
         BigButton("NEW PLAN", { naming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = Accent)
         if (own.isEmpty()) Text("No plans of your own yet. Make one, copy a built-in one below, or save a workout as a plan.", fontSize = 18.sp, color = Muted)
-        own.forEach { p -> PlanRow(data, p) { onPlan(p.id) } }
+        own.forEach { p -> PlanRow(data, p, start) { onPlan(p.id) } }
         Heading("Built in")
-        data.plans.filter { !it.custom }.forEach { p -> PlanRow(data, p) { onPlan(p.id) } }
+        data.plans.filter { !it.custom }.forEach { p -> PlanRow(data, p, start) { onPlan(p.id) } }
     }
     if (naming) NameDialog("Name the plan", "", { naming = false }) { naming = false; vm.newPlan(it, emptyList(), onPlan) }
 }

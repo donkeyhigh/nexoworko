@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -142,7 +143,6 @@ private const val MORE = 3
 fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onInjuries: () -> Unit, onSettings: () -> Unit, onCoach: () -> Unit, onWeek: () -> Unit, onBody: () -> Unit, onFasting: () -> Unit, onLog: () -> Unit, onPlans: () -> Unit, onNeedNotifications: () -> Unit) {
     val fasted = data.fast != null
     val active = data.active
-    val weeks = remember(data) { Stats.weekly(data.sets, data::factor, LocalDate.now(), 2) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var folding by remember { mutableStateOf(Folding(vm.expanded)) }
@@ -171,6 +171,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
         // The plan ends with the goal, so ask for a new one.
         if (data.week.isNotEmpty() && data.bodyGoal.let { it != null && it.endDay < LocalDate.now().toEpochDay() }) item { BodyGoalCard(data, onBody) }
         item { BigButton("AI COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, sub = if (data.week.isEmpty()) "get a week plan, or ask for advice" else "change your week, or ask for advice") }
+        item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.ListAlt, sub = if (active == null) "start one, or make your own" else "make, change and copy plans") }
         // Right after a workout is when it is fun to show it.
         val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
         if (done != null && data.setsBySession[done.id].orEmpty().any { !it.warmup }) item { ShareButton(data, done.id, "SHARE THE WORKOUT") }
@@ -183,37 +184,6 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
             }
         }
         item { QuoteCard() }
-        item {
-            val (before, now) = weeks
-            Panel(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Show the training log", onClick = onLog)) {
-                Row { Text("This week", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted); Text("Training log ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool) }
-                Row {
-                    Stat("${now.sessions}", "workouts", Modifier.weight(0.8f))
-                    Stat("${now.sets}", "sets", Modifier.weight(0.8f))
-                    Stat(Units.total(now.volume), "lifted", Modifier.weight(1.2f))
-                }
-                if (before.volume > 0) {
-                    val d = now.volume - before.volume
-                    // Mid-week a bare minus would only be discouraging, so show the target instead.
-                    Text(
-                        if (d >= 0) "+${Units.roundMass(d)} vs last week" else "Last week ${Units.total(before.volume)} · ${Units.total(-d)} to go",
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (d >= 0) Accent else Muted,
-                    )
-                }
-            }
-        }
-        if (active == null) {
-            item { Heading("Start from a plan") }
-            items(data.plans.chunked(2)) { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { p ->
-                        BigButton(p.name, { vm.startWorkout(fasted, p); onWorkout() }, Modifier.weight(1f), height = 80.dp, sub = "${p.exerciseIds.size} exercises")
-                    }
-                    if (pair.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-            item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Edit, sub = "make, change and copy plans") }
-        }
     }
 }
 
