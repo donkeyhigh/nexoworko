@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -55,16 +58,34 @@ import com.nexoworko.app.data.Risk
 import com.nexoworko.app.data.Week
 import com.nexoworko.app.data.WeekDay
 import com.nexoworko.app.data.moved
+import com.nexoworko.app.voice.Examples
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.Locale
 
-private val ideas = listOf(
-    "Make me a week plan" to "Set up a workout routine throughout the week for a beginner. I want to get stronger all over.",
-    "Core, back and weight loss" to "Set up a workout routine throughout the week. I mainly want to strengthen my core, stomach and back, and also lose some weight.",
-    "My back hurts" to "My back hurts. Which exercises are gentle, and what should I leave out?",
-    "I want to lose weight" to "I want to lose weight. How should I train?",
-)
+/** Leads to the coach, with something to ask it. */
+@Composable
+fun CoachButton(onClick: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val room = maxWidth / LocalDensity.current.fontScale
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardHigh).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "${Names.COACH}, plans and advice from an AI" }.padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(30.dp))
+            Text(Names.COACH, Modifier.clearAndSetSemantics { }, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        }
+        val norwegian = saysNorwegian()
+        Rotating(remember(norwegian) { Examples.coach(norwegian) }, 6_000, Modifier.fillMaxWidth(), 15.sp, if (room < 260.dp) 4 else if (room < 345.dp) 3 else 2, before = if (norwegian) "Prøv: " else "Try: ", color = Muted, align = TextAlign.Center)
+    }
+}
 
 /** A talk with the AI: advice, and a week plan with choices along the way. */
 @Composable
@@ -87,17 +108,22 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
     fun use() { if (data.week.isEmpty()) { vm.useDraft(); onWeek() } else replacing = true }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Title("AI coach", onBack) { if (coach.turns.isNotEmpty()) IconTile(Icons.Filled.Delete, "Clear the talk", { vm.clearCoach(); fixing = false }) }
+        Title("Coach", onBack) { if (coach.turns.isNotEmpty()) IconTile(Icons.Filled.Delete, "Clear the talk", { vm.clearCoach(); fixing = false }) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 if (!vm.hasAi) Panel {
-                    Text("The coach needs an AI key", fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Text("A free Gemini key is enough. Paste it in Settings.", fontSize = 17.sp, color = Muted)
+                    Text("The coach is an AI and needs a key", fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("A free Gemini key is enough. Paste it in Settings. Sets you have done are logged without it.", fontSize = 17.sp, color = Muted)
                     BigButton("OPEN SETTINGS", onSettings, Modifier.fillMaxWidth(), color = Accent)
                 } else if (coach.turns.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Ask for a week plan or for advice. Say it your own way, or start with one of these.", fontSize = 18.sp)
-                    ideas.forEach { (label, full) -> BigButton(label, { vm.askCoach(full) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp) }
-                    Text("The AI gets what you write, a short recent log, your week plan and what hurts.", fontSize = 15.sp, color = Muted)
+                    val norwegian = saysNorwegian()
+                    val starters = remember(norwegian) { Examples.starters(norwegian) }
+                    Starters("Try saying something like", starters.silly, vm::askCoach)
+                    Starters("Or try something more specific", starters.goals, vm::askCoach)
+                    Text("Or start straight away", Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    starters.start.forEach { BigButton(it, { vm.askCoach(it) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp) }
+                    Text("The coach asks until it knows your goal. Nothing goes into your week before you say yes.", fontSize = 16.sp)
+                    Text("The coach is an AI, not a doctor. Sets you tell it about are logged and stay on the phone. For everything else the AI gets what you write, a short recent log, your week plan and what hurts.", fontSize = 15.sp, color = Muted)
                 }
             }
             itemsIndexed(coach.turns) { i, t ->
@@ -112,6 +138,8 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     t.exercises.mapNotNull(data.exerciseById::get).forEach { e ->
                         BigButton(e.name, { onExercise(e.id) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 18.sp, sub = e.muscle.label + if (data.risk(e) == Risk.CAREFUL) " · go light" else "")
                     }
+                    if (t.logged.isNotEmpty() && data.sets.any { it.id in t.logged }) BigButton("UNDO", { vm.undoFromCoach(t.logged) }, height = 60.dp, fontSize = 17.sp, icon = Icons.AutoMirrored.Filled.Undo)
+                    else if (t.logged.isNotEmpty()) Text("Taken back", fontSize = 15.sp, color = Muted)
                     if (t.problem && i == coach.turns.lastIndex && coach.retry != null) BigButton("TRY AGAIN", vm::retryCoach, color = Accent, height = 60.dp)
                 }
             }
@@ -132,27 +160,34 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     BigButton("NO THANKS", vm::dropWeekDraft, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp)
                 }
             }
-            item { if (coach.turns.any { !it.mine }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
+            item { if (coach.turns.any { !it.mine && it.logged.isEmpty() }) Text("Advice from an AI, not from a doctor. Stop if it hurts, and see a doctor or physio about sharp pain, numbness, or pain that lasts.", fontSize = 15.sp, color = Muted) }
         }
         if (listening || problem.isNotEmpty()) Text(if (listening) ui.heard.ifEmpty { "Listening…" } else problem, Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (listening) Ink else Warm)
         if (fixing) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Correct the text and send it again", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cool)
             BigButton("CANCEL", { fixing = false; text = "" }, height = 60.dp, fontSize = 16.sp)
         }
-        if (vm.hasAi) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 text, { text = it.take(1500) }, Modifier.weight(1f), textStyle = TextStyle(fontSize = 19.sp, color = Ink), maxLines = 4,
-                placeholder = { Text(if (choice != null) "Say or write your pick" else "Ask the coach", fontSize = 18.sp, color = Muted) },
+                placeholder = { Text(if (choice != null) "Say or write your pick" else "Ask, or tell what you did", fontSize = 18.sp, color = Muted) },
             )
-            if (text.isNotBlank()) IconTile(Icons.AutoMirrored.Filled.Send, "Send", { if (fixing) { vm.correctCoach(text); fixing = false; text = "" } else if (!coach.busy) { vm.askCoach(text); text = "" } }, color = Accent, tint = OnAccent)
+            if (text.isNotBlank()) IconTile(Icons.AutoMirrored.Filled.Send, "Send", { if (fixing) { vm.correctCoach(text); fixing = false; text = "" } else if (!coach.busy) { vm.tellCoach(text); text = "" } }, color = Accent, tint = OnAccent)
             else IconTile(
                 if (listening) Icons.Filled.GraphicEq else Icons.Filled.Mic, if (listening) "Stop listening" else "Talk to the coach",
-                { if (!coach.busy) { problem = ""; withMic { vm.listenOnce({ vm.askCoach(it, aloud = true) }) { problem = it } } } },
+                { if (!coach.busy) { problem = ""; withMic { vm.listenOnce({ vm.tellCoach(it, aloud = true) }) { problem = it } } } },
                 color = if (listening) Danger else Accent, tint = OnAccent,
             )
         }
     }
     if (replacing) Confirm("Replace your week plan?", "The plan you have now is removed. What you have logged stays.", "REPLACE", danger = false, onNo = { replacing = false }) { replacing = false; vm.useDraft(); onWeek() }
+}
+
+/** Things to say under a heading. A tap says it. */
+@Composable
+private fun Starters(title: String, all: List<String>, onAsk: (String) -> Unit) {
+    Text(title, Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Black)
+    all.forEach { Text("\"$it\"", Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).clickable(role = Role.Button, onClickLabel = "Ask the coach") { onAsk(it) }.padding(horizontal = 16.dp, vertical = 13.dp), fontSize = 18.sp, lineHeight = 23.sp) }
 }
 
 @Composable

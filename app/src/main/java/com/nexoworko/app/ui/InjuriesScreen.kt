@@ -157,7 +157,7 @@ fun SoreQuestion(where: String, listening: Boolean, onMic: () -> Unit, onAnswer:
     text = { Text("It is noted. Do you want help to get better, or just avoid exercises that load it?", fontSize = 18.sp) },
     confirmButton = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton("HELP ME GET BETTER", { onAnswer(true) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 19.sp, sub = "asks the AI coach")
+            BigButton("HELP ME GET BETTER", { onAnswer(true) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 19.sp, sub = "asks the coach")
             BigButton("JUST AVOID IT", { onAnswer(false) }, Modifier.fillMaxWidth(), color = Accent, fontSize = 19.sp, sub = "swaps exercises in your plan")
             BigButton(if (listening) "LISTENING…" else "ANSWER BY VOICE", onMic, Modifier.fillMaxWidth(), icon = Icons.Filled.Mic, fontSize = 17.sp)
         }

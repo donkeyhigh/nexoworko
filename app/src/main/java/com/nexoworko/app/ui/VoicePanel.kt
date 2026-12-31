@@ -80,7 +80,7 @@ fun VoicePanel(vm: GymViewModel, undoing: Boolean, onMic: () -> Unit, onApp: () 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (undoing) "Undo" else "Log by voice", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text(if (undoing) "Undo" else "Say what you did", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Black)
                 IconTile(Icons.AutoMirrored.Filled.OpenInNew, "Open the app", onApp)
                 IconTile(Icons.Filled.Close, "Close", onClose)
             }
@@ -91,7 +91,7 @@ fun VoicePanel(vm: GymViewModel, undoing: Boolean, onMic: () -> Unit, onApp: () 
             // Teaching new words needs the app, where the words are kept meanwhile.
             else Feedback(ui, { onApp() }, onApp, { writing = true }, {}, null, hint = "\"Leg press ${Units.example} 2 sets\"", chatty = settings.persona.chatty)
             if (more) BigButton("SEE IT IN THE APP", onApp, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.AutoMirrored.Filled.OpenInNew)
-            MicButton(ui, onMic, Modifier.fillMaxWidth().height(if (logged.isEmpty()) 172.dp else 150.dp), idle = if (logged.isEmpty()) "LOG WHAT YOU DID" else "LOG MORE", small = "")
+            MicButton(ui, onMic, Modifier.fillMaxWidth().height(if (logged.isEmpty()) 172.dp else 150.dp), small = "")
             if (logged.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("UNDO", vm::undo, Modifier.weight(1f), height = 64.dp, fontSize = 18.sp, icon = Icons.AutoMirrored.Filled.Undo)
                 BigButton("DONE", onClose, Modifier.weight(1f), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Check, color = Accent)

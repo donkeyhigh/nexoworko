@@ -61,26 +61,23 @@ import com.nexoworko.app.voice.CommandParser
 import com.nexoworko.app.voice.Need
 import kotlinx.coroutines.delay
 
-/** Says and shows what is done: the button to talk to, an answer when there is one, and the list of this session. Nothing here starts a workout. */
+/** Shows what is done: the rest, an answer when there is one, and the list of this session. Nothing here starts a workout. */
 @Composable
-fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, folding: Folding, onToggle: (String) -> Unit, picked: String?, onPicked: (String?) -> Unit, onMic: () -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
+fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, folding: Folding, onToggle: (String) -> Unit, picked: String?, onPicked: (String?) -> Unit, onTeach: (String) -> Unit, onGuide: () -> Unit, onWorkout: () -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
     var byHand by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // A remark goes inside the button: the list must not move under a finger. It is said out loud too, so it does not have to stay.
-        var remark by remember(ui.line) { mutableStateOf(ui.line.isNotEmpty()) }
-        LaunchedEffect(ui.line) { delay(8000); remark = false }
-        SayButton(ui, if (remark) ui.line else "", onMic)
         RestBar(ui, vm, data, data.exerciseById[ui.exerciseId])
         val draft = ui.draft
+        // About the exercise a running workout is at. It says so on its own screen.
+        val warned = data.active?.let { data.exerciseById[ui.exerciseId]?.let(data::warning) }
         // The bar at the bottom says what was logged, with a way back. It stays away while a workout runs.
-        val answer = ui.copy(line = "", message = if (data.active == null && ui.message.startsWith("✓")) "" else ui.message)
+        val answer = ui.copy(line = "", message = if (data.active == null && ui.message.startsWith("✓") || warned != null && ui.message.startsWith(warned)) "" else ui.message)
         if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.fillMaxWidth().height(250.dp))
         else if (ui.phase == VoicePhase.IDLE && (answer.message.isNotEmpty() || answer.teach != null)) Feedback(answer, onTeach, onGuide, { writing = true }, {}, null)
         // A workout that runs must be easy to get back to.
-        data.active?.let { s ->
-            val n = data.setsBySession[s.id].orEmpty().size
-            BigButton("CONTINUE WORKOUT", onWorkout, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, height = 64.dp, fontSize = 18.sp, sub = if (n == 1) "1 set so far" else "$n sets so far")
+        if (data.active != null) {
+            BigButton("CONTINUE WORKOUT", onWorkout, Modifier.fillMaxWidth(), icon = Icons.Filled.PlayArrow, height = 52.dp, fontSize = 16.sp)
         }
         SessionCards(vm, data, folding, onToggle, onSession, onLog)
         Row(
@@ -221,7 +218,7 @@ fun WhenDialog(title: String, onClose: () -> Unit, onPick: (Long?) -> Unit) {
         }),
         confirmButton = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (picking) BigButton("LOG IT", { onPick(at) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, color = Accent, enabled = early)
+                if (picking) BigButton("SAVE", { onPick(at) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, color = Accent, enabled = early)
                 else {
                     BigButton("NOW", { onPick(null) }, Modifier.fillMaxWidth(), icon = Icons.Filled.Check, color = Accent)
                     BigButton("SET DATE/TIME", { picking = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.CalendarMonth)
@@ -277,12 +274,19 @@ private fun AddDialog(vm: GymViewModel, data: GymData, e: Exercise, t: Todo, onB
     )
 }
 
-/** What the app just did, with a way back, for a few seconds. */
+/** What the app just did, with a way back, for a few seconds. The [remark] of the voice goes with it: on top of the page, so nothing moves under a finger. */
 @Composable
-fun ToldBar(told: Told, vm: GymViewModel, modifier: Modifier = Modifier) {
-    LaunchedEffect(told.id) { delay(8000); vm.toldEnough(told) }
+fun ToldBar(told: Told?, remark: String, vm: GymViewModel, modifier: Modifier = Modifier) {
+    if (told != null) LaunchedEffect(told.id) { delay(8000); vm.toldEnough(told) }
+    var fresh by remember(remark) { mutableStateOf(remark.isNotEmpty()) }
+    LaunchedEffect(remark) { if (remark.isNotEmpty()) { delay(8000); fresh = false; vm.lineRead(remark) } }
+    val line = if (fresh) remark else ""
+    if (told == null && line.isEmpty()) return
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(22.dp)).background(CardHigh).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("✓ ${told.text}", Modifier.weight(1f), fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (told.undo) BigButton("UNDO", vm::undo, height = 60.dp, fontSize = 17.sp, icon = Icons.AutoMirrored.Filled.Undo, color = Accent)
+        Column(Modifier.weight(1f)) {
+            if (told != null) Text("✓ ${told.text}", fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (line.isNotEmpty() && told?.text?.contains(line) != true) Text(line, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Cool, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+        if (told?.undo == true) BigButton("UNDO", vm::undo, height = 60.dp, fontSize = 17.sp, icon = Icons.AutoMirrored.Filled.Undo, color = Accent)
     }
 }

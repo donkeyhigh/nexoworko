@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_list_done_about"
-    android:initialLayout="@layout/widget_list_top"
+    android:initialLayout="@layout/widget_list"
     android:minWidth="250dp"
     android:minHeight="250dp"
     android:minResizeWidth="180dp"

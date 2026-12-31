@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 data class CoachReply(val text: String, val week: List<WeekDay>?, val exercises: List<String>)
 
 /** What the coach may know when it answers. */
-data class CoachFacts(val injuries: String, val avoid: List<String>, val week: String, val talk: String, val recent: String, /** Null when anything may be used. */ val kit: String? = null, val lacking: Set<String> = emptySet())
+data class CoachFacts(val injuries: String, val avoid: List<String>, val week: String, val talk: String, val recent: String, /** Null when anything may be used. */ val kit: String? = null, val lacking: Set<String> = emptySet(), /** Nothing has been asked yet, and there is no plan to change. */ val first: Boolean = false)
 
 object Coach {
     @Serializable private data class Reply(val reply: String? = null, val exercises: List<String> = emptyList(), val week: List<Day>? = null)
@@ -46,6 +46,20 @@ object Coach {
         val told = if (at == null) t else if (own.containsMatchIn(t)) t.substring(0, at).ifBlank { t } else return emptyList()
         return (listOf(told) + told.split(Regex("[.,;?!]+|\\b(and|but|so|og|men|så)\\b"))).map { it.trim() }.filter { it.isNotEmpty() }
     }
+    private val page = Regex("(open |show |go to |talk to )?(me )?(my |the )?(ai )?coach|(åpne |vis |snakk med )?(ai[- ]?)?(coach|coachen|treneren)( min)?")
+    fun opensCoach(text: String): Boolean = page.matches(clean(text))
+
+    /**
+     * Whether [text] tells about something done, so that a complete set in it can be logged from the talk with the coach.
+     * Anything that may be a question, a plan or a wish goes to the coach instead.
+     */
+    fun reports(text: String): Boolean = clean(text).let { t -> t.length <= 160 && '?' !in text && !unsure.containsMatchIn(t) && !sore.containsMatchIn(t) }
+    private val unsure = Regex(
+        "\\b(what|which|how|why|when|who|should|shall|could|would|can|cannot|can't|may|might|must|will|won't|is|are|am i|does|if|plan(ned|ning|s)?|program|programme|routine|schedule|goals?|aim|target|want|wanna|wish|hope|like to|need|try|trying|" +
+            "going to|gonna|about to|next|tomorrow|instead|make|give|set up|create|enough|better|too|advice|suggest|recommend|think|maybe|perhaps|never|didn't|did not|" +
+            "hva|hvilken|hvilke|hvilket|hvordan|hvorfor|når|hvem|bør|burde|skal|skulle|kan|kunne|vil|ville|må|er|om jeg|hvis|planlegger|planer|opplegg|mål|målet|ønsker|håper|trenger|prøve|prøver|kommer til å|neste|i morgen|heller|lag|lage|gi|nok|bedre|for (mye|tungt|lite)|råd|foreslå|anbefal|tror|kanskje|aldri|ikke)\\b",
+    )
+
     fun opensWeek(text: String): Boolean = opens.matches(clean(text))
 
     private val avoids = Regex("\\b(avoid|skip|leave out|without|no|not|nope|just note|second|unngå|dropp|uten|nei|ikke|bare|andre)\\b")
@@ -113,6 +127,12 @@ object Coach {
         return if (text.isEmpty() && week == null) null else CoachReply(text.ifEmpty { "Here is your week." }, week, tips)
     }
 
+    /** Said instead of a plan that came before anything was asked. */
+    const val FIRST = "Let's get the goal right first. What do you want to reach, and by when? And how many days a week can you train, for how long each time?"
+
+    /** A plan is only for somebody who has been asked what it is for, also when the AI forgets that. */
+    internal fun held(r: CoachReply, first: Boolean) = if (first && r.week != null) CoachReply(FIRST, null, emptyList()) else r
+
     internal fun prompt(exercises: List<Exercise>, f: CoachFacts) = """
         You are the coach in a gym log app. The text may come from speech recognition and may be misheard, and it may be in any language.
         Answer in plain, warm English with one JSON object and nothing else:
@@ -120,8 +140,12 @@ object Coach {
         Rules:
         - "reply" is what you say: at most five short sentences, no lists or markup. Weights, if any, in ${Units.weight.spoken}.
         - "exercises" is for advice: up to five ids that suit what was asked. Empty when you make a week.
-        - "week" is null unless the user wants a routine, a plan or a change to one. Then give all seven days, 1 is Monday. Send the whole week again for a change, and keep what was not mentioned.
-        - Make the plan with sensible guesses instead of asking questions. Say in "reply" what you assumed, such as days, time and equipment. Beginners get 2 to 4 training days, 4 to 6 exercises a day and simple, stable exercises. Do not train the same muscles hard two days in a row.
+        - "week" is null unless the user wants a routine, a plan or a change to one, and you know what it is for. Then give all seven days, 1 is Monday. Send the whole week again for a change, and keep what was not mentioned.
+        - Never make a new plan before the goal is clear, however the user starts: with a joke, with something specific, or with only "make me a plan". Find out one or two things at a time, with short questions in "reply" and "week" null: what they want to reach and by when, how many days a week and how long each time, how used to training they are, what equipment they have, and what hurts. Do not ask about what you already know from below or from the conversation.
+        - When a goal is vague, ask what it would look like when it is reached. When it is faster than is healthy, say so kindly and suggest one that can be kept, and ask if that is all right.
+        - When you know enough, usually after two to four answers, say the goal back in one sentence and ask if you should set it up. Give "week" only after a yes, or when the user tells you to stop asking. A small change to a plan that is there needs no questions unless it is unclear.
+        ${if (f.first) "- This is your first answer in this conversation, and there is no plan yet. \"week\" must be null now. If the user wants to reach something, ask about it." else ""}
+        - Say in "reply" what you still had to assume. Beginners get 2 to 4 training days, 4 to 6 exercises a day and simple, stable exercises. Do not train the same muscles hard two days in a row.
         - "title" is two to four words. "goal" is one short, concrete goal for that day that the user can manage, also on rest days, such as a 20 minute walk. A rest day has no exercises.
         - Exercise ids must be copied exactly from the list below. "reps" for strength. "seconds" for holds and cardio, with reps 0. Never state starting weights; say to start light instead.
         - "or" is another exercise from the list that does the same job, for the user to choose between. Give it for three to six exercises spread over the week when you make a new plan. Leave it empty elsewhere, and in changes to a plan.

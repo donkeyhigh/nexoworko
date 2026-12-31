@@ -1,7 +1,25 @@
 package com.nexoworko.app.data
 
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.ZoneId
+
+/** Sets that were removed at [at], with their workouts as they were before, so all of it can be put back. */
+@Serializable
+data class Removed(val at: Long, val sets: List<SetEntry>, val sessions: List<Session>) {
+    /** What is removed right after something else can be put back together with it. */
+    fun and(more: Removed): Removed = if (more.at - at > TOGETHER_MS) more else Removed(more.at, sets + more.sets, (sessions + more.sessions).distinctBy { it.id })
+    fun fresh(now: Long) = now - at < WorkoutLog.UNDO_MS
+
+    /** The workout [now] is, or the one from before when it went away with its last set, with room for the sets again. */
+    fun session(before: Session, now: Session?): Session {
+        if (now == null) return before.copy(endedAt = before.endedAt ?: sets.filter { it.sessionId == before.id }.maxOf { it.createdAt })
+        val end = now.endedAt ?: return now
+        return now.copy(startedAt = minOf(now.startedAt, before.startedAt), endedAt = maxOf(end, before.endedAt ?: end))
+    }
+
+    companion object { const val TOGETHER_MS = 6_000L }
+}
 
 /** Sums and changes for workouts that are over. */
 object WorkoutLog {

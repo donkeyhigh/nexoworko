@@ -134,7 +134,7 @@ class WidgetActivity : ComponentActivity() {
         ) {
             Title("Start from", onBack = back)
             Text("Everything can be moved, resized and swapped afterwards.", fontSize = 17.sp, color = Muted)
-            Design.TEMPLATES.forEach { (name, design) ->
+            Design.TEMPLATES.map { (name, d) -> name to d.handed(Widgets.logLeft(this@WidgetActivity)) }.forEach { (name, design) ->
                 Panel {
                     if (design.tiles.isNotEmpty()) Preview(design, f)
                     BigButton(name.uppercase(), { editing = fresh(design); choosing = false }, Modifier.fillMaxWidth(), color = Accent)

@@ -14,10 +14,7 @@
     <item name="widget_list" type="id" />
     <item name="widget_item" type="id" />
     <item name="widget_edit" type="id" />
-    <item name="widget_minimize" type="id" />
-    <item name="widget_expand" type="id" />
     <item name="widget_say" type="id" />
-    <item name="widget_same" type="id" />
     <item name="widget_failure" type="id" />
     <item name="widget_drop" type="id" />
     <item name="widget_myo" type="id" />
@@ -32,4 +29,28 @@
     <item name="widget_rest_skip" type="id" />
     <item name="widget_undo" type="id" />
     <item name="widget_undone" type="id" />
+    <item name="widget_remove" type="id" />
+    <item name="widget_top" type="id" />
+    <item name="widget_fast_time" type="id" />
+    <item name="widget_fast_words" type="id" />
+    <item name="widget_add" type="id" />
+    <item name="widget_again" type="id" />
+    <item name="widget_top_fast" type="id" />
+    <item name="widget_fast_in" type="id" />
+    <item name="widget_fast_icon" type="id" />
+    <item name="widget_fast_text" type="id" />
+    <item name="widget_top_settings" type="id" />
+    <item name="widget_settings_in" type="id" />
+    <item name="widget_settings_icon" type="id" />
+    <item name="widget_settings_text" type="id" />
+    <item name="widget_top_fold" type="id" />
+    <item name="widget_fold_in" type="id" />
+    <item name="widget_fold_icon" type="id" />
+    <item name="widget_fold_text" type="id" />
+    <item name="widget_top_mute" type="id" />
+    <item name="widget_mute_in" type="id" />
+    <item name="widget_mute_icon" type="id" />
+    <item name="widget_mute_text" type="id" />
+    <item name="widget_add_text" type="id" />
+    <item name="widget_again_text" type="id" />
 </resources>

@@ -67,6 +67,8 @@ object Alarms {
     const val LOG_AGAIN = "log_again"
     /** Takes back the sets whose ids are in the address of the intent. */
     const val TAKE_BACK = "take_back"
+    /** Puts back the sets that were removed last. */
+    const val PUT_BACK = "put_back"
     private const val WORKOUT = "workout"
     private const val WORKOUT_CHANNEL = "workout"
     // A channel keeps the sound it was made with, so the silent ones have new names.
@@ -117,6 +119,8 @@ object Alarms {
         c, 0, Intent(c, AlarmReceiver::class.java).setAction(TAKE_BACK).setData(Uri.fromParts("sets", ids.joinToString(","), null)),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+
+    fun putBack(c: Context): PendingIntent = PendingIntent.getBroadcast(c, 0, Intent(c, AlarmReceiver::class.java).setAction(PUT_BACK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun startRest(c: Context, at: Long) {
         NotificationManagerCompat.from(c).cancel(REST.hashCode())
@@ -188,7 +192,7 @@ object Alarms {
 
     /** The running workout with its buttons. Shown on the lock screen without unlocking. */
     fun showWorkout(c: Context, n: Notice) {
-        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = Widgets.workout(c)
         val b = NotificationCompat.Builder(c, WORKOUT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setColor(c.getColor(R.color.accent))
             .setContentTitle(n.title).setContentText(n.text)
@@ -223,7 +227,7 @@ object Alarms {
     fun hideWorkout(c: Context) = NotificationManagerCompat.from(c).cancel(WORKOUT.hashCode())
 
     fun notify(c: Context, tag: String, title: String, text: String) {
-        val open = if (tag == FAST) Widgets.fasting(c) else if (tag == MONTHLY) Widgets.lastMonth(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = if (tag == FAST) Widgets.fasting(c) else if (tag == MONTHLY) Widgets.lastMonth(c) else if (tag == REST) Widgets.workout(c) else PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(c, when (tag) { REST -> REST_CHANNEL; FAST -> GOAL_CHANNEL; else -> REMINDER_CHANNEL })
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(c.getColor(R.color.accent))
@@ -320,6 +324,12 @@ class AlarmReceiver : BroadcastReceiver() {
             Alarms.EXTEND -> gym(app) { extendRest() }
             Alarms.SKIP -> gym(app) { skipRest() }
             Alarms.UNDO -> gym(app) { undo() }
+            Alarms.PUT_BACK -> gym(app) {
+                data.first { it.loaded }
+                val back = putBack()
+                Toast.makeText(app, if (back == null) "Nothing to put back" else "$back is back", Toast.LENGTH_SHORT).show()
+                Widgets.drawAll(app)
+            }
             Alarms.TAKE_BACK -> {
                 val ids = intent.data?.schemeSpecificPart.orEmpty().split(",").mapNotNull(String::toLongOrNull)
                 gym(app) {

@@ -1,5 +1,6 @@
 package com.nexoworko.app.widget
 
+import android.util.TypedValue
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -25,6 +26,7 @@ import com.nexoworko.app.data.Quotes
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.WorkoutLog
+import com.nexoworko.app.data.Removed
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
@@ -32,6 +34,7 @@ import com.nexoworko.app.notify.AlarmReceiver
 import com.nexoworko.app.notify.Alarms
 import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.GymData
+import com.nexoworko.app.ui.Names
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.ui.parts
 import com.nexoworko.app.ui.pretty
@@ -40,6 +43,7 @@ import com.nexoworko.app.ui.snapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -60,6 +64,8 @@ abstract class GymWidget(val blocks: List<WidgetBlock>, /** An arrangement for a
         when (intent.action) {
             Widgets.NEXT_QUOTE -> work(context) { Widgets.nextQuote(context, id); Widgets.draw(context, listOf(id)) }
             Widgets.MINIMIZE, Widgets.EXPAND -> work(context) { SessionList.fold(context, id) { Folding(intent.action == Widgets.EXPAND) }; Widgets.draw(context, listOf(id)) }
+            // Changing the setting redraws every widget.
+            Widgets.MUTE, Widgets.UNMUTE -> work(context) { withContext(Dispatchers.Main) { (context.applicationContext as App).gym.setSpeak(intent.action == Widgets.UNMUTE) } }
             Widgets.OLDER, Widgets.NEWER -> work(context) { Widgets.leaf(context, id, if (intent.action == Widgets.OLDER) 1 else -1); Widgets.draw(context, listOf(id)) }
             Widgets.PINNED -> if (id != AppWidgetManager.INVALID_APPWIDGET_ID) work(context) {
                 intent.getStringExtra(Widgets.SETUP)?.let { Widgets.link(context, id, it) }
@@ -97,6 +103,8 @@ object Widgets {
     const val NEWER = "com.nexoworko.app.LOG_NEWER"
     const val MINIMIZE = "com.nexoworko.app.MINIMIZE"
     const val EXPAND = "com.nexoworko.app.EXPAND"
+    const val MUTE = "com.nexoworko.app.MUTE"
+    const val UNMUTE = "com.nexoworko.app.UNMUTE"
     const val PINNED = "com.nexoworko.app.WIDGET_PINNED"
     const val SETUP = "setup"
 
@@ -109,6 +117,9 @@ object Widgets {
     const val PLAN = "com.nexoworko.app.PLAN"
     const val FASTING = "com.nexoworko.app.FASTING"
     const val LAST_MONTH = "com.nexoworko.app.LAST_MONTH"
+    const val SETTINGS = "com.nexoworko.app.SETTINGS"
+    const val COACH = "com.nexoworko.app.COACH"
+    const val WORKOUT = "com.nexoworko.app.WORKOUT"
     const val HOME = "com.nexoworko.app.HOME"
     const val CALENDAR = "com.nexoworko.app.CALENDAR"
     const val EXERCISES = "com.nexoworko.app.EXERCISES"
@@ -120,7 +131,7 @@ object Widgets {
 
     val ready: List<Pair<String, GymWidget>> = listOf(
         "Session list" to ListWidget(), "List + Quick log" to ListQuickWidget(),
-        "Voice log" to VoiceLogWidget(), "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Progress" to ProgressWidget(),
+        "Voice log" to VoiceLogWidget(), "Log it" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Progress" to ProgressWidget(),
         "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
 
@@ -166,7 +177,7 @@ object Widgets {
     suspend fun drawAll(c: Context) = draw(c, placed(c))
 
     suspend fun facts(c: Context) = (c.applicationContext as App).let { app ->
-        Facts(app.dao.snapshot(), app.prefs.logged?.takeIf { System.currentTimeMillis() - it.first < WorkoutLog.UNDO_MS })
+        Facts(app.dao.snapshot(), app.prefs.logged?.takeIf { System.currentTimeMillis() - it.first < WorkoutLog.UNDO_MS }, app.prefs.removed)
     }
 
     /** In portrait Android reports the real size as the smallest width and the largest height. */
@@ -186,7 +197,7 @@ object Widgets {
             val widget = all.firstOrNull { it.javaClass.name == provider }
             if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12, h - 12, toTop); return@forEach }
             val blocks = widget?.blocks(h)
-            val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
+            val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12, logLeft(c)) else spots(setups[linked(c, id)]?.design ?: Design.STARTER.handed(logLeft(c)))
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
         }
         scheduleRedraw(c, facts)
@@ -199,6 +210,17 @@ object Widgets {
         val intent = Intent(c, com.nexoworko.app.notify.AlarmReceiver::class.java).setAction(com.nexoworko.app.notify.Alarms.WIDGETS)
         c.getSystemService(AlarmManager::class.java)
             .setWindow(AlarmManager.RTC, at, 10 * 60_000L, PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        scheduleDay(c, f)
+    }
+
+    /** The clock of a fast runs by itself, but the days in front of it are written by the app: once every 24 hours, on the minute. Asleep, the phone does it when it wakes. */
+    private fun scheduleDay(c: Context, f: Facts) {
+        val am = c.getSystemService(AlarmManager::class.java)
+        val day = PendingIntent.getBroadcast(
+            c, 0, Intent(c, com.nexoworko.app.notify.AlarmReceiver::class.java).setAction(com.nexoworko.app.notify.Alarms.WIDGETS).setData(Uri.fromParts("nexoworko", "day", null)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val at = f.data.fast?.let { Fasting.nextDay(it, System.currentTimeMillis()) } ?: return am.cancel(day)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at + 50, day) else am.set(AlarmManager.RTC, at + 50, day)
     }
 
     /** Asks the launcher to place a widget, with [setup] if it is the user's own. False when the launcher cannot do that. */
@@ -219,10 +241,12 @@ object Widgets {
     }
 
     /** Everything the tiles need to know, read once per redraw. */
-    class Facts(val data: GymData, private val logged: Pair<Long, List<Long>>? = null) {
+    class Facts(val data: GymData, private val logged: Pair<Long, List<Long>>? = null, removed: Removed? = null) {
+        /** What was removed after that, which is then what can be put back. */
+        val removed = removed?.takeIf { it.at > (logged?.first ?: 0) }
         /** What was logged last, while a widget offers to take it back, and until when. */
-        val undo = data.sets.filter { it.id in logged?.second.orEmpty() }
-        val undoUntil = logged?.first?.plus(WorkoutLog.UNDO_MS)?.takeIf { undo.isNotEmpty() }
+        val undo = if (this.removed != null) emptyList() else data.sets.filter { it.id in logged?.second.orEmpty() }
+        val undoUntil = (this.removed?.at ?: logged?.first?.takeIf { undo.isNotEmpty() })?.plus(WorkoutLog.UNDO_MS)
         val today: LocalDate = LocalDate.now()
         private val weeks = Stats.weekly(data.sets, data::factor, today, 2)
         val week = weeks[1]
@@ -254,8 +278,14 @@ object Widgets {
     /** A tile on a grid of [columns] x [rows]. */
     private class Spot(val tile: Tile, val columns: Int, val rows: Int)
 
-    private fun spots(blocks: List<WidgetBlock>, w: Int, h: Int): List<Spot> {
-        val rows = WidgetLayout.rows(blocks, w, h)
+    fun logLeft(c: Context) = (c.applicationContext as App).prefs.settings.value.logLeft
+
+    /** Text in widgets follows the phone's text size up to a point. A widget cannot grow, so beyond it words would only be split and cut. */
+    fun RemoteViews.textSize(c: Context, view: Int, sp: Int) = setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_PX, sp * textPx(c))
+    fun textPx(c: Context) = c.resources.displayMetrics.density * minOf(c.resources.configuration.fontScale, 1.3f)
+
+    private fun spots(blocks: List<WidgetBlock>, w: Int, h: Int, left: Boolean): List<Spot> {
+        val rows = WidgetLayout.rows(blocks, w, h).map { r -> WidgetLayout.handed(r, left) }
         return rows.flatMapIndexed { y, cells -> cells.mapIndexed { x, b -> Spot(Tile(b, x, y, 1, 1), cells.size, rows.size) } }
     }
 
@@ -295,15 +325,16 @@ object Widgets {
 
     /** One tile of [w] x [h] dp. The editor shows these too, so what you see there is what you get. [lists] takes what has to be done on the whole widget. */
     fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>? = null): RemoteViews = when (tile.block.merged) {
-        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", if (h < 84 && w < 200) "say your set" else "say what you did", ask(c, DONE), w, h, big = true)
+        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, Names.LOG, if (h < 84 && w < 200) "say your set" else "say what you did", ask(c, DONE), w, h, big = true)
         WidgetBlock.START ->
-            if (f.active == null) button(c, R.drawable.ic_widget_play, "START", "new workout", open(c, START), w, h)
-            else button(c, R.drawable.ic_widget_play, "CONTINUE", "${sets(f.activeSets.size)} so far", open(c, START), w, h)
+            if (f.active == null) button(c, R.drawable.ic_widget_play, "START", "workout", open(c, START), w, h)
+            else button(c, R.drawable.ic_widget_play, "CONTINUE", "workout · ${sets(f.activeSets.size)}", open(c, START), w, h)
         WidgetBlock.SAME ->
             // Outside a workout there is no last time to follow, so it is the last set once more.
             if (f.same == null || f.current == null) again(c, f, w, h)
-            else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), log(c, Alarms.LOG_SAME), w, h, dark = true)
+            else button(c, R.drawable.ic_widget_repeat, Names.SAME, f.same.describe(f.current.kind), log(c, Alarms.LOG_SAME), w, h, dark = true)
         WidgetBlock.DONE, WidgetBlock.AGAIN -> error("Merged into others")
+        WidgetBlock.COACH -> button(c, R.drawable.ic_widget_coach, Names.COACH, "ask it anything", open(c, COACH), w, h, dark = true)
         WidgetBlock.LOG -> log(c, id, f, w, h, lists)
         WidgetBlock.UNDO -> button(c, R.drawable.ic_widget_undo, "UNDO", if (f.lastLine.isEmpty()) "nothing to undo" else "the last set", ask(c, UNDO), w, h, dark = true)
         WidgetBlock.FAILURE, WidgetBlock.DROP, WidgetBlock.MYO -> {
@@ -330,7 +361,7 @@ object Widgets {
             // A question on top of the home screen, so a stray tap neither starts nor ends anything.
             val ask = askFast(c)
             val goal = (c.applicationContext as App).prefs.settings.value.fastGoal
-            if (fast == null) button(c, R.drawable.ic_widget_fast, "FAST", "tap to start", ask, w, h, dark = true)
+            if (fast == null) button(c, R.drawable.ic_widget_fast, Names.FAST, "tap to start", ask, w, h, dark = true)
             else RemoteViews(c.packageName, R.layout.widget_fast).apply {
                 // Android counts on by itself, so the clock runs without waking the app.
                 setChronometer(R.id.widget_value, SystemClock.elapsedRealtime() - fast.length(System.currentTimeMillis()), null, true)
@@ -418,8 +449,8 @@ object Widgets {
 
     private fun again(c: Context, f: Facts, w: Int, h: Int): RemoteViews {
         val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
-        return if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "SAME", "after your first set", ask(c, DONE), w, h, dark = true)
-        else button(c, R.drawable.ic_widget_repeat, "SAME", "${e.name} ${f.lastSet.describe(e.kind)}", log(c, Alarms.LOG_AGAIN), w, h, dark = true)
+        return if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, Names.SAME, "after your first set", ask(c, DONE), w, h, dark = true)
+        else button(c, R.drawable.ic_widget_repeat, Names.SAME, "${e.name} ${f.lastSet.describe(e.kind)}", log(c, Alarms.LOG_AGAIN), w, h, dark = true)
     }
 
     /** Logs without opening anything. */
@@ -436,7 +467,7 @@ object Widgets {
                 append(p.number)
                 setSpan(ForegroundColorSpan(p.what.argb.toInt()), from, length, 0)
                 setSpan(StyleSpan(Typeface.BOLD), from, length, 0)
-                append(" ${p.unit}")
+                append("\u00A0${p.unit}")
             }
             listOfNotNull("warm-up".takeIf { line.last().warmup }, SetType.describe(line.last().marks).ifEmpty { null }).forEach { append(" · $it") }
         }
@@ -458,6 +489,8 @@ object Widgets {
         fun item(e: String, list: List<SetEntry>) = RemoteViews(c.packageName, R.layout.widget_log_item).apply {
             setTextViewText(R.id.widget_value, name(e))
             setTextViewText(R.id.widget_sub, numbers(list, kind(e)))
+            textSize(c, R.id.widget_value, 19)
+            textSize(c, R.id.widget_sub, 15)
         }
         return RemoteViews(c.packageName, if (scrolls) R.layout.widget_log_scroll else R.layout.widget_log).apply {
             setTextViewText(R.id.widget_title, title)
@@ -488,6 +521,8 @@ object Widgets {
             }
             // Its own name: the rows have a widget_sub too, and Android changes the first one it finds.
             setTextViewText(R.id.widget_more, rest)
+            textSize(c, R.id.widget_more, 15)
+            if (!scrolls) textSize(c, R.id.widget_title, 14)
             setViewVisibility(R.id.widget_more, if (rest.isEmpty()) View.GONE else View.VISIBLE)
         }
     }
@@ -505,7 +540,11 @@ object Widgets {
     }
 
     /** The address makes each plan and exercise its own intent; Android would mix them up otherwise. */
-    fun home(c: Context) = open(c, HOME)
+    fun settings(c: Context) = open(c, SETTINGS)
+    /** The running workout, for its notifications. */
+    fun workout(c: Context) = open(c, WORKOUT)
+    /** The LOG IT button. */
+    fun say(c: Context) = ask(c, DONE)
     fun fasting(c: Context) = open(c, FASTING)
     fun lastMonth(c: Context) = open(c, LAST_MONTH)
 
@@ -544,7 +583,11 @@ object Widgets {
     private fun fact(c: Context, title: String, value: String, sub: CharSequence, tap: PendingIntent, w: Int, h: Int) =
         RemoteViews(c.packageName, R.layout.widget_fact).apply {
             setTextViewText(R.id.widget_title, title)
-            setTextViewText(R.id.widget_value, value)
+            // With large text a low tile has room for the value alone.
+            setViewVisibility(R.id.widget_title, if (h < 56 && c.resources.configuration.fontScale > 1.4f) View.GONE else View.VISIBLE)
+            setContentDescription(R.id.widget_value, "$title, $value")
+            // On one line, so it shrinks instead of losing its last word.
+            setTextViewText(R.id.widget_value, value.replace(' ', '\u00A0'))
             setTextViewText(R.id.widget_sub, sub)
             setViewVisibility(R.id.widget_sub, if (h < 56 || sub.isEmpty()) View.GONE else View.VISIBLE)
             tighten(c, w)

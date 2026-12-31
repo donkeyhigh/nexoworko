@@ -56,6 +56,27 @@ object Fasting {
         return listOfNotNull("${minutes / 60} h".takeIf { minutes >= 60 }, "${minutes % 60} min".takeIf { minutes % 60 > 0 || minutes < 60 }).joinToString(" ")
     }
 
+    // Short clocks count the minutes the phone's own clock has passed since the start. A widget can only follow that clock,
+    // and this way it shows the same as the app at every moment.
+    private fun minutes(f: Fast, now: Long) = (Math.floorDiv(f.endedAt ?: now, MINUTE) - Math.floorDiv(f.startedAt, MINUTE)).coerceAtLeast(0)
+    /** Whole days so far. */
+    fun days(f: Fast, now: Long): Long = minutes(f, now) / 1440
+    /** "05:37" on the first day, then "01:02:15" with the days in front. */
+    fun short(f: Fast, now: Long): String = dayPart(f, now) + minutes(f, now).let { "%02d:%02d".format(Locale.US, it / 60 % 24, it % 60) }
+    /** What stands in front of the hours: nothing on the first day, then "01:". */
+    fun dayPart(f: Fast, now: Long): String = days(f, now).let { if (it == 0L) "" else "%02d:".format(Locale.US, it) }
+    /** "1 day 2 hours 15 minutes", to be read out loud. */
+    fun words(f: Fast, now: Long): String = minutes(f, now).let { m ->
+        listOf(m / 1440 to "day", m / 60 % 24 to "hour", m % 60 to "minute").filter { it.first > 0 }.ifEmpty { listOf(0L to "minute") }.joinToString(" ") { (n, unit) -> "$n $unit${if (n == 1L) "" else "s"}" }
+    }
+    /** The time zone in which it was midnight when [f] began, so an ordinary clock shows how long it has lasted. */
+    fun zone(f: Fast): String {
+        val past = Math.floorMod(-Math.floorDiv(f.startedAt, MINUTE), 1440L).let { if (it > 720) it - 1440 else it }
+        return "GMT%s%02d:%02d".format(Locale.US, if (past < 0) "-" else "+", Math.abs(past) / 60, Math.abs(past) % 60)
+    }
+    /** When the next whole day of [f] is over and [dayPart] changes. */
+    fun nextDay(f: Fast, now: Long): Long = (Math.floorDiv(f.startedAt, MINUTE) + (days(f, now) + 1) * 1440) * MINUTE
+
     /** "16:30:05", for a running clock. */
     fun clock(ms: Long): String = (ms / 1000).let { "%d:%02d:%02d".format(Locale.US, it / 3600, it / 60 % 60, it % 60) }
 

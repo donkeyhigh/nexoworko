@@ -1,5 +1,13 @@
 package com.nexoworko.app
 
+import android.view.ViewTreeObserver
+import android.view.View
+import android.os.SystemClock
+import com.nexoworko.app.ui.Fits
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +18,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -159,6 +168,17 @@ class MainActivity : ComponentActivity() {
         if (!replay && Widgets.isEntry(intent)) widgetAction = intent
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
+        // Keeps the empty window for the moment the log takes to load, instead of drawing a page without it. Never long, whatever happens.
+        val since = SystemClock.uptimeMillis()
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = vm.data.value.loaded && widgetAction == null || SystemClock.uptimeMillis() - since > 1_500
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this) else content.postInvalidateOnAnimation()
+                return ready
+            }
+        })
         setContent { NexoTheme { CompositionLocalProvider(LocalContentColor provides Ink) { Root() } } }
     }
 
@@ -232,14 +252,19 @@ class MainActivity : ComponentActivity() {
         val ui by vm.ui.collectAsStateWithLifecycle()
         val settings by vm.settings.collectAsStateWithLifecycle()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        ReportDrawnWhen { data.loaded }
+        // A new start goes straight to a running workout, otherwise to Train. Decided before anything is drawn, so neither flashes by.
+        var begun by remember { mutableStateOf(false) }
+        if (data.loaded && !begun) {
+            begun = true
+            if (data.active != null && widgetAction == null) stack.add(Screen.Workout)
+        }
         val screen = stack.last()
         // The exercise being filled in on the start screen.
         var picked by rememberSaveable { mutableStateOf<String?>(null) }
         val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         val go: (Screen) -> Unit = { stack.add(it) }
 
-        // Reopen the app straight into a running workout.
-        LaunchedEffect(data.loaded) { if (data.active != null && stack.size == 1) go(Screen.Workout) }
         LaunchedEffect(widgetAction, data.loaded) {
             val action = widgetAction ?: return@LaunchedEffect
             if (!data.loaded) return@LaunchedEffect
@@ -253,6 +278,10 @@ class MainActivity : ComponentActivity() {
                 Widgets.LAST_MONTH -> open(listOf(Screen.Progress, Screen.Report(1)))
                 Widgets.SESSION -> arg.toLongOrNull()?.takeIf { it in vm.data.value.sessionById }?.let { open(listOf(Screen.Home, Screen.SessionView(it))) }
                 Widgets.HOME -> open(listOf(Screen.Home))
+                Widgets.COACH -> open(listOf(Screen.Home, Screen.Coach))
+                // The notification may be tapped just after the workout ended, and must not start another.
+                Widgets.WORKOUT -> open(listOfNotNull(Screen.Home, Screen.Workout.takeIf { running }))
+                Widgets.SETTINGS -> open(listOf(Screen.Home, Screen.Settings))
                 Widgets.CALENDAR -> open(listOf(Screen.Calendar))
                 Widgets.EXERCISES -> open(listOf(Screen.Exercises))
                 // In the middle of a workout the exercise is something to do, not something to read about.
@@ -360,7 +389,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (screen != Screen.Workout && screen != Screen.Picker && screen != Screen.Todo && screen != Screen.SupersetPicker && screen != Screen.Coach && screen !is Screen.CommandEditor) NavBar(stack.first { it in tabs.map { t -> t.first } }) { stack.clear(); stack.add(it) }
             }
-            ui.told?.takeIf { screen != Screen.Workout && ui.draft == null && ui.celebration == null }?.let { ToldBar(it, vm, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 76.dp)) }
+            // The coach says what it has logged in the talk itself.
+            if (screen != Screen.Workout && screen != Screen.Coach && ui.draft == null && ui.celebration == null) ToldBar(ui.told, if (screen == Screen.Home) ui.line else "", vm, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 76.dp))
             // Never in the middle of a workout; the start screen keeps the button.
             if (data.loaded) UpdatePrompt(vm, busy = data.active != null)
             ui.confirm?.let { c ->
@@ -382,8 +412,16 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun NavBar(current: Screen, onSelect: (Screen) -> Unit) {
-        Row(Modifier.fillMaxWidth().height(76.dp).background(Frost)) {
-            tabs.forEach { (screen: Screen, label: String, icon: ImageVector) ->
+        // The words share one size, so a large text setting does not cut them.
+        val measurer = rememberTextMeasurer()
+        val bold = LocalTextStyle.current.copy(fontWeight = FontWeight.Black)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(76.dp).background(Frost)) { 
+            val wide = maxWidth
+            val size = with(LocalDensity.current) {
+                val room = wide.toPx() / tabs.size - 6.dp.toPx()
+                tabs.minOf { t -> Fits.size(t.second, room, 14.sp.toPx().coerceAtMost(18.dp.toPx())) { s, px -> measurer.measure(s, bold.copy(fontSize = px.toSp())).size.width * 1.02f } }.toSp()
+            }
+            Row { tabs.forEach { (screen: Screen, label: String, icon: ImageVector) ->
                 val on = screen == current
                 val color: Color = if (on) Accent else Muted
                 Column(
@@ -391,9 +429,9 @@ class MainActivity : ComponentActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(icon, null, Modifier.size(32.dp), tint = color)
-                    Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.Black else FontWeight.Medium, color = color)
+                    Text(label, fontSize = size, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.Black else FontWeight.Medium, color = color)
                 }
             }
-        }
+        } }
     }
 }

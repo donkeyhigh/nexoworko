@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -103,7 +104,7 @@ fun BigButton(
                 if (label.isNotEmpty()) {
                     Text(label, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                if (sub != null) Text(sub, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sub != null) Text(sub, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

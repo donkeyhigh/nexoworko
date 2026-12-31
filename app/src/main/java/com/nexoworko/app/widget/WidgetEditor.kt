@@ -193,7 +193,7 @@ fun WidgetEditor(setup: Setup, saved: Boolean, facts: Widgets.Facts, sharedBy: I
             }
             LazyRow(Modifier.height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (page == WidgetPage.EXERCISES) item { BigButton("PICK ANY", { picking = true }, Modifier.height(84.dp), icon = Icons.Filled.Search, fontSize = 17.sp, sub = "all exercises") }
-                items(palette(page, facts), key = { "${it.first.block}${it.first.arg}" }) { (t, label, about) ->
+                items(palette(page, facts).filterNot { design.has(it.first) }, key = { "${it.first.block}${it.first.arg}" }) { (t, label, about) ->
                     PaletteItem(label, about, onAdd = { add(t) }, onDrag = { drag = Dragged(t, null, it) }, onDrop = ::drop, onCancel = { drag = null })
                 }
             }

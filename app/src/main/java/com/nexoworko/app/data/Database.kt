@@ -255,6 +255,14 @@ interface GymDao {
 
     /** Moves a workout in time together with its sets. */
     @Transaction
+    suspend fun putBack(removed: Removed) {
+        val sessions = allSessions().associateBy { it.id }
+        val sets = allSets().map { it.id }.toSet()
+        removed.sessions.forEach { s -> removed.session(s, sessions[s.id]).let { if (s.id in sessions) update(it) else insert(it) } }
+        removed.sets.filter { it.id !in sets }.forEach { insert(it) }
+    }
+
+    @Transaction
     suspend fun move(session: Session, sets: List<SetEntry>) {
         update(session)
         sets.forEach { update(it) }

@@ -14,8 +14,28 @@ data class Tile(val block: WidgetBlock, val x: Int, val y: Int, val w: Int, val 
 /** A widget the user has built: tiles on a grid of [COLUMNS] columns. The grid stretches to the size of the widget. */
 @Serializable
 data class Design(val tiles: List<Tile> = emptyList()) {
-    /** With the blocks of today, for a design made before some of them were merged. */
-    fun merged() = Design(tiles.map { it.copy(block = it.block.merged) })
+    /**
+     * With the blocks of today, for a design made before some of them were merged. Never two buttons that do the same:
+     * the largest stays, and the others become something the widget does not have yet.
+     */
+    fun merged(): Design {
+        val now = tiles.map { it.copy(block = it.block.merged) }
+        val first = now.filter { it.block.button }.groupBy { it.block to it.arg }.mapValues { (_, same) -> same.maxBy { it.w * it.h } }
+        val spare = SPARE.filter { b -> now.none { it.block == b } }.toMutableList()
+        return Design(now.mapNotNull { t ->
+            if (!t.block.button || first[t.block to t.arg] === t) t else spare.removeFirstOrNull()?.let { t.copy(block = it, arg = "") }
+        })
+    }
+
+    /** With LOG IT on the side the user wants it. Only for designs that come with the app; the user's own stay as they were built. */
+    fun handed(left: Boolean): Design {
+        val log = tiles.firstOrNull { it.block == WidgetBlock.TALK } ?: return this
+        val middle = 2 * log.x + log.w
+        return if (if (left) middle <= COLUMNS else middle >= COLUMNS) this else Design(tiles.map { it.copy(x = COLUMNS - it.x - it.w) })
+    }
+
+    /** A button is offered once per widget. */
+    fun has(t: Tile) = t.block.button && tiles.any { it.block == t.block && it.arg == t.arg }
 
     val rows get() = tiles.maxOfOrNull { it.y + it.h } ?: 0
 
@@ -61,6 +81,7 @@ data class Design(val tiles: List<Tile> = emptyList()) {
         const val COLUMNS = 4
         const val MAX_ROWS = 8
         const val VISIBLE_ROWS = 4
+        private val SPARE = listOf(WidgetBlock.COACH, WidgetBlock.UNDO, WidgetBlock.FAST, WidgetBlock.START, WidgetBlock.SEARCH)
 
         /** What the "smaller" and "bigger" buttons step through. */
         val SIZES = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2, 4 to 3, 4 to 4)

@@ -33,9 +33,9 @@ class FastActivity : ComponentActivity() {
         }
     }
 
-    /** Goes on after the window has closed. */
+    /** Goes on after the window has closed. The widgets are redrawn with every change. */
     private fun change(what: suspend com.nexoworko.app.data.FastLog.() -> Unit) {
         val app = application as App
-        CoroutineScope(Dispatchers.IO).launch { app.fasts.what(); Widgets.drawAll(app) }
+        CoroutineScope(Dispatchers.IO).launch { app.fasts.what() }
     }
 }

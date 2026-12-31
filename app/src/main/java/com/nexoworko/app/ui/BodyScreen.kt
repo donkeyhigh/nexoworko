@@ -230,7 +230,7 @@ private fun Progress(vm: GymViewModel, data: GymData, goal: BodyGoal, onChange: 
             "Make me a week plan with ${goal.level.workouts} workouts and about ${goal.level.minutes} minutes of walking a day. My goal by ${end.format(date)}: " +
                 goal.list.joinToString(", ") { c -> "${c.measure.label.lowercase()} from ${c.measure.describe(data.measured(c.measure) ?: c.from)} to ${c.measure.describe(c.to)}" } + ".",
         )
-    }, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, fontSize = 18.sp, sub = "sends these goals to the AI coach")
+    }, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, fontSize = 18.sp, sub = "sends these goals to the coach")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BigButton("CHANGE", onChange, Modifier.weight(1f), icon = Icons.Filled.Edit, fontSize = 17.sp)
         BigButton("DELETE", { deleting = true }, Modifier.weight(1f), color = Card, contentColor = Danger, fontSize = 17.sp)

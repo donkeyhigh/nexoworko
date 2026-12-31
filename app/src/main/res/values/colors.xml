@@ -1,5 +1,7 @@
 <resources>
     <color name="background">#0A0C0E</color>
+    <!-- The start screen, so nothing blinks when it takes over from the empty window. -->
+    <color name="start">#111315</color>
     <color name="accent">#C8FF3E</color>
     <color name="widget_card">#171B1F</color>
 </resources>

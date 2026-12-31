@@ -1,5 +1,7 @@
 package com.nexoworko.app.data
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -38,6 +40,8 @@ data class Settings(
     val restSeconds: Int = 90,
     /** Rest after a set that is logged without a started workout too, from the start screen or a widget. */
     val restAnywhere: Boolean = true,
+    /** LOG IT on the left side of the other buttons. On the right it is under the thumb of a right hand. */
+    val logLeft: Boolean = false,
     val barWeight: Double = 20.0,
     /** Only what can be done with the equipment under My equipment. */
     val onlyMine: Boolean = false,
@@ -102,6 +106,11 @@ class Prefs(context: Context) {
         get() = p.getString("logged", null)?.split(",")?.mapNotNull(String::toLongOrNull)?.takeIf { it.size > 1 }?.let { it.first() to it.drop(1) }
         set(value) { p.edit().putString("logged", value?.let { (at, ids) -> (listOf(at) + ids).joinToString(",") }).apply() }
 
+    /** The sets removed last, so they can be put back. */
+    var removed: Removed?
+        get() = p.getString("removed", null)?.let { runCatching { Json.decodeFromString<Removed>(it) }.getOrNull() }?.takeIf { it.fresh(System.currentTimeMillis()) }
+        set(value) { p.edit().putString("removed", value?.let { Json.encodeToString(it) }).apply() }
+
     private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
 
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
@@ -121,6 +130,7 @@ class Prefs(context: Context) {
             distanceUnit = enum("distanceUnit", d.distanceUnit),
             restSeconds = p.getInt("restSeconds", d.restSeconds),
             restAnywhere = p.getBoolean("restAnywhere", d.restAnywhere),
+            logLeft = p.getBoolean("logLeft", d.logLeft),
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
             onlyMine = p.getBoolean("onlyMine", d.onlyMine),
             celebrate = p.getBoolean("celebrate", d.celebrate),
@@ -158,6 +168,7 @@ class Prefs(context: Context) {
             .putString("distanceUnit", s.distanceUnit.name)
             .putInt("restSeconds", s.restSeconds)
             .putBoolean("restAnywhere", s.restAnywhere)
+            .putBoolean("logLeft", s.logLeft)
             .putFloat("barWeight", s.barWeight.toFloat())
             .putBoolean("onlyMine", s.onlyMine)
             .putBoolean("celebrate", s.celebrate)

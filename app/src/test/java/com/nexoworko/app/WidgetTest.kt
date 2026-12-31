@@ -134,6 +134,27 @@ class WidgetTest {
         assertEquals(Folding(), SessionList.read("nonsense", 7))
     }
 
+    @Test fun `a widget never has two buttons that do the same`() {
+        val d = Design(listOf(Tile(TALK, 0, 0, 2, 1), Tile(DONE, 0, 1, 2, 2), Tile(SAME, 2, 0, 2, 1), Tile(AGAIN, 2, 1, 2, 1), Tile(PLAN, 0, 3, 2, 1, "push"), Tile(PLAN, 2, 3, 2, 1, "pull")))
+        val now = d.merged()
+        assertEquals(listOf(COACH, TALK, SAME, UNDO, PLAN, PLAN), now.tiles.map { it.block })
+        assertEquals(d.tiles.map { listOf(it.x, it.y, it.w, it.h) }, now.tiles.map { listOf(it.x, it.y, it.w, it.h) })
+        assertEquals(now, now.merged())
+        assertTrue(now.has(Tile(TALK, 0, 0, 1, 1)) && now.has(Tile(PLAN, 0, 0, 1, 1, "push")) && !now.has(Tile(PLAN, 0, 0, 1, 1, "legs")))
+        for ((_, t) in Design.TEMPLATES) assertEquals(t, t.merged())
+    }
+
+    @Test fun `log it stands on the side of the hand`() {
+        assertEquals(listOf(SAME, TALK), WidgetLayout.handed(listOf(TALK, SAME), false))
+        assertEquals(listOf(TALK, SAME, OFTEN_1), WidgetLayout.handed(listOf(SAME, TALK, OFTEN_1), true))
+        assertEquals(listOf(WEEK, LAST), WidgetLayout.handed(listOf(WEEK, LAST), true))
+        for ((name, d) in Design.TEMPLATES) for (left in listOf(false, true)) {
+            val h = d.handed(left)
+            assertTrue(name, h.sound() && h.handed(left) == h)
+            h.tiles.firstOrNull { it.block == TALK }?.let { t -> assertTrue(name, if (left) 2 * t.x + t.w <= Design.COLUMNS else 2 * t.x + t.w >= Design.COLUMNS) }
+        }
+    }
+
     @Test fun `a taller voice log gives the room to the list`() {
         for (h in 300..600 step 20) Design.voiceLog(h).let { d -> assertTrue("$h", h * d.tiles[0].h / d.rows in 110..150) }
         assertTrue(Design.voiceLog(600).tiles[1].h > Design.voiceLog(360).tiles[1].h)

@@ -29,6 +29,11 @@ class TapActivity : Activity() {
                 val set = app.dao.allSets().firstOrNull { it.id == arg.toLongOrNull() } ?: return@work
                 app.gym.markSets(listOf(set), type, set.marks and type.bit == 0)
             }
+            SessionList.Tap.REMOVE -> work {
+                app.gym.awaitRestored()
+                app.gym.data.first { it.loaded }
+                arg.toLongOrNull()?.let { app.gym.removeSet(it) }
+            }
             SessionList.Tap.ADD -> work {
                 app.gym.awaitRestored()
                 val set = app.gym.data.first { it.loaded }.sets.firstOrNull { it.id == arg.toLongOrNull() } ?: return@work

@@ -265,8 +265,8 @@ object Catalog {
             Battle Ropes|CARDIO|battle rope
         """,
         Muscle.CARDIO to """
-            Treadmill|CARDIO|treadmill run;running;run;jog;jogging
-            Walking|CARDIO|walk;incline walk;treadmill walk
+            Treadmill|CARDIO|treadmill run;running;run;ran;jog;jogging;jogged
+            Walking|CARDIO|walk;walked;incline walk;treadmill walk
             Stationary Bike|CARDIO|bike;cycling;exercise bike;spinning;spin bike;cycle
             Rowing Machine|CARDIO|rower;rowing;erg;row erg
             Elliptical|CARDIO|cross trainer;elliptical trainer

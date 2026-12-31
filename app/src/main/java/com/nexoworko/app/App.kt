@@ -36,7 +36,7 @@ class App : Application(), ViewModelStoreOwner {
 
     val speech by lazy { AiSpeech({ secrets.gemini }, File(cacheDir, "voice")) }
 
-    val fasts by lazy { FastLog(dao) { Alarms.scheduleFast(this, changed = true) } }
+    val fasts by lazy { FastLog(dao) { Alarms.scheduleFast(this, changed = true); Widgets.drawAll(this) } }
     val updater by lazy { Updater(this) }
     val sfx by lazy { Sfx(this) }
 
@@ -61,7 +61,7 @@ class App : Application(), ViewModelStoreOwner {
         // Loads the units before a widget or the weekly report needs them.
         prefs
         Alarms.createChannels(this)
-        Alarms.scheduleDaily(this)
-        CoroutineScope(Dispatchers.IO).launch { Alarms.scheduleFast(this@App, changed = false) }
+        // Nothing on screen waits for this.
+        CoroutineScope(Dispatchers.IO).launch { Alarms.scheduleDaily(this@App); Alarms.scheduleFast(this@App, changed = false) }
     }
 }

@@ -83,6 +83,7 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onPage: (S
     val context = LocalContext.current
     Page("Settings", onBack) {
         ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
+        ToggleTile("LOG IT on the left", s.logLeft, { on -> vm.changeSettings { it.copy(logLeft = on) } }, sub = if (s.logLeft) "Easy to reach with the left hand. The widgets follow" else "It is on the right, easy to reach with the right hand")
         SettingsPage.entries.forEach { p ->
             RowCard({ onPage(p) }) {
                 Icon(p.icon, null, Modifier.padding(end = 16.dp).size(28.dp), tint = Accent)
@@ -183,7 +184,7 @@ private fun ColumnScope.NotificationsPage(vm: GymViewModel, s: Settings, onNeedN
         val allowed = remember(LocalWindowInfo.current.isWindowFocused) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
         if (!allowed) BigButton("BLOCKED BY ANDROID", { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)) } }, Modifier.fillMaxWidth(), color = Warm, sub = "tap to allow notifications")
         ToggleTile("Rest is over", s.restNotice, { on -> switch(on) { it.copy(restNotice = on) } }, sub = "When the app is not on screen")
-        ToggleTile("Running workout", s.lockScreen, { on -> switch(on) { it.copy(lockScreen = on) } }, sub = "Rest timer and \"same again\" on the lock screen")
+        ToggleTile("Running workout", s.lockScreen, { on -> switch(on) { it.copy(lockScreen = on) } }, sub = "Rest timer, SAME and UNDO on the lock screen")
         ToggleTile("Training days", s.remindersOn, { on -> switch(on) { it.copy(remindersOn = on) } }, sub = "Reminds you on the days you pick")
         if (s.remindersOn) listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").withIndex().chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

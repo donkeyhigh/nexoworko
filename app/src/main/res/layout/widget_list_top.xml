@@ -1,67 +1,198 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The same buttons as at the top of the start screen. Turning the outer direction around puts LOG IT on the left. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@id/widget_root"
+    android:id="@id/widget_top"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:orientation="vertical"
-    android:padding="6dp">
+    android:layout_height="108dp"
+    android:baselineAligned="false"
+    android:layoutDirection="ltr"
+    android:orientation="horizontal"
+    android:paddingBottom="4dp">
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="80dp"
+        android:layoutDirection="ltr"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_margin="2dp"
+        android:layout_weight="68"
+        android:background="@drawable/widget_frame"
         android:baselineAligned="false"
-        android:orientation="horizontal">
-        <FrameLayout
-            android:id="@id/widget_say"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1" />
-        <FrameLayout
-            android:id="@id/widget_same"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1" />
+        android:orientation="vertical"
+        android:padding="2dp">
         <LinearLayout
-            android:layout_width="86dp"
-            android:layout_height="match_parent"
-            android:layout_margin="3dp"
-            android:background="@drawable/widget_box"
-            android:orientation="vertical"
-            android:padding="3dp">
-        <TextView
-            android:id="@id/widget_minimize"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingHorizontal="2dp"
-            android:text="@string/widget_minimize"
-            android:textColor="#A6B0B8"
-            android:textSize="12sp" />
-        <TextView
-            android:id="@id/widget_expand"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@id/widget_top_fast"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="53"
+                android:padding="3dp">
+                <LinearLayout
+                    android:id="@id/widget_fast_in"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_key"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <ImageView
+                        android:id="@id/widget_fast_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="4dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_fast"
+                        android:tint="#F5F7F8" />
+                    <TextView
+                        android:id="@id/widget_fast_text"
+                        style="@style/WidgetKey"
+                        android:text="@string/widget_fast_key"
+                        android:textColor="#F5F7F8" />
+                    <!-- The phone's own clock in a time zone where the fast began at midnight, so it counts by itself. -->
+                    <TextClock
+                        android:id="@id/widget_fast_time"
+                        style="@style/WidgetKey"
+                        android:importantForAccessibility="no"
+                        android:textColor="#6FD3FF"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <!-- The same in words, for screen readers. It cannot be seen. -->
+                <TextClock
+                    android:id="@id/widget_fast_words"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:maxLines="1"
+                    android:textColor="#00000000"
+                    android:textSize="1sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@id/widget_top_settings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="47"
+                android:padding="3dp">
+                <LinearLayout
+                    android:id="@id/widget_settings_in"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_key"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <ImageView
+                        android:id="@id/widget_settings_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="4dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_settings"
+                        android:tint="#F5F7F8" />
+                    <TextView
+                        android:id="@id/widget_settings_text"
+                        style="@style/WidgetKey"
+                        android:text="@string/widget_settings_key"
+                        android:textColor="#F5F7F8" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_fold_on"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingHorizontal="2dp"
-            android:text="@string/widget_expand"
-            android:textColor="#F5F7F8"
-            android:textSize="12sp" />
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@id/widget_top_fold"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="53"
+                android:padding="3dp">
+                <LinearLayout
+                    android:id="@id/widget_fold_in"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_key"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <ImageView
+                        android:id="@id/widget_fold_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="4dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_minimize"
+                        android:tint="#F5F7F8" />
+                    <TextView
+                        android:id="@id/widget_fold_text"
+                        style="@style/WidgetKey"
+                        android:text="@string/widget_fold_key"
+                        android:textColor="#F5F7F8" />
+                </LinearLayout>
+            </FrameLayout>
+            <FrameLayout
+                android:id="@id/widget_top_mute"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="47"
+                android:padding="3dp">
+                <LinearLayout
+                    android:id="@id/widget_mute_in"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_key"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <ImageView
+                        android:id="@id/widget_mute_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="4dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_mute"
+                        android:tint="#F5F7F8" />
+                    <TextView
+                        android:id="@id/widget_mute_text"
+                        style="@style/WidgetKey"
+                        android:text="@string/widget_mute_key"
+                        android:textColor="#F5F7F8" />
+                </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
-    <include layout="@layout/widget_list_rest" />
-    <include layout="@layout/widget_list_undo" />
-    <ListView
-        android:id="@id/widget_scroll"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:divider="@null"
-        android:dividerHeight="0dp"
-        android:scrollbars="none" />
+    <LinearLayout
+        android:id="@id/widget_say"
+        android:layoutDirection="ltr"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_margin="2dp"
+        android:layout_weight="32"
+        android:background="@drawable/widget_cell_accent"
+        android:contentDescription="@string/widget_talk"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="8dp">
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="5"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_widget_mic"
+            android:tint="#10150A" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="4"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMinTextSize="6dp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:text="@string/widget_log_key"
+            android:textColor="#10150A"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

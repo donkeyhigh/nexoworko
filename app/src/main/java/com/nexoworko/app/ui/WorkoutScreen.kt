@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import com.nexoworko.app.data.WeightUnit
 import com.nexoworko.app.data.Units
 import androidx.compose.animation.animateColorAsState
@@ -54,6 +55,7 @@ import androidx.compose.foundation.layout.FlowRow
 import com.nexoworko.app.voice.Command
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import com.nexoworko.app.voice.CommandParser
+import com.nexoworko.app.voice.Examples
 import com.nexoworko.app.voice.Need
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,7 +160,7 @@ fun WorkoutScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, settings: Sett
             val same = exercise?.let { data.sameAsLast(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton(
-                    "SAME", vm::logSame, Modifier.weight(1.5f), icon = Icons.Filled.Repeat, height = 84.dp, fontSize = 22.sp,
+                    Names.SAME, vm::logSame, Modifier.weight(1.5f), icon = Icons.Filled.Repeat, height = 84.dp, fontSize = 22.sp,
                     sub = same?.describe(exercise.kind) ?: "nothing yet", enabled = same != null,
                 )
                 BigButton("UNDO", vm::undo, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.Undo, height = 84.dp, fontSize = 18.sp)
@@ -389,6 +391,9 @@ internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> U
     }
     val teach = ui.teach.takeIf { ui.phase == VoicePhase.IDLE }
     val hinting = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
+    val norwegian = saysNorwegian()
+    val examples = remember(norwegian) { Examples.log(norwegian) }
+    val waiting = ui.phase == VoicePhase.LISTENING && ui.heard.isEmpty() && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
     Row(
         Modifier.fillMaxWidth().height(if (chatty) 92.dp else 64.dp)
@@ -398,7 +403,8 @@ internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> U
     ) {
         val line = ui.line.takeIf { ui.phase == VoicePhase.IDLE || ui.handsFree && ui.heard.isEmpty() }.orEmpty()
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (line.isEmpty() || ui.message.isNotEmpty()) Text(
+        if (waiting && line.isEmpty()) Rotating(examples, 4_000, Modifier.fillMaxWidth(), 18.sp, 2, color = Muted, align = TextAlign.Center)
+        else if (line.isEmpty() || ui.message.isNotEmpty()) Text(
             text, fontSize = if (teach != null) 17.sp else 20.sp, lineHeight = if (teach != null) 21.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             color = if (ui.problem) Warm else if (hinting) Muted else Ink,
             maxLines = if (teach != null && line.isEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis,
@@ -412,7 +418,7 @@ internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> U
 }
 
 @Composable
-fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier, idle: String = "TAP & TALK", small: String = "Ask \"What can I say?\" for help..") {
+fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier, idle: String = Names.LOG, small: String = "Ask \"What can I say?\" for help..") {
     val listening = ui.phase == VoicePhase.LISTENING
     val color by animateColorAsState(if (listening && ui.handsFree) Cool else if (listening) Danger else if (ui.phase == VoicePhase.THINKING) Warm else Accent, label = "mic")
     val pulse = if (listening) {
@@ -448,9 +454,11 @@ internal fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: E
     }
     val left = ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Change the rest for this exercise") { changing = true }) {
+        BoxWithConstraints(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Change the rest for this exercise") { changing = true }) {
             Box(Modifier.fillMaxHeight().fillMaxWidth((left.toFloat() / ui.restTotal.coerceAtLeast(1)).coerceIn(0f, 1f)).background(Cool.copy(alpha = 0.35f)))
-            Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = 24.sp, fontWeight = FontWeight.Black)
+            // On one line beside the buttons, also on a narrow phone with large text.
+            val room = maxWidth
+            Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = with(LocalDensity.current) { minOf(24.sp.toPx(), (room * 0.165f).toPx()).toSp() }, maxLines = 1, softWrap = false, fontWeight = FontWeight.Black)
         }
         BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp)
         BigButton("SKIP", vm::skipRest, Modifier.weight(0.9f), height = 64.dp)

@@ -1,5 +1,10 @@
 package com.nexoworko.app
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import com.nexoworko.app.data.Removed
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.Session
 import com.nexoworko.app.data.SetEntry
@@ -45,6 +50,30 @@ class ShortTest {
         assertEquals("75 kg · 8", d.lastTime(e, 4))
         assertEquals("70 kg · 8", d.lastTime(e, 2))
         assertEquals("", d.lastTime(e, 1))
+    }
+
+    @Test fun `a removed set comes back where it was`() {
+        val s = Session(3, startedAt = 100, endedAt = 900)
+        val gone = Removed(5_000, listOf(set(80.0, 8, session = 3).copy(id = 7, createdAt = 900)), listOf(s))
+        // The workout got shorter when its last set went, or went away with it.
+        assertEquals(s, gone.session(s, s.copy(endedAt = 600)))
+        assertEquals(s, gone.session(s, null))
+        // One that was running does not start running again.
+        assertEquals(900L, gone.session(s.copy(endedAt = null), null).endedAt)
+        assertEquals(null, gone.session(s.copy(endedAt = null), s.copy(endedAt = null)).endedAt)
+        // Finished with another name meanwhile: that stays.
+        assertEquals("Legs", gone.session(s, s.copy(name = "Legs")).name)
+    }
+
+    @Test fun `sets removed right after each other come back together`() {
+        val s = Session(3, startedAt = 100, endedAt = 900)
+        fun gone(at: Long, id: Long, end: Long) = Removed(at, listOf(set(80.0, 8, session = 3).copy(id = id)), listOf(s.copy(endedAt = end)))
+        val both = gone(1_000, 1, 900).and(gone(3_000, 2, 600))
+        assertEquals(listOf(1L, 2L), both.sets.map { it.id })
+        assertEquals(900L, both.sessions.single().endedAt)
+        assertEquals(listOf(2L), gone(1_000, 1, 900).and(gone(9_000, 2, 600)).sets.map { it.id })
+        assertEquals(both, Json.decodeFromString<Removed>(Json.encodeToString(both)))
+        assertTrue(both.fresh(60_000)); assertFalse(both.fresh(3_600_000))
     }
 
     @Test fun `what is taken back is named`() {

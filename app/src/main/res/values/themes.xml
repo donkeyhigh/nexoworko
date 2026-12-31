@@ -2,7 +2,7 @@
     <style name="Theme.Nexoworko" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorBackground">@color/background</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowBackground">@color/start</item>
     </style>
     <!-- Only a dialog, with the home screen behind it. -->
     <style name="Theme.Nexoworko.Question">
@@ -10,5 +10,19 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <!-- The words of a small widget button. They shrink rather than being cut. -->
+    <style name="WidgetKey">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">6dp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
     </style>
 </resources>

@@ -136,7 +136,7 @@ private fun Page(state: LazyListState = rememberLazyListState(), content: LazyLi
 
 // ---- Home ----------------------------------------------------------------------------------------------------------
 
-/** Where the rest of the start screen begins, after the header, the log and the arrow. */
+/** Where the rest of the start screen begins, after the buttons, the log and the arrow. */
 private const val MORE = 3
 
 @Composable
@@ -149,9 +149,9 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
     Page(list) {
         item {
             val listed = remember(data) { WorkoutLog.current(System.currentTimeMillis(), data.sessions) { data.setsBySession[it].orEmpty() }?.let { data.setsBySession[it.id] }.orEmpty().map { it.exerciseId }.toSet() }
-            HomeHeader(vm, folding.anyOpen(listed), { vm.expanded = it; folding = Folding(it) }, onSettings)
+            HomeTop(vm, data, ui, folding.anyOpen(listed), { vm.expanded = it; folding = Folding(it) }, onSettings, onMic, onNeedNotifications)
         }
-        item(key = "log") { LogPanel(vm, data, ui, folding, { folding = folding.toggle(it) }, picked, onPicked, onMic, onTeach, onGuide, onWorkout, onSession, onLog) }
+        item(key = "log") { LogPanel(vm, data, ui, folding, { folding = folding.toggle(it) }, picked, onPicked, onTeach, onGuide, onWorkout, onSession, onLog) }
         // Everything else is one tap or a swipe further down.
         item {
             Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
@@ -170,7 +170,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
         data.today()?.let { day -> item { TodayCard(vm, data, day, onWeek, if (active != null) null else ({ vm.startWorkout(fasted, day.plan()); onWorkout() })) } }
         // The plan ends with the goal, so ask for a new one.
         if (data.week.isNotEmpty() && data.bodyGoal.let { it != null && it.endDay < LocalDate.now().toEpochDay() }) item { BodyGoalCard(data, onBody) }
-        item { BigButton("AI COACH", onCoach, Modifier.fillMaxWidth(), icon = Icons.Filled.AutoAwesome, sub = if (data.week.isEmpty()) "get a week plan, or ask for advice" else "change your week, or ask for advice") }
+        item { CoachButton(onCoach) }
         item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.ListAlt, sub = if (active == null) "start one, or make your own" else "make, change and copy plans") }
         // Right after a workout is when it is fun to show it.
         val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
@@ -757,7 +757,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
                 }
             }
         }
-        if (sets.isNotEmpty()) item { BigButton("LOG IT AGAIN", { again = true }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Filled.ContentCopy, sub = "the same workout, now or another day") }
+        if (sets.isNotEmpty()) item { BigButton("COPY WORKOUT", { again = true }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = Icons.Filled.ContentCopy, sub = "the same workout, now or another day") }
         if (sets.isNotEmpty()) item { BigButton("SAVE AS PLAN", { naming = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Save) }
         item { BigButton("DELETE WORKOUT", { deleting = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Delete, color = Card, contentColor = Danger) }
     }

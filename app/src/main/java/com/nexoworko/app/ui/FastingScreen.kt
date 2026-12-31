@@ -61,6 +61,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.nexoworko.app.data.Fast
 import com.nexoworko.app.data.Fasting
 import java.time.DayOfWeek
@@ -82,6 +85,23 @@ private fun ticking(every: Long): Long {
         while (true) {
             now = System.currentTimeMillis()
             delay(every)
+        }
+    }
+    return now
+}
+
+/** The time now, renewed when the minute on the phone's clock changes, and at once when the screen comes back. */
+@Composable
+internal fun thisMinute(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                // Shorter steps than a minute, in case somebody sets the clock.
+                delay((Fasting.MINUTE - now % Fasting.MINUTE + 20).coerceAtMost(10_000))
+            }
         }
     }
     return now
@@ -117,9 +137,9 @@ fun FastButton(vm: GymViewModel, data: GymData, onNeedNotifications: () -> Unit,
     val clock = clockFormat()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         BigButton(
-            if (fast == null) "START FASTING" else "FASTING ${Fasting.clock(fast.length(now))}", { asking = true }, Modifier.weight(1f), icon = Icons.Filled.Timer,
+            if (fast == null) Names.FAST else "${Names.FAST} ${Fasting.clock(fast.length(now))}", { asking = true }, Modifier.weight(1f), icon = Icons.Filled.Timer,
             color = if (fast == null) CardHigh else Cool, contentColor = if (fast == null) Ink else OnAccent, fontSize = 20.sp,
-            sub = if (fast == null) data.fasts.firstOrNull()?.let { "last one ${Fasting.describe(it.length(now))}" } ?: "from now or earlier" else if (onLog == null) "since ${fast.startedAt.told(clock)}"
+            sub = if (fast == null) data.fasts.firstOrNull()?.let { "last one ${Fasting.describe(it.length(now))}" } ?: "start now or earlier" else if (onLog == null) "since ${fast.startedAt.told(clock)}"
             else Fasting.left(fast, s.fastGoal, now)?.let { "$it to ${s.fastGoal} h" } ?: "✓ ${s.fastGoal} h reached",
         )
         if (onLog != null) IconTile(Icons.Filled.History, "Earlier fasts", onLog)

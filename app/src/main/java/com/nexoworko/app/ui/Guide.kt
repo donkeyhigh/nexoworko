@@ -25,6 +25,7 @@ object Guide {
             Line("leg press 100 kilos 8 reps drop set 60 kilos 12 reps", "beinpress 100 kilo 8 reps dropsett 60 kilo 12 reps", "A drop down set after the first"),
             Line("leg press 80 kilos 12 myo reps", "beinpress 80 kilo 12 myo reps", "Marks it as MYO rep"),
             Line("plank 60 seconds", "planke 60 sekunder", "Time instead of reps"),
+            Line("I did bench press 80 kilos 8 reps", "jeg tok benkpress 80 kilo 8 reps", "Works in the talk with the coach too, also without an AI key"),
             Line("treadmill 5 km 30 minutes", "tredemølle 5 km 30 minutter", "Cardio"),
         )),
         Group("Repeat and undo", listOf(
@@ -84,7 +85,8 @@ object Guide {
             Line("I'm proud of myself", "jeg er stolt av meg selv", "Somebody to share it with"),
             Line("give me a pep talk", "motiver meg", "Any time. With an AI key it answers what you really said"),
         )),
-        Group("AI coach", needsAi = true, lines = listOf(
+        Group("Coach", needsAi = true, lines = listOf(
+            Line("coach", "treneren", "Opens the coach. It is an AI, so check with a doctor when it matters"),
             Line("help me set up a workout routine for a beginner", "lag en treningsplan for en nybegynner", "Builds a week with a goal for every day"),
             Line("I want to lose weight", "jeg vil gå ned i vekt", "Advice and exercises"),
             Line("my back hurts, what should I do", "jeg har vondt i ryggen, hva bør jeg gjøre", "Advice. Just saying that it hurts notes it"),

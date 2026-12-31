@@ -31,7 +31,7 @@
                 android:layout_height="match_parent"
                 android:layout_marginEnd="8dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_widget_mic"
+                android:src="@drawable/ic_widget_play"
                 android:tint="#10150A" />
             <LinearLayout
                 android:layout_width="0dp"
@@ -45,12 +45,12 @@
                     android:layout_height="0dp"
                     android:layout_weight="3"
                     android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMinTextSize="12dp"
                     android:autoSizeMaxTextSize="28sp"
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="TALK"
+                    android:text="START"
                     android:textColor="#10150A"
                     android:textStyle="bold" />
                 <TextView
@@ -59,12 +59,12 @@
                     android:layout_height="0dp"
                     android:layout_weight="2"
                     android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMinTextSize="10dp"
                     android:autoSizeMaxTextSize="16sp"
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="say your set"
+                    android:text="new workout"
                     android:textColor="#10150A" />
             </LinearLayout>
         </LinearLayout>
@@ -85,7 +85,7 @@
                 android:layout_height="match_parent"
                 android:layout_marginEnd="8dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_widget_play"
+                android:src="@drawable/ic_widget_mic"
                 android:tint="#10150A" />
             <LinearLayout
                 android:layout_width="0dp"
@@ -99,12 +99,12 @@
                     android:layout_height="0dp"
                     android:layout_weight="3"
                     android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMinTextSize="12dp"
                     android:autoSizeMaxTextSize="28sp"
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="START"
+                    android:text="@string/widget_log_key"
                     android:textColor="#10150A"
                     android:textStyle="bold" />
                 <TextView
@@ -113,12 +113,12 @@
                     android:layout_height="0dp"
                     android:layout_weight="2"
                     android:autoSizeTextType="uniform"
-                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMinTextSize="10dp"
                     android:autoSizeMaxTextSize="16sp"
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="new workout"
+                    android:text="say your set"
                     android:textColor="#10150A" />
             </LinearLayout>
         </LinearLayout>
@@ -147,7 +147,7 @@
                 android:layout_height="0dp"
                 android:layout_weight="2"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMinTextSize="10dp"
                 android:autoSizeMaxTextSize="16sp"
                 android:ellipsize="end"
                 android:gravity="start|center_vertical"
@@ -161,7 +161,7 @@
                 android:layout_height="0dp"
                 android:layout_weight="3"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="12sp"
+                android:autoSizeMinTextSize="12dp"
                 android:autoSizeMaxTextSize="28sp"
                 android:ellipsize="end"
                 android:gravity="start|center_vertical"
@@ -175,7 +175,7 @@
                 android:layout_height="0dp"
                 android:layout_weight="2"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMinTextSize="10dp"
                 android:autoSizeMaxTextSize="16sp"
                 android:ellipsize="end"
                 android:gravity="start|center_vertical"

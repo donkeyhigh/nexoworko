@@ -60,6 +60,7 @@ import com.nexoworko.app.data.Plan
 import com.nexoworko.app.data.PrType
 import com.nexoworko.app.data.Quote
 import com.nexoworko.app.data.Quotes
+import com.nexoworko.app.data.Removed
 import com.nexoworko.app.data.Session
 import com.nexoworko.app.data.SessionSummary
 import com.nexoworko.app.data.SetEntry
@@ -369,7 +370,7 @@ data class Pep(val said: String, val reply: String, val who: String)
 data class Celebration(val exercise: String, val types: List<PrType>, val value: String, val line: String, val quote: Quote, val headline: String = "NEW RECORD")
 
 /** Something the app just did, shown for a moment. [undo] is true when it can be taken back. */
-data class Told(val text: String, val undo: Boolean, val id: Long = System.nanoTime())
+data class Told(val text: String, val undo: Boolean, val id: Long = System.nanoTime(), /** The way back is to put sets back, not to remove more. */ val removed: Boolean = false)
 
 data class WorkoutUi(
     val exerciseId: String? = null,
@@ -420,7 +421,7 @@ data class WorkoutUi(
     val told: Told? = null,
 )
 
-data class CoachTurn(val mine: Boolean, val text: String, val exercises: List<String> = emptyList(), val problem: Boolean = false)
+data class CoachTurn(val mine: Boolean, val text: String, val exercises: List<String> = emptyList(), val problem: Boolean = false, /** The sets it has logged. */ val logged: List<Long> = emptyList())
 
 /** The talk with the coach. It lives as long as the app does. */
 data class CoachUi(
@@ -486,7 +487,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // A set logged from a widget, the lock screen or the app shows up on the widgets right away, and so does a rest. Quick changes are drawn once.
         viewModelScope.launch {
-            combine(data.filter { it.loaded }, ui.map { it.restEndsAt }.distinctUntilChanged()) { d, rest -> listOf(d.sessions, d.sets, d.favourites, rest) }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
+            combine(data.filter { it.loaded }, ui.map { it.restEndsAt }.distinctUntilChanged()) { d, rest -> listOf(d.sessions, d.sets, d.favourites, d.fasts, rest) }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
         }
     }
 
@@ -622,6 +623,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private var lastAtSet = 0L
 
     fun tell(text: String, undo: Boolean = false) = ui.update { it.copy(told = Told(text, undo)) }
+    /** The remark of the voice has been on screen long enough. */
+    fun lineRead(line: String) = ui.update { if (it.line == line) it.copy(line = "") else it }
     fun toldEnough(t: Told) = ui.update { if (it.told?.id == t.id) it.copy(told = null) else it }
 
     /** Logs what is filled in as done, now or at [at]. */
@@ -1321,6 +1324,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun undo() {
         val u = ui.value
+        if (u.told?.removed == true && app.prefs.removed != null) { viewModelScope.launch { putBack() }; return }
         viewModelScope.launch {
             val ids = u.batches.lastOrNull() ?: latest().lastOrNull()?.let { listOf(it.id) }
             if (ids == null) return@launch feedback("Nothing to undo")
@@ -1344,8 +1348,30 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         return WorkoutLog.told(sets) { data.value.exerciseById[it] }
     }
 
-    fun deleteSet(id: Long) = viewModelScope.launch {
+    fun deleteSet(id: Long) = viewModelScope.launch { removeSet(id) }
+
+    /** Removes one set and keeps it for a while, in case it was the wrong one. */
+    suspend fun removeSet(id: Long) {
+        val all = dao.allSets()
+        val set = all.firstOrNull { it.id == id } ?: return
+        val gone = Removed(System.currentTimeMillis(), listOf(set), dao.allSessions().filter { it.id == set.sessionId })
+        val removed = app.prefs.removed?.and(gone) ?: gone
+        app.prefs.removed = removed
         takeOut(listOf(id))
+        // Nothing to rest from when the set that started it was a mistake.
+        if (all.maxByOrNull { it.createdAt }?.id == id) stopRest()
+        ui.update { it.copy(celebration = null, told = Told("Removed ${WorkoutLog.told(removed.sets) { e -> data.value.exerciseById[e] }}", undo = true, removed = true)) }
+        backupSoon()
+    }
+
+    /** Puts back what [removeSet] took. Returns what it was, or null when there is nothing to put back. */
+    suspend fun putBack(): String? {
+        val removed = app.prefs.removed ?: return null
+        app.prefs.removed = null
+        writes.withLock { dao.putBack(removed) }
+        ui.update { it.copy(told = null) }
+        backupSoon()
+        return WorkoutLog.told(removed.sets) { data.value.exerciseById[it] }
     }
 
     fun updateSet(set: SetEntry) = viewModelScope.launch { dao.update(set) }
@@ -2023,17 +2049,53 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** What is said or written on the coach's page. A complete set that is done is logged on the spot, everything else goes to the coach. */
+    fun tellCoach(said: String, aloud: Boolean = false) {
+        val text = said.trim().take(1500)
+        if (text.isEmpty() || coach.value.busy) return
+        viewModelScope.launch {
+            val done = if (Week.choice(coach.value.draft) == null) done(text) else null
+            if (done == null) {
+                if (hasAi) return@launch askCoach(text, aloud)
+                coach.update { it.copy(turns = (it.turns + CoachTurn(true, text)).takeLast(40), retry = null) }
+                return@launch coachSays("I need an AI key to answer that. A set you have done I can log without one, like \"bench press ${Units.example}\".", problem = true)
+            }
+            val before = ui.value.batches.lastOrNull()
+            // As on the start screen: logging does not start a workout.
+            val was = atLog
+            atLog = true
+            try { log(done.sets, at = done.at) } finally { atLog = was }
+            val ids = ui.value.batches.lastOrNull()?.takeIf { it != before } ?: return@launch
+            val sets = data.first { d -> ids.all { i -> d.sets.any { it.id == i } } }.sets.filter { it.id in ids }
+            coach.update { it.copy(turns = (it.turns + CoachTurn(true, text) + CoachTurn(false, "✓ Logged: ${WorkoutLog.told(sets) { e -> data.value.exerciseById[e] }}", logged = ids)).takeLast(40), retry = null) }
+        }
+    }
+
+    /** The complete sets in [text], if it tells about something done. */
+    private suspend fun done(text: String): Command.Log? {
+        if (!Coach.reports(text)) return null
+        val own = ownCommand(listOf(text), ParseContext())
+        return withContext(Dispatchers.Default) { own?.first ?: parser.value.parse(text, ParseContext()) } as? Command.Log
+    }
+
+    /** Takes back what was logged from the talk. */
+    fun undoFromCoach(ids: List<Long>) { viewModelScope.launch { takeOut(ids); ui.update { it.copy(told = null, celebration = null) }; backupSoon() } }
+
     /** Asks again with [text] in the place of the last question, which was heard or written wrong. */
     fun correctCoach(text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {
             coaching?.cancelAndJoin()
-            coach.update { c -> c.copy(turns = c.turns.take(c.turns.indexOfLast { it.mine }.coerceAtLeast(0))) }
-            askCoach(text)
+            val at = coach.value.turns.indexOfLast { it.mine }.coerceAtLeast(0)
+            // A set that was heard wrong is logged again the right way.
+            coach.value.turns.drop(at).flatMap { it.logged }.let { if (it.isNotEmpty()) takeOut(it) }
+            coach.update { c -> c.copy(turns = c.turns.take(at)) }
+            tellCoach(text)
         }
     }
 
     private suspend fun ask(text: String, aloud: Boolean) {
+        val first = data.value.week.isEmpty() && coach.value.let { c -> c.draft.isEmpty() && c.turns.none { !it.mine && !it.problem && it.logged.isEmpty() } }
         // Said with other things, it should still count when exercises are picked.
         val sore = parser.value.pain(text)?.let { Injuries.detect(it.text) }.orEmpty().filter { (p, s) -> data.value.injuries.none { it.part == p.name && it.side == s } }
         sore.forEach { (part, side) -> saveInjury(part, side, "") }
@@ -2048,8 +2110,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             recent = recentLog(d),
             kit = d.kit.describe().takeIf { d.kit.on },
             lacking = d.exercises.filterNot(d.kit::has).map { it.id }.toSet(),
+            first = first,
         )
-        val (reply, reason) = app.ai.coach(text, d.exercises, facts, d::unfit, d::replacements)
+        val (answer, reason) = app.ai.coach(text, d.exercises, facts, d::unfit, d::replacements)
+        val reply = answer?.let { Coach.held(it, first) }
         if (reply == null) {
             coachSays("I could not answer. $reason.", problem = true)
             coach.update { it.copy(retry = text) }
@@ -2125,6 +2189,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         app.prefs.update(change)
         Alarms.scheduleDaily(app)
         Alarms.hideUnwanted(app)
+        // The mute button, the units and the fasting goal are on the widgets too.
+        if (old != settings.value) app.refreshWidgets()
         if (old.fastGoal != settings.value.fastGoal) viewModelScope.launch { Alarms.scheduleFast(app, changed = true) }
     }
 
@@ -2200,6 +2266,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             require(backup.sets.all { it.sessionId in sessionIds }) { "the file is damaged" }
             stopRest()
             writes.withLock { dao.restore(backup) }
+            app.prefs.removed = null
             Alarms.scheduleFast(app, changed = true)
             // Widgets on the home screen may use setups the backup does not know, so those stay.
             Setups(app).let { s -> backup.widgets.forEach(s::save) }

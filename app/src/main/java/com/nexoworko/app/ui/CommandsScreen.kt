@@ -94,7 +94,7 @@ fun GymData.explain(c: Command, text: String): String {
         is Command.AskGoal -> "Tells you how far it is to your ${name(c.exerciseId)} goal"
         is Command.Favourite -> if (c.on) "Makes ${name(c.exerciseId)} a favorite" else "Removes ${name(c.exerciseId)} from your favorites"
         is Command.DropGoal -> "Removes your ${name(c.exerciseId)} goal"
-        Command.Coach -> "Asks the AI coach: \"$text\""
+        Command.Coach -> "Asks the coach: \"$text\""
         is Command.Talk -> "Just talk"
         Command.Same -> "Logs the same set again"
         Command.Undo -> "Undoes the last set, after asking you"
