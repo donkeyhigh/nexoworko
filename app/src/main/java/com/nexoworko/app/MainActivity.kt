@@ -249,6 +249,8 @@ class MainActivity : ComponentActivity() {
                 Widgets.FASTING -> open(listOf(Screen.Home, Screen.Fasting))
                 Widgets.LAST_MONTH -> open(listOf(Screen.Progress, Screen.Report(1)))
                 Widgets.SESSION -> arg.toLongOrNull()?.takeIf { it in vm.data.value.sessionById }?.let { open(listOf(Screen.Home, Screen.SessionView(it))) }
+                Widgets.HOME -> open(listOf(Screen.Home))
+                Widgets.HISTORY -> open(listOf(Screen.Home, Screen.Log))
                 Widgets.CALENDAR -> open(listOf(Screen.Calendar))
                 Widgets.EXERCISES -> open(listOf(Screen.Exercises))
                 // In the middle of a workout the exercise is something to do, not something to read about.

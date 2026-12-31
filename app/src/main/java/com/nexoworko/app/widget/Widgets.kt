@@ -28,6 +28,7 @@ import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.ui.parts
@@ -41,7 +42,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** The home screen widgets. They differ only in which blocks they start with, and all can be resized. */
-abstract class GymWidget(val blocks: List<WidgetBlock>, /** A fixed arrangement, for when the size of the tiles matters. */ val design: Design? = null) : AppWidgetProvider() {
+abstract class GymWidget(val blocks: List<WidgetBlock>, /** An arrangement for a widget of this height, for when the size of the tiles matters. */ val design: ((Int) -> Design)? = null) : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = work(context) { Widgets.draw(context, ids.toList()) }
 
@@ -54,6 +55,7 @@ abstract class GymWidget(val blocks: List<WidgetBlock>, /** A fixed arrangement,
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         when (intent.action) {
             Widgets.NEXT_QUOTE -> work(context) { Widgets.nextQuote(context, id); Widgets.draw(context, listOf(id)) }
+            Widgets.MINIMIZE, Widgets.EXPAND -> work(context) { SessionList.fold(context, id) { Folding(intent.action == Widgets.EXPAND) }; Widgets.draw(context, listOf(id)) }
             Widgets.OLDER, Widgets.NEWER -> work(context) { Widgets.leaf(context, id, if (intent.action == Widgets.OLDER) 1 else -1); Widgets.draw(context, listOf(id)) }
             Widgets.PINNED -> if (id != AppWidgetManager.INVALID_APPWIDGET_ID) work(context) {
                 intent.getStringExtra(Widgets.SETUP)?.let { Widgets.link(context, id, it) }
@@ -77,7 +79,7 @@ class QuoteWidget : GymWidget(listOf(WidgetBlock.QUOTE))
 class DashboardWidget : GymWidget(listOf(WidgetBlock.START, WidgetBlock.TALK, WidgetBlock.WEEK, WidgetBlock.LAST, WidgetBlock.QUOTE))
 class FastWidget : GymWidget(listOf(WidgetBlock.FAST, WidgetBlock.FAST_LOG))
 class DoneWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.AGAIN, WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2))
-class VoiceLogWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.LOG), Design.VOICE_LOG)
+class VoiceLogWidget : GymWidget(listOf(WidgetBlock.DONE, WidgetBlock.LOG), Design::voiceLog)
 /** Shows a [Setup] the user has made. Any number can be placed. */
 class CustomWidget : GymWidget(emptyList())
 
@@ -85,6 +87,8 @@ object Widgets {
     const val NEXT_QUOTE = "com.nexoworko.app.NEXT_QUOTE"
     const val OLDER = "com.nexoworko.app.LOG_OLDER"
     const val NEWER = "com.nexoworko.app.LOG_NEWER"
+    const val MINIMIZE = "com.nexoworko.app.MINIMIZE"
+    const val EXPAND = "com.nexoworko.app.EXPAND"
     const val PINNED = "com.nexoworko.app.WIDGET_PINNED"
     const val SETUP = "setup"
 
@@ -101,6 +105,8 @@ object Widgets {
     const val PLAN = "com.nexoworko.app.PLAN"
     const val FASTING = "com.nexoworko.app.FASTING"
     const val LAST_MONTH = "com.nexoworko.app.LAST_MONTH"
+    const val HOME = "com.nexoworko.app.HOME"
+    const val HISTORY = "com.nexoworko.app.HISTORY"
     const val CALENDAR = "com.nexoworko.app.CALENDAR"
     const val EXERCISES = "com.nexoworko.app.EXERCISES"
     const val EXERCISE = "com.nexoworko.app.EXERCISE"
@@ -110,6 +116,7 @@ object Widgets {
     private const val ENTRY = "com.nexoworko.app.WidgetEntry"
 
     val ready: List<Pair<String, GymWidget>> = listOf(
+        "Session list" to ListWidget(), "List + Log what is done" to ListDoneWidget(), "List + Quick log" to ListQuickWidget(),
         "Voice log" to VoiceLogWidget(), "Talk" to TalkWidget(), "Start workout" to StartWidget(), "Quick log" to QuickWidget(), "Log what is done" to DoneWidget(), "Progress" to ProgressWidget(),
         "Quote of the day" to QuoteWidget(), "Dashboard" to DashboardWidget(), "Fasting" to FastWidget(),
     )
@@ -122,7 +129,7 @@ object Widgets {
     fun uses(c: Context, setup: String): Int =
         AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, CustomWidget::class.java)).count { linked(c, it) == setup }
 
-    fun forget(c: Context, ids: IntArray) = prefs(c).edit().apply { ids.forEach { remove("setup_$it"); remove("quote_$it"); remove("list_$it") } }.apply()
+    fun forget(c: Context, ids: IntArray) = prefs(c).edit().apply { ids.forEach { remove("setup_$it"); remove("quote_$it"); remove("list_$it"); remove("fold_$it") } }.apply()
 
     /** How many times today the user asked this widget for another quote. */
     private fun quoteSkip(c: Context, id: Int): Int {
@@ -150,6 +157,9 @@ object Widgets {
 
     suspend fun facts(c: Context) = Facts((c.applicationContext as App).dao.snapshot())
 
+    /** In portrait Android reports the real size as the smallest width and the largest height. */
+    fun width(manager: AppWidgetManager, id: Int): Int = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 160
+
     suspend fun draw(c: Context, ids: List<Int>) {
         if (ids.isEmpty()) return
         val manager = AppWidgetManager.getInstance(c)
@@ -157,13 +167,13 @@ object Widgets {
         val setups = Setups(c).all().associateBy { it.id }
         ids.forEach { id ->
             val o = manager.getAppWidgetOptions(id)
-            // In portrait Android reports the real size as the smallest width and the largest height.
-            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 160
+            val w = width(manager, id)
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 90
             val provider = manager.getAppWidgetInfo(id)?.provider?.className
             val widget = ready.firstOrNull { it.second.javaClass.name == provider }?.second
+            if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12); return@forEach }
             val blocks = widget?.blocks
-            val spots = if (widget?.design != null) spots(widget.design) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
+            val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
         }
         scheduleRedraw(c, facts)
@@ -472,6 +482,7 @@ object Widgets {
     }
 
     /** The address makes each plan and exercise its own intent; Android would mix them up otherwise. */
+    fun home(c: Context) = open(c, HOME)
     fun fasting(c: Context) = open(c, FASTING)
     fun lastMonth(c: Context) = open(c, LAST_MONTH)
 
@@ -481,10 +492,12 @@ object Widgets {
     /** Listens, or asks about undoing, in a small window on top of the home screen. */
     private fun ask(c: Context, action: String): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, VoiceActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+    fun entry(c: Context, action: String, arg: String = ""): Intent = Intent(action, if (arg.isEmpty()) null else Uri.fromParts("nexoworko", arg, null))
+        .setComponent(ComponentName(c.packageName, ENTRY)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     private fun open(c: Context, action: String, arg: String = "", mutable: Boolean = false): PendingIntent = PendingIntent.getActivity(
         c, if (mutable) 1 else 0,
-        Intent(action, if (arg.isEmpty()) null else Uri.fromParts("nexoworko", arg, null))
-            .setComponent(ComponentName(c.packageName, ENTRY)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        entry(c, action, arg),
         PendingIntent.FLAG_UPDATE_CURRENT or if (!mutable) PendingIntent.FLAG_IMMUTABLE else if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0,
     )
 

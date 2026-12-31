@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/widget_item"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/widget_card"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="8dp"
+    tools:ignore="HardcodedText">
+    <TextView
+        android:id="@id/widget_value"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:minHeight="46dp"
+        android:text="@string/widget_sample_set"
+        android:textColor="#F5F7F8"
+        android:textSize="16sp" />
+    <FrameLayout
+        android:id="@id/widget_failure"
+        android:layout_width="34dp"
+        android:layout_height="46dp">
+        <TextView
+            android:id="@id/widget_failure_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_chip_off"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="4dp"
+            android:text="F"
+            android:textColor="#A6B0B8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@id/widget_drop"
+        android:layout_width="44dp"
+        android:layout_height="46dp">
+        <TextView
+            android:id="@id/widget_drop_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_chip_off"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="4dp"
+            android:text="DDS"
+            android:textColor="#A6B0B8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@id/widget_myo"
+        android:layout_width="44dp"
+        android:layout_height="46dp">
+        <TextView
+            android:id="@id/widget_myo_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_chip_off"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="4dp"
+            android:text="MYO"
+            android:textColor="#A6B0B8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+</LinearLayout>

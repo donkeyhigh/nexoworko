@@ -13,6 +13,17 @@
     <item name="widget_scroll" type="id" />
     <item name="widget_list" type="id" />
     <item name="widget_item" type="id" />
+    <item name="widget_edit" type="id" />
+    <item name="widget_minimize" type="id" />
+    <item name="widget_expand" type="id" />
+    <item name="widget_say" type="id" />
+    <item name="widget_same" type="id" />
+    <item name="widget_failure" type="id" />
+    <item name="widget_drop" type="id" />
+    <item name="widget_myo" type="id" />
+    <item name="widget_failure_chip" type="id" />
+    <item name="widget_drop_chip" type="id" />
+    <item name="widget_myo_chip" type="id" />
     <item name="widget_back" type="id" />
     <item name="widget_forward" type="id" />
 </resources>

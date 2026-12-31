@@ -83,6 +83,63 @@
             android:theme="@style/Theme.Nexoworko.Question"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Everything tapped in a session list goes through here, because Android allows only one target for a whole list. It is never seen. -->
+        <activity
+            android:name=".widget.TapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Changes a set of a session list, on top of the home screen. -->
+        <activity
+            android:name=".widget.SetActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Nexoworko.Question" />
+
+        <!-- Fills the session lists before Android 12. -->
+        <service
+            android:name=".widget.ListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <receiver
+            android:name=".widget.ListWidget"
+            android:exported="false"
+            android:label="@string/widget_list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_list" />
+        </receiver>
+        <receiver
+            android:name=".widget.ListDoneWidget"
+            android:exported="false"
+            android:label="@string/widget_list_done">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_list_done" />
+        </receiver>
+        <receiver
+            android:name=".widget.ListQuickWidget"
+            android:exported="false"
+            android:label="@string/widget_list_quick">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_list_quick" />
+        </receiver>
         <receiver
             android:name=".widget.VoiceLogWidget"
             android:exported="false"

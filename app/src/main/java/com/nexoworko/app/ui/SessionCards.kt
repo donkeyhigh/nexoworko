@@ -142,7 +142,7 @@ fun SessionCards(vm: GymViewModel, data: GymData, folding: Folding, onToggle: (S
         }
     }
     val sets = groups[editing].orEmpty()
-    if (sets.isNotEmpty() && s != null) ExerciseDialog(vm, data, sets, { editing = null }) { editing = null; onSession(s.id) }
+    if (sets.isNotEmpty() && s != null) SessionExerciseDialog(vm, data, sets, { editing = null }) { editing = null; onSession(s.id) }
 }
 
 @Composable
@@ -227,7 +227,7 @@ private fun TypeChip(type: SetType, set: String, on: Boolean, onChange: (Boolean
 
 /** Everything about one exercise in this session, and the way to the details of the session. */
 @Composable
-private fun ExerciseDialog(vm: GymViewModel, data: GymData, sets: List<SetEntry>, onClose: () -> Unit, onSession: () -> Unit) {
+internal fun SessionExerciseDialog(vm: GymViewModel, data: GymData, sets: List<SetEntry>, onClose: () -> Unit, onSession: () -> Unit) {
     val e = data.exerciseById[sets.first().exerciseId]
     val kind = e?.kind ?: Kind.WEIGHT
     var change by remember { mutableStateOf<SetEntry?>(null) }

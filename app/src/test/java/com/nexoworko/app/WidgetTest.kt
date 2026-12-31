@@ -4,7 +4,9 @@ import com.nexoworko.app.data.Backup
 import com.nexoworko.app.data.BuiltInPlans
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.Stats
+import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.widget.Design
+import com.nexoworko.app.widget.SessionList
 import com.nexoworko.app.widget.Setup
 import com.nexoworko.app.widget.Setups
 import com.nexoworko.app.widget.Tile
@@ -118,5 +120,22 @@ class WidgetTest {
         assertEquals(2, streak(7, 14)) // nothing yet this week
         assertEquals(0, streak(14))
         assertEquals(1, streak(1, 14))
+    }
+
+    @Test fun `folding of a session list is kept until the next session`() {
+        val f = Folding(open = false).toggle("bench-press").toggle("own, one")
+        val saved = SessionList.write(f, 7)
+        assertEquals(f, SessionList.read(saved, 7))
+        assertTrue(SessionList.read(saved, 7).isOpen("bench-press"))
+        // The switch stays, the single exercises do not.
+        assertEquals(Folding(open = false), SessionList.read(saved, 8))
+        assertEquals(Folding(open = false), SessionList.read(saved, null))
+        assertEquals(Folding(), SessionList.read(null, 7))
+        assertEquals(Folding(), SessionList.read("nonsense", 7))
+    }
+
+    @Test fun `a taller voice log gives the room to the list`() {
+        for (h in 300..600 step 20) Design.voiceLog(h).let { d -> assertTrue("$h", h * d.tiles[0].h / d.rows in 110..150) }
+        assertTrue(Design.voiceLog(600).tiles[1].h > Design.voiceLog(360).tiles[1].h)
     }
 }
