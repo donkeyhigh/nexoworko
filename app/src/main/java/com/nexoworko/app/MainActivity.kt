@@ -95,6 +95,8 @@ import com.nexoworko.app.ui.UpdatePrompt
 import com.nexoworko.app.ui.Muted
 import com.nexoworko.app.ui.NexoTheme
 import com.nexoworko.app.ui.SessionScreen
+import com.nexoworko.app.ui.SettingsPage
+import com.nexoworko.app.ui.SettingsPageScreen
 import com.nexoworko.app.ui.SettingsScreen
 import com.nexoworko.app.ui.SoreQuestion
 import com.nexoworko.app.ui.StatsScreen
@@ -111,6 +113,7 @@ sealed interface Screen {
     data object Picker : Screen
     data object SupersetPicker : Screen
     data object Settings : Screen
+    data class SettingsPart(val page: SettingsPage) : Screen
     data object Injuries : Screen
     data object Commands : Screen
     data object Guide : Screen
@@ -339,13 +342,14 @@ class MainActivity : ComponentActivity() {
                         Screen.Todo -> TodoScreen(vm, data, back, { go(Screen.Picker) }, { go(Screen.Detail(it)) }, back)
                         Screen.SupersetPicker -> ExercisesScreen(data, vm, true, back, onHow = { go(Screen.Detail(it)) }) { other -> ui.exerciseId?.let { vm.startSuperset(it, other) }; back() }
                         Screen.Body -> BodyScreen(vm, data, back, { stack.clear(); stack.add(Screen.Calendar) }, { go(Screen.Kit) }, { go(Screen.BodyLog(it)) }) { stack.remove(Screen.Coach); go(Screen.Coach) }
-                        Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.Settings) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
+                        Screen.Coach -> CoachScreen(vm, data, ui, back, { go(Screen.SettingsPart(SettingsPage.AI)) }, { go(Screen.Detail(it)) }, { stack.remove(Screen.Week); go(Screen.Week) }, ::withMic)
                         Screen.Week -> WeekScreen(vm, data, back, { stack.remove(Screen.Coach); go(Screen.Coach) }, { go(Screen.Detail(it)) }) { notifications(); vm.startWorkout(false, it.plan()); go(Screen.Workout) }
                         Screen.Injuries -> InjuriesScreen(vm, data, ui, back, { go(Screen.Coach) }, { go(Screen.InjuryView(it)) }) { old, new ->
                             if (data.active == null) go(Screen.Detail(new))
                             else { vm.swap(old, new); stack.clear(); stack.addAll(listOf(Screen.Home, Screen.Workout)) }
                         }
-                        Screen.Settings -> SettingsScreen(vm, settings, back, { go(Screen.Commands) }, { go(Screen.Guide) }, { go(Screen.Kit) }, ::notifications)
+                        Screen.Settings -> SettingsScreen(vm, settings, back) { go(Screen.SettingsPart(it)) }
+                        is Screen.SettingsPart -> SettingsPageScreen(vm, settings, screen.page, back, { go(Screen.Commands) }, { go(Screen.Guide) }, { go(Screen.Kit) }, ::notifications)
                         Screen.Kit -> KitScreen(vm, data, settings, back)
                         Screen.Commands -> CommandsScreen(vm, data, back, { go(Screen.Guide) }) { go(Screen.CommandEditor(it)) }
                         Screen.Guide -> GuideScreen(data, settings, back, { go(Screen.Commands) }) { go(Screen.CommandEditor(it)) }
