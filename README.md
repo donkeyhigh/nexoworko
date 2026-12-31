@@ -60,8 +60,9 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Rest timer, training-day reminders** and a nudge after a long break.
 - **Notifications**: a switch for each kind in Settings (rest is over, running workout, training days, after a break, fasting goal, weekly and monthly report), and one that silences them all.
 - **Quote of the day** from Letterkenny and Shoresy on the start screen. Tap it for another one.
+- **Session list widgets**: the list of the start screen on the home screen. Scroll through it, fold one exercise or all of them, check F, DDS and MYO, add a set, and tap a set or a pencil to change it in a small window. There are three: **Session list** with only the list, **List + Log what is done** with LOG IT and AGAIN in the same row as Minimize All and Expand All (your most used exercises are at the end of the list), and **List + Quick log** with TALK and SAME. A taller widget shows more of the list; the buttons keep their size.
 - **Voice log widget**: one big voice button with the list of the session below it. Tap it and say "leg press 140 kg 3 reps 2 sets"; a small window on top of the home screen shows what was heard, asks for what is missing, and lets you correct it. It goes into the same log as everything else, with calendar, records and statistics. The arrows show earlier sessions, and a tap on an exercise opens the session in the app.
-- **Widgets**: Voice log, Talk, Start workout, Quick log, Log what is done, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
+- **Widgets**: Session list, List + Log what is done, List + Quick log, Voice log, Talk, Start workout, Quick log, Log what is done, Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. The voice button, the session log, Undo and the three set types are building blocks too. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
 - **Backup**: automatic file after every workout and everything you log, plus export and import. Includes your goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
 
@@ -130,5 +131,5 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 | `calendar/` | Copies workouts and plan to the phone's calendar |
 | `notify/` | Rest timer and reminders |
 | `update/` | In-app update from GitHub Releases |
-| `widget/` | Home screen widgets, their setup screen, and the voice window (`VoiceActivity`) |
+| `widget/` | Home screen widgets, their setup screen, the voice window (`VoiceActivity`), and the session lists (`SessionList`, with `TapActivity` for the taps and `SetActivity` for the dialogs) |
 | `ui/` | View model and screens |
