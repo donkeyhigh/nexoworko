@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import com.nexoworko.app.data.Risk
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -148,7 +149,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
     Page(list) {
         item {
             val listed = remember(data) { WorkoutLog.current(System.currentTimeMillis(), data.sessions) { data.setsBySession[it].orEmpty() }?.let { data.setsBySession[it.id] }.orEmpty().map { it.exerciseId }.toSet() }
-            HomeHeader(vm, data, folding.anyOpen(listed), { vm.expanded = it; folding = Folding(it) }, onNeedNotifications, onSettings)
+            HomeHeader(vm, folding.anyOpen(listed), { vm.expanded = it; folding = Folding(it) }, onSettings)
         }
         item(key = "log") { LogPanel(vm, data, ui, folding, { folding = folding.toggle(it) }, picked, onPicked, onMic, onTeach, onGuide, onWorkout, onSession, onLog) }
         // Everything else is one tap or a swipe further down.
@@ -258,25 +259,29 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
     var home by rememberSaveable { mutableStateOf(false) }
     var own by rememberSaveable { mutableStateOf(false) }
     val mine = remember(data.exercises) { data.exercises.filter { it.id.startsWith("custom-") } }
-    val filtered = muscle != null || equipment != null || home || own
-    val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get).filter(data.kit::has).take(3) }
-    val clear = { muscle = null; equipment = null; home = false; own = false; searching = false; query = "" }
+    var starred by rememberSaveable { mutableStateOf(false) }
+    val filtered = muscle != null || equipment != null || home || own || starred
+    val recent = remember(data) { data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get).filter(data.kit::has).filter { it.id !in data.favourites }.take(3) }
+    val favourites = remember(data) { data.shortcuts(data.favourites.size) }
+    val clear = { muscle = null; equipment = null; home = false; own = false; starred = false; searching = false; query = "" }
 
     // The ones there is no equipment for can still be found.
     var all by rememberSaveable { mutableStateOf(false) }
-    val found = remember(data.exercises, query, muscle, equipment, home, own) {
+    // A tap on a star does not move the line under the finger; the order is made anew the next time.
+    val first = remember(query, muscle, equipment, home, own, starred) { data.favourites }
+    val found = remember(data.exercises, query, muscle, equipment, home, own, starred) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         data.exercises.filter { e ->
-            (!home || e.id in Moves.home) && (!own || e.id.startsWith("custom-")) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
+            (!home || e.id in Moves.home) && (!own || e.id.startsWith("custom-")) && (!starred || e.id in first) && (muscle == null || e.muscle.name == muscle) && (equipment == null || e.equipment.name == equipment) &&
                 words.all { w -> (listOf(e.name, e.muscle.label, e.muscle.group, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } }
-        }.sortedBy { it.name }
+        }.sortedWith(compareBy({ it.id !in first }, { it.name }))
     }
     val list = if (all) found else found.filter(data.kit::has)
 
     androidx.activity.compose.BackHandler(filtered || searching) { clear() }
     Page {
         item {
-            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (home) "At home" else if (own) "My own" else if (picking) "Pick exercise" else "Exercises"
+            val title = muscle?.let { Muscle.valueOf(it).label } ?: equipment?.let { Equipment.valueOf(it).label } ?: if (home) "At home" else if (own) "My own" else if (starred) "Favorites" else if (picking) "Pick exercise" else "Exercises"
             Title(title, if (filtered || searching) ({ clear() }) else onBack) {
                 if (!searching) IconTile(Icons.Filled.Search, "Search", { searching = true })
             }
@@ -294,20 +299,26 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             if (home) item { Text("No equipment, or just a wall or a chair." + if (picking) "" else " Tap one to see how it is done.", fontSize = 17.sp, color = Muted) }
             if (home) list.groupBy { it.muscle }.toSortedMap().forEach { (m, some) ->
                 item(key = "h" + m.name) { Heading(m.label) }
-                items(some, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
-            } else items(list, key = { it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
+                items(some, key = { it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
+            } else items(list, key = { it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
             val hidden = found.count { !data.kit.has(it) }
             if (hidden > 0) item { BigButton(if (all) "ONLY MY EQUIPMENT" else "SHOW $hidden MORE", { all = !all }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = if (all) null else "that need other equipment") }
             if (found.isEmpty()) item { Text("Nothing matches. You can add it yourself.", fontSize = 18.sp, color = Muted) }
             item { BigButton("ADD NEW EXERCISE", { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add) }
         } else {
+            // With the equipment there is, like the rest of the page. The button shows them all.
+            val fit = favourites.filter(data.kit::has).take(4)
+            if (favourites.isNotEmpty()) {
+                items(fit, key = { "f" + it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
+                item { BigButton("FAVORITES", { starred = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Star, sub = if (favourites.size == 1) "only the one with a star" else "only the ${favourites.size} with a star") }
+            }
             if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
             if (!picking) item { BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), icon = Icons.Filled.FitnessCenter, sub = if (data.kit.on) "${data.usable.size} exercises fit" else "show only what you can do") }
             if (mine.isNotEmpty()) item { BigButton("MY OWN", { own = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Edit, sub = if (mine.size == 1) "the exercise you made" else "the ${mine.size} exercises you made") }
             item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment needed") }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
-                items(recent, key = { "r" + it.id }) { e -> ExerciseRow(data, e, onHow) { onExercise(e.id) } }
+                items(recent, key = { "r" + it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
             }
             Muscle.entries.groupBy { it.group }.forEach { (group, muscles) ->
                 item { Heading(group) }
@@ -330,7 +341,7 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
 }
 
 @Composable
-private fun ExerciseRow(data: GymData, e: Exercise, onHow: ((String) -> Unit)? = null, onClick: () -> Unit) = RowCard(onClick) {
+private fun ExerciseRow(vm: GymViewModel?, data: GymData, e: Exercise, onHow: ((String) -> Unit)? = null, onClick: () -> Unit) = RowCard(onClick) {
     val best = remember(data.sets, e.id) { Stats.best(data.setsByExercise[e.id].orEmpty()) }
     Column(Modifier.weight(1f)) {
         Text(e.name, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
@@ -340,6 +351,7 @@ private fun ExerciseRow(data: GymData, e: Exercise, onHow: ((String) -> Unit)? =
     if (best != null) Text(best.describe(e.kind), Modifier.padding(start = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
     // Where a tap picks the exercise, the explanation needs its own button.
     if (onHow != null && e.id in HowTos.all) IconTile(Icons.Filled.QuestionMark, "How to do ${e.name}", { onHow(e.id) }, Modifier.padding(start = 8.dp))
+    if (vm != null) StarTile(e.name, e.id in data.favourites, Modifier.padding(start = 4.dp), Color.Transparent) { vm.setFavourite(e.id, it) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -408,7 +420,7 @@ fun ExerciseDetailScreen(vm: GymViewModel, data: GymData, id: String, onBack: ()
         },
     )
     Page {
-        item { Title(e.name, onBack) { if (own) IconTile(Icons.Filled.Edit, "Change the exercise", { changing = true }) } }
+        item { Title(e.name, onBack) { if (own) IconTile(Icons.Filled.Edit, "Change the exercise", { changing = true }); StarTile(e.name, id in data.favourites) { vm.setFavourite(id, it) } } }
         item { Text((if (own) "Your own · " else "") + e.about + if (e.loadFactor == 2) " · weight per hand" else "", fontSize = 17.sp, color = Muted) }
         item { HowToPanel(e) }
         item {
@@ -892,7 +904,7 @@ fun StatsScreen(vm: GymViewModel, data: GymData, onBody: () -> Unit, onMeasure: 
         item { BigButton("RECORDS", onRecords, Modifier.fillMaxWidth(), icon = Icons.Filled.EmojiEvents, sub = "newest, and best of each") }
         item { ReachPanels(data) }
         item { Heading("Your lifts") }
-        items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(data, e) { onExercise(e.id) } }
+        items(data.sets.asReversed().map { it.exerciseId }.distinct().mapNotNull(data.exerciseById::get), key = { it.id }) { e -> ExerciseRow(null, data, e) { onExercise(e.id) } }
     }
 }
 

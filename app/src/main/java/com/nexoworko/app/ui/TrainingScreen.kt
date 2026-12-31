@@ -155,15 +155,15 @@ fun WorkoutTimeDialog(old: Session?, day: LocalDate, onClose: () -> Unit, onSave
     )
 }
 
-/** A short way to one exercise: the latest ones first, and a search. */
+/** A short way to one exercise: the favourites and then the latest ones first, and a search. */
 @Composable
 fun ExerciseDialog(data: GymData, title: String, allow: (Exercise) -> Boolean = { true }, onClose: () -> Unit, onPick: (Exercise) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val list = remember(query, data.exercises) {
+    val list = remember(query, data.exercises, data.favourites) {
         val words = query.lowercase().split(" ", "-").filter { it.isNotBlank() }
         val recent = data.sets.asReversed().map { it.exerciseId }.distinct()
         data.exercises.filter { e -> allow(e) && words.all { w -> (listOf(e.name, e.muscle.label, e.equipment.label) + e.aliases).any { it.lowercase().contains(w) } } }
-            .sortedWith(compareBy({ recent.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.name }))
+            .sortedWith(compareBy({ it.id !in data.favourites }, { recent.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.name }))
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -172,7 +172,7 @@ fun ExerciseDialog(data: GymData, title: String, allow: (Exercise) -> Boolean = 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search") }, textStyle = TextStyle(fontSize = 20.sp, color = Ink))
                 LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list, key = { it.id }) { e -> BigButton(e.name, { onPick(e) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, sub = e.muscle.label) }
+                    items(list, key = { it.id }) { e -> BigButton(data.starred(e), { onPick(e) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, sub = e.muscle.label) }
                 }
                 if (list.isEmpty()) Text("Nothing matches", fontSize = 18.sp, color = Muted)
             }

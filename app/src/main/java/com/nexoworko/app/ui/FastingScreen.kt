@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 
 /** The time now, renewed every [every] ms while it is on screen. */
 @Composable
-internal fun ticking(every: Long): Long {
+private fun ticking(every: Long): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(every) {
         while (true) {

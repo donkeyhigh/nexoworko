@@ -1,9 +1,9 @@
 package com.nexoworko.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -162,6 +164,11 @@ fun IconTile(icon: ImageVector, description: String, onClick: () -> Unit, modifi
         Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(32.dp), tint = tint) }
     }
 }
+
+/** Turns a favourite on and off. */
+@Composable
+fun StarTile(name: String, on: Boolean, modifier: Modifier = Modifier, color: Color = CardHigh, onChange: (Boolean) -> Unit) =
+    IconTile(if (on) Icons.Filled.Star else Icons.Outlined.StarBorder, if (on) "Remove $name from favorites" else "Add $name to favorites", { onChange(!on) }, modifier, color, tint = if (on) Accent else Muted)
 
 @Composable
 fun Heading(text: String) = Text(text, Modifier.padding(top = 14.dp, bottom = 2.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Muted)

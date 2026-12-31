@@ -47,6 +47,10 @@ data class SetEntry(
 )
 
 @Serializable
+@Entity(tableName = "favourites")
+data class Favourite(@PrimaryKey val exerciseId: String, val createdAt: Long)
+
+@Serializable
 @Entity(tableName = "custom_exercises")
 data class CustomExercise(
     @PrimaryKey val id: String,
@@ -126,6 +130,12 @@ interface GymDao {
     @Query("SELECT * FROM kit") suspend fun allKit(): List<OwnedKit>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(kit: OwnedKit)
     @Query("DELETE FROM kit") suspend fun clearKit()
+
+    @Query("SELECT * FROM favourites ORDER BY createdAt, exerciseId") fun favourites(): Flow<List<Favourite>>
+    @Query("SELECT * FROM favourites ORDER BY createdAt, exerciseId") suspend fun allFavourites(): List<Favourite>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun put(favourite: Favourite)
+    @Query("DELETE FROM favourites WHERE exerciseId = :id") suspend fun deleteFavourite(id: String)
+    @Query("DELETE FROM favourites") suspend fun clearFavourites()
 
     @Query("SELECT * FROM week_days ORDER BY day") fun week(): Flow<List<WeekDay>>
     @Query("SELECT * FROM week_days ORDER BY day") suspend fun allWeek(): List<WeekDay>
@@ -238,7 +248,8 @@ interface GymDao {
         allWeek().forEach { d ->
             if (d.list.any { it.id == id || it.or == id }) put(d.with(d.list.mapNotNull { i -> if (i.id == id) to?.let(i::swapped) else if (i.or == id) i.copy(or = "") else i }.distinctBy { it.id }))
         }
-        deleteTodo(id); deleteGoal(id); deleteRest(id); deletePainOf(id)
+        if (to != null) allFavourites().firstOrNull { it.exerciseId == id }?.let { put(it.copy(exerciseId = to.id)) }
+        deleteFavourite(id); deleteTodo(id); deleteGoal(id); deleteRest(id); deletePainOf(id)
         deleteExerciseRow(id)
     }
 
@@ -260,7 +271,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts(); clearInjuryNotes()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts(); clearInjuryNotes(); clearFavourites()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -279,6 +290,7 @@ interface GymDao {
         b.todos.forEach { put(it) }
         b.fasts.forEach { put(it) }
         b.injuryNotes.forEach { put(it) }
+        b.favourites.forEach { put(it) }
     }
 }
 
@@ -306,11 +318,12 @@ data class Backup(
     val todos: List<Todo> = emptyList(),
     val fasts: List<Fast> = emptyList(),
     val injuryNotes: List<InjuryNote> = emptyList(),
+    val favourites: List<Favourite> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class],
-    version = 11,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class, Favourite::class],
+    version = 12,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -332,6 +345,12 @@ abstract class GymDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS injuries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, part TEXT NOT NULL, side TEXT NOT NULL, exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL)")
             }
         }
+
+        /** Adds favourite exercises. */
+        val FROM_11_TO_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(FAVOURITES)
+        }
+        const val FAVOURITES = "CREATE TABLE IF NOT EXISTS favourites (exerciseId TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(exerciseId))"
 
         /** Adds how a set was done: to failure, as a drop set or with myo reps. Every old set is a standard one. */
         val FROM_10_TO_11 = object : Migration(10, 11) {

@@ -248,9 +248,9 @@ fun ByHandDialog(data: GymData, onClose: () -> Unit, onWrite: () -> Unit, onPick
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigButton("FIND EXERCISE", { searching = true }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Search, color = Accent)
                 BigButton("WRITE IT", onWrite, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.Filled.Keyboard, sub = "the same way as you would say it")
-                val often = remember(data) { data.often(8) }
-                if (often.isNotEmpty()) Text("Done most", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Muted, textAlign = TextAlign.Start)
-                often.forEach { e -> BigButton(e.name, { onPick(e.id) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp, sub = data.setsByExercise[e.id].orEmpty().lastOrNull { !it.warmup }?.describe(e.kind)) }
+                val often = remember(data) { data.shortcuts(maxOf(8, data.favourites.size)) }
+                if (often.isNotEmpty()) Text(if (data.favourites.isEmpty()) "Done most" else "Favorites and done most", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Muted, textAlign = TextAlign.Start)
+                often.forEach { e -> BigButton(data.starred(e), { onPick(e.id) }, Modifier.fillMaxWidth(), height = 60.dp, fontSize = 17.sp, sub = data.setsByExercise[e.id].orEmpty().lastOrNull { !it.warmup }?.describe(e.kind)) }
             }
         },
         confirmButton = {},

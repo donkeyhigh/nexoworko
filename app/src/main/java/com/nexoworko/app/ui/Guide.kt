@@ -60,6 +60,10 @@ object Guide {
             Line("how far to my goal", "hva er målet mitt", "Reads what is left"),
             Line("remove my goal", "fjern målet", "For the exercise on screen"),
         )),
+        Group("Favorites", listOf(
+            Line("favorite leg press", "favoriser beinpress", "Gives it a star, so it comes first"),
+            Line("remove leg press from favorites", "fjern beinpress fra favoritter", "Takes the star away"),
+        )),
         Group("You", listOf(
             Line("I'm fasted", "jeg er fastende", "Marks the session"),
             Line("not fasted", "ikke fastende", "Takes it back"),

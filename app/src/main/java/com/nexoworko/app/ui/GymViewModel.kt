@@ -26,6 +26,7 @@ import com.nexoworko.app.data.CustomPlan
 import com.nexoworko.app.data.Equipment
 import com.nexoworko.app.data.Exercise
 import com.nexoworko.app.data.ExerciseRest
+import com.nexoworko.app.data.Favourite
 import com.nexoworko.app.data.Goal
 import com.nexoworko.app.data.GymDao
 import com.nexoworko.app.data.BodyGoal
@@ -152,6 +153,8 @@ data class GymData(
     val todos: List<Todo> = emptyList(),
     /** Newest first. */
     val fasts: List<Fast> = emptyList(),
+    /** The exercises with a star, the first one starred first. */
+    val favourites: Set<String> = emptySet(),
 ) {
     /** The one going on. */
     val fast: Fast? get() = fasts.firstOrNull { it.endedAt == null }
@@ -294,6 +297,16 @@ data class GymData(
             .sortedWith(compareByDescending<Map.Entry<String, List<SetEntry>>> { e -> e.value.distinctBy { it.sessionId }.size }.thenByDescending { it.value.last().createdAt })
             .mapNotNull { exerciseById[it.key] }.take(count)
 
+    /** The name, with a star in front of a favourite. */
+    fun starred(e: Exercise): String = if (e.id in favourites) "★ ${e.name}" else e.name
+
+    /** For a quick start: the favourites, those done most first, and then what else is done most. */
+    fun shortcuts(count: Int): List<Exercise> {
+        val often = often(Int.MAX_VALUE)
+        val starred = favourites.mapNotNull(exerciseById::get)
+        return (often.filter { it.id in favourites } + starred + often).distinct().take(count)
+    }
+
     fun factor(id: String) = exerciseById[id]?.loadFactor ?: 1
     fun history(e: Exercise): List<SessionSummary> = Stats.history(e, setsByExercise[e.id].orEmpty(), sessionById)
     fun volume(sets: List<SetEntry>) = sets.filter { !it.warmup }.sumOf { it.weightKg * it.reps * factor(it.exerciseId) }
@@ -327,19 +340,19 @@ private fun toPlan(p: CustomPlan) = Plan(p.id, p.name, p.exerciseIds.split(",").
 /** How many weights to suggest at least. */
 private const val HINTS = 8
 
-private data class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList(), val fasts: List<Fast> = emptyList(), val injuryNotes: List<InjuryNote> = emptyList())
+private data class Extras(val notes: List<VoiceNote>, val weights: List<BodyWeight>, val pain: List<PainNote>, val rests: List<ExerciseRest>, val injuries: List<Injury>, val commands: List<CustomCommand> = emptyList(), val goals: List<Goal> = emptyList(), val week: List<WeekDay> = emptyList(), val measurements: List<Measurement> = emptyList(), val bodyGoal: List<BodyGoal> = emptyList(), val kit: MyKit = MyKit(), val todos: List<Todo> = emptyList(), val fasts: List<Fast> = emptyList(), val injuryNotes: List<InjuryNote> = emptyList(), val favourites: List<Favourite> = emptyList())
 
 private fun gymData(sessions: List<Session>, sets: List<SetEntry>, custom: List<CustomExercise>, plans: List<CustomPlan>, x: Extras) = GymData(
     true, Catalog.builtIn + custom.mapNotNull(::toExercise), sessions, sets, BuiltInPlans.all + plans.map(::toPlan),
     x.notes, x.weights, x.pain, x.rests.associate { it.exerciseId to it.seconds }, x.injuries.filter { it.bodyPart != null && it.healedAt == null },
-    x.injuries.filter { it.bodyPart != null && it.healedAt != null }.sortedByDescending { it.healedAt }, x.injuryNotes.groupBy { it.injuryId }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos, x.fasts,
+    x.injuries.filter { it.bodyPart != null && it.healedAt != null }.sortedByDescending { it.healedAt }, x.injuryNotes.groupBy { it.injuryId }, x.commands, x.goals.associateBy { it.exerciseId }, x.week, x.measurements, x.bodyGoal.firstOrNull(), x.kit, x.todos, x.fasts, x.favourites.map { it.exerciseId }.toSet(),
 )
 
 /** The same view of the database for the widgets, read once. */
 suspend fun GymDao.snapshot() =
     gymData(
         allSessions().sortedByDescending { it.startedAt }, allSets(), allCustomExercises(), allCustomPlans(),
-        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals(), allWeek(), allMeasurements(), allBodyGoals(), fasts = allFasts()),
+        Extras(allVoiceNotes(), allBodyWeights(), allPainNotes(), allRests(), allInjuries(), allCommands(), allGoals(), allWeek(), allMeasurements(), allBodyGoals(), fasts = allFasts(), favourites = allFavourites()),
     )
 
 enum class VoicePhase { IDLE, LISTENING, THINKING }
@@ -439,7 +452,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         combine(combine(dao.voiceNotes(), dao.bodyWeights(), dao.painNotes(), dao.rests(), dao.injuries()) { n, w, p, r, i -> Extras(n, w, p, r, i) }, dao.commands(), dao.goals(), dao.week(), combine(dao.measurements(), dao.bodyGoal(), dao.kit(), settings.map { it.onlyMine to it.barWeight }.distinctUntilChanged(), dao.todos()) { m, b, k, (on, bar), t -> Triple(m, b, MyKit(on, k, bar)) to t }) { x, c, g, w, (mbk, t) ->
             val (m, b, k) = mbk
             Extras(x.notes, x.weights, x.pain, x.rests, x.injuries, c, g, w, m, b, k, t)
-        }.combine(dao.fasts()) { x, f -> x.copy(fasts = f) }.combine(dao.injuryNotes()) { x, n -> x.copy(injuryNotes = n) },
+        }.combine(dao.fasts()) { x, f -> x.copy(fasts = f) }.combine(dao.injuryNotes()) { x, n -> x.copy(injuryNotes = n) }.combine(dao.favourites()) { x, l -> x.copy(favourites = l) },
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
@@ -466,7 +479,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // A set logged from a widget, the lock screen or the app shows up on the widgets right away. Quick changes are drawn once.
         viewModelScope.launch {
-            data.filter { it.loaded }.map { it.sessions to it.sets }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
+            data.filter { it.loaded }.map { Triple(it.sessions, it.sets, it.favourites) }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
         }
     }
 
@@ -972,6 +985,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             ui.update { u -> u.copy(batches = u.batches.map { it - ids.toSet() }.filter { it.isNotEmpty() }) }
             feedback(if (ids.size == 1) "Removed the set" else "Removed ${ids.size} sets")
         }
+    }
+
+    fun setFavourite(exerciseId: String, on: Boolean) {
+        viewModelScope.launch { if (on) dao.put(Favourite(exerciseId, System.currentTimeMillis())) else dao.deleteFavourite(exerciseId); backupSoon() }
     }
 
     fun setGoal(g: Goal) { viewModelScope.launch { dao.put(g) } }
@@ -1708,7 +1725,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (c !is Command.Talk && c != Command.Unclear) closePep()
         val d = data.value
         // An own command can point at an exercise that has been removed since.
-        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; is Command.AskGoal -> c.exerciseId; is Command.HowTo -> c.exerciseId; is Command.SetGoal -> c.target.exerciseId; else -> null }
+        val wanted = when (c) { is Command.Select -> c.exerciseId; is Command.AskLast -> c.exerciseId; is Command.AskBest -> c.exerciseId; is Command.AskGoal -> c.exerciseId; is Command.HowTo -> c.exerciseId; is Command.Favourite -> c.exerciseId; is Command.SetGoal -> c.target.exerciseId; else -> null }
         if (wanted != null && wanted !in d.exerciseById) return feedback("That exercise is gone. Change the command", problem = true, speak = true)
         when (c) {
             Command.Missing -> feedback("Pick an exercise first", problem = true, speak = true)
@@ -1756,6 +1773,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 val g = d.goals[c.exerciseId] ?: return feedback("No goal for ${e.name}. Say \"my goal is …\"", speak = true, spoken = "No goal for ${e.name} yet")
                 val text = "${e.name} goal: ${g.describe()} · ${g.left(d.setsByExercise[e.id].orEmpty())}"
                 feedback(text, speak = true, spoken = Units.aloud(text))
+            }
+            is Command.Favourite -> {
+                setFavourite(c.exerciseId, c.on)
+                val name = d.exerciseById.getValue(c.exerciseId).name
+                feedback(if (c.on) "★ $name is a favorite" else "$name is no longer a favorite", speak = true, spoken = if (c.on) "$name is a favorite" else "$name is no longer a favorite")
             }
             is Command.DropGoal -> { val had = c.exerciseId in d.goals; dao.deleteGoal(c.exerciseId); feedback(if (had) "Goal removed" else "There was no goal", speak = true) }
             is Command.Fasted -> {
@@ -2105,7 +2127,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
         commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
-        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(), injuryNotes = dao.allInjuryNotes(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(), injuryNotes = dao.allInjuryNotes(), favourites = dao.allFavourites(),
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

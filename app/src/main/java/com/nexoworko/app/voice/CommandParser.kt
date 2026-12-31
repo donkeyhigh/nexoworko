@@ -71,6 +71,7 @@ sealed interface Command {
     data class SetGoal(val target: ParsedSet) : Command
     data class AskGoal(val exerciseId: String) : Command
     data class DropGoal(val exerciseId: String) : Command
+    data class Favourite(val exerciseId: String, val on: Boolean) : Command
     /** A wish for a plan or advice. The words go to the AI coach. */
     data object Coach : Command
     /** Somebody who just talks: temptations, motivation, how it is going. */
@@ -174,6 +175,7 @@ class CommandParser(
 
     private fun parse(words: List<String>, ctx: ParseContext): Command {
         if (words.isEmpty()) return Command.Unclear
+        favourite(words, ctx)?.let { return it }
         control(words, ctx)?.let { return it }
 
         val sets = mutableListOf<ParsedSet>()
@@ -199,6 +201,14 @@ class CommandParser(
             last is Command.Log -> Command.Log(sets)
             else -> Command.Unclear
         }
+    }
+
+    /** "Favorite leg press", "add squat to my favorites", "remove it from favorites". Anything else said along with it is not for this. */
+    private fun favourite(w: List<String>, ctx: ParseContext): Command.Favourite? {
+        if (w.none { it in FAVOURITE || it == "unfavorite" || it == "unfavourite" }) return null
+        val match = matchExercise(stemAll(w))
+        if (w.filterIndexed { i, _ -> match == null || i !in match.second }.any { it !in FAVOURITE && it !in NO_FAVOURITE && it !in FAVOURITE_WORDS }) return null
+        return Command.Favourite(match?.first?.id ?: ctx.exerciseId ?: return null, w.none { it in NO_FAVOURITE })
     }
 
     /** Reads [text] as the answer to what is missing in [d], or null when it is something else. */
@@ -678,6 +688,9 @@ class CommandParser(
         private val REP_PREPS = setOf("for", "x", "of")
         private val PREPOSITIONS = WEIGHT_PREPS + REP_PREPS
         private val GOAL = setOf("goal", "goals", "target")
+        private val FAVOURITE = setOf("favorite", "favorites", "favourite", "favourites")
+        private val NO_FAVOURITE = setOf("unfavorite", "unfavourite", "remove", "delete", "undo", "fjern", "not", "no")
+        private val FAVOURITE_WORDS = setOf("add", "put", "make", "mark", "set", "save", "is", "as", "a", "to", "in", "on", "of", "from", "fra", "til", "the", "my", "this", "that", "it", "exercise", "please", "longer", "anymore", "list", "and")
         private val HOW = Regex("\\b(how (do|should|can|would) (i|you)|how to|how is|how are|show me|teach me|explain|hvordan|vis meg|forklar|lær meg)\\b")
         private val NOT_HOW = Regex("\\b(best|last|record|goal|progress|history|heavy|much|many|far|time|rekord\\w*|sist|forrige|mål\\w*|mye|mange|tung\\w*)\\b")
         private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching", "injured", "injury", "strained", "strain", "sprained", "tweaked", "pulled", "tore", "torn")
