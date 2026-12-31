@@ -15,7 +15,7 @@
     <string name="widget_list_done">List + Log what is done</string>
     <string name="widget_list_done_about">Say what you did or repeat it, with the session list below</string>
     <string name="widget_list_quick">List + Quick log</string>
-    <string name="widget_list_quick_about">Talk in a workout or log the same set again, with the session list below</string>
+    <string name="widget_list_quick_about">Talk or log the same set again, with the session list below</string>
     <string name="widget_session">This session</string>
     <string name="widget_minimize">Minimize All</string>
     <string name="widget_expand">Expand All</string>

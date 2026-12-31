@@ -1,7 +1,6 @@
 package com.nexoworko.app.widget
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import com.nexoworko.app.App
 import com.nexoworko.app.data.SetType
@@ -33,14 +32,11 @@ class TapActivity : Activity() {
             SessionList.Tap.ADD -> work {
                 app.gym.awaitRestored()
                 val set = app.gym.data.first { it.loaded }.sets.firstOrNull { it.id == arg.toLongOrNull() } ?: return@work
-                app.gym.addSet(next(listOf(set)))
+                app.gym.addSetTo(next(listOf(set)))
             }
-            SessionList.Tap.EDIT, SessionList.Tap.CHANGE, SessionList.Tap.EXERCISE -> startActivity(
-                Intent(this, SetActivity::class.java).setAction(tap.name).putExtra(SessionList.ARG, arg)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-            )
-            SessionList.Tap.PICK -> startActivity(Widgets.entry(this, Widgets.PICK, arg))
-            SessionList.Tap.HISTORY -> startActivity(Widgets.entry(this, Widgets.HISTORY))
+            SessionList.Tap.EDIT, SessionList.Tap.CHANGE, SessionList.Tap.EXERCISE, SessionList.Tap.PICK -> startActivity(SetActivity.intent(this, tap, arg))
+            SessionList.Tap.OLDER, SessionList.Tap.NEWER -> work { Widgets.leaf(app, id, if (tap == SessionList.Tap.OLDER) 1 else -1); Widgets.draw(app, listOf(id), toTop = true) }
+            SessionList.Tap.NOW -> work { Widgets.backToNow(app, id); Widgets.draw(app, listOf(id), toTop = true) }
         }
     }
 

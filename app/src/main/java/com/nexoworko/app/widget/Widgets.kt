@@ -28,6 +28,8 @@ import com.nexoworko.app.data.WorkoutLog
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.notify.AlarmReceiver
+import com.nexoworko.app.notify.Alarms
 import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.GymData
 import com.nexoworko.app.data.Units
@@ -93,20 +95,15 @@ object Widgets {
     const val SETUP = "setup"
 
     // What the app should do when opened from a widget.
-    const val TALK = "com.nexoworko.app.TALK"
     const val START = "com.nexoworko.app.START"
-    const val SAME = "com.nexoworko.app.SAME"
     /** For the log of what is done. These never start a workout. */
     const val SESSION = "com.nexoworko.app.SESSION"
     const val DONE = "com.nexoworko.app.DONE"
     const val UNDO = "com.nexoworko.app.UNDO"
-    const val AGAIN = "com.nexoworko.app.AGAIN"
-    const val PICK = "com.nexoworko.app.PICK"
     const val PLAN = "com.nexoworko.app.PLAN"
     const val FASTING = "com.nexoworko.app.FASTING"
     const val LAST_MONTH = "com.nexoworko.app.LAST_MONTH"
     const val HOME = "com.nexoworko.app.HOME"
-    const val HISTORY = "com.nexoworko.app.HISTORY"
     const val CALENDAR = "com.nexoworko.app.CALENDAR"
     const val EXERCISES = "com.nexoworko.app.EXERCISES"
     const val EXERCISE = "com.nexoworko.app.EXERCISE"
@@ -141,10 +138,13 @@ object Widgets {
         prefs(c).edit().putString("quote_$id", "${LocalDate.now().toEpochDay()}:${quoteSkip(c, id) + 1}").apply()
 
     /** How many sessions back the list of this widget is. A new set brings the open list back. */
-    private fun back(c: Context, id: Int, f: Facts): Int {
+    fun back(c: Context, id: Int, f: Facts): Int {
         val (set, back) = prefs(c).getString("list_$id", null)?.split(":")?.map { it.toLong() } ?: return 0
         return if (set == (f.lastSet?.id ?: 0)) back.toInt().coerceIn(0, f.older.size) else 0
     }
+
+    /** Leaves the older sessions. */
+    fun backToNow(c: Context, id: Int) = prefs(c).edit().remove("list_$id").apply()
 
     suspend fun leaf(c: Context, id: Int, by: Int) = facts(c).let { f -> prefs(c).edit().putString("list_$id", "${f.lastSet?.id ?: 0}:${(back(c, id, f) + by).coerceIn(0, f.older.size)}").apply() }
 
@@ -160,7 +160,8 @@ object Widgets {
     /** In portrait Android reports the real size as the smallest width and the largest height. */
     fun width(manager: AppWidgetManager, id: Int): Int = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 160
 
-    suspend fun draw(c: Context, ids: List<Int>) {
+    /** [toTop] scrolls a session list back up, for when it shows something else. */
+    suspend fun draw(c: Context, ids: List<Int>, toTop: Boolean = false) {
         if (ids.isEmpty()) return
         val manager = AppWidgetManager.getInstance(c)
         val facts = facts(c)
@@ -171,7 +172,7 @@ object Widgets {
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 90
             val provider = manager.getAppWidgetInfo(id)?.provider?.className
             val widget = ready.firstOrNull { it.second.javaClass.name == provider }?.second
-            if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12); return@forEach }
+            if (widget is SessionWidget) { SessionList.draw(c, manager, id, widget, facts, w - 12, toTop); return@forEach }
             val blocks = widget?.blocks
             val spots = if (widget?.design != null) spots(widget.design.invoke(h - 12)) else if (blocks != null) spots(blocks, w - 12, h - 12) else spots(setups[linked(c, id)]?.design ?: Design.STARTER)
             manager.updateAppWidget(id, render(c, id, spots, facts, w - 12, h - 12))
@@ -278,19 +279,16 @@ object Widgets {
 
     /** One tile of [w] x [h] dp. The editor shows these too, so what you see there is what you get. [lists] takes what has to be done on the whole widget. */
     fun tile(c: Context, id: Int, tile: Tile, f: Facts, w: Int, h: Int, lists: MutableList<(RemoteViews) -> Unit>? = null): RemoteViews = when (tile.block) {
-        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", "say your set", open(c, TALK), w, h)
+        WidgetBlock.TALK -> button(c, R.drawable.ic_widget_mic, "TALK", "say your set", ask(c, DONE), w, h)
         WidgetBlock.START ->
             if (f.active == null) button(c, R.drawable.ic_widget_play, "START", "new workout", open(c, START), w, h)
             else button(c, R.drawable.ic_widget_play, "CONTINUE", "${sets(f.activeSets.size)} so far", open(c, START), w, h)
         WidgetBlock.SAME ->
-            if (f.same == null || f.current == null) button(c, R.drawable.ic_widget_repeat, "SAME", "after your first set", open(c, START), w, h, dark = true)
-            else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), open(c, SAME), w, h, dark = true)
+            // Outside a workout there is no last time to follow, so it is the last set once more.
+            if (f.same == null || f.current == null) again(c, f, "SAME", w, h)
+            else button(c, R.drawable.ic_widget_repeat, "SAME", f.same.describe(f.current.kind), log(c, Alarms.LOG_SAME), w, h, dark = true)
         WidgetBlock.DONE -> button(c, R.drawable.ic_widget_mic, "LOG IT", "say what you did", ask(c, DONE), w, h, big = true)
-        WidgetBlock.AGAIN -> {
-            val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
-            if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, "AGAIN", "after your first set", ask(c, DONE), w, h, dark = true)
-            else button(c, R.drawable.ic_widget_repeat, "AGAIN", "${e.name} ${f.lastSet.describe(e.kind)}", open(c, AGAIN), w, h, dark = true)
-        }
+        WidgetBlock.AGAIN -> again(c, f, "AGAIN", w, h)
         WidgetBlock.LOG -> log(c, id, f, w, h, lists)
         WidgetBlock.UNDO -> button(c, R.drawable.ic_widget_undo, "UNDO", if (f.lastLine.isEmpty()) "nothing to undo" else "the last set", ask(c, UNDO), w, h, dark = true)
         WidgetBlock.FAILURE, WidgetBlock.DROP, WidgetBlock.MYO -> {
@@ -307,7 +305,7 @@ object Widgets {
         WidgetBlock.OFTEN_1, WidgetBlock.OFTEN_2 -> {
             val e = f.often.getOrNull(if (tile.block == WidgetBlock.OFTEN_1) 0 else 1)
             if (e == null) button(c, R.drawable.ic_widget_search, "FIND", "exercises", open(c, EXERCISES), w, h, dark = true)
-            else button(c, R.drawable.ic_widget_play, e.name, f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.describe(e.kind) ?: "log it", open(c, PICK, e.id), w, h, dark = true)
+            else button(c, R.drawable.ic_widget_play, e.name, f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.describe(e.kind) ?: "log it", PendingIntent.getActivity(c, 0, SetActivity.intent(c, SessionList.Tap.PICK, e.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), w, h, dark = true)
         }
         WidgetBlock.PLAN -> {
             val plan = f.data.plans.firstOrNull { it.id == tile.arg }
@@ -402,6 +400,16 @@ object Widgets {
     }
 
     private const val NARROW = 110
+
+    private fun again(c: Context, f: Facts, label: String, w: Int, h: Int): RemoteViews {
+        val e = f.lastSet?.let { f.data.exerciseById[it.exerciseId] }
+        return if (f.lastSet == null || e == null) button(c, R.drawable.ic_widget_repeat, label, "after your first set", ask(c, DONE), w, h, dark = true)
+        else button(c, R.drawable.ic_widget_repeat, label, "${e.name} ${f.lastSet.describe(e.kind)}", log(c, Alarms.LOG_AGAIN), w, h, dark = true)
+    }
+
+    /** Logs without opening anything. */
+    private fun log(c: Context, action: String): PendingIntent =
+        PendingIntent.getBroadcast(c, 0, Intent(c, AlarmReceiver::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** "2 sets  3 reps  140 kg", a line for each kind of set, with the colours of the app. */
     private fun numbers(sets: List<SetEntry>, kind: Kind): CharSequence = SpannableStringBuilder().apply {

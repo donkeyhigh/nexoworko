@@ -43,6 +43,7 @@ class VoiceActivity : ComponentActivity() {
                 // A question from last time has nothing to do with what is said now.
                 vm.stopListening()
                 vm.dropDraft()
+                vm.dropPages()
             }
             vm.setAtLog(true)
             ready = true
@@ -64,7 +65,15 @@ class VoiceActivity : ComponentActivity() {
         else askMic.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    /** What was only offered here must not open pages the next time the app is used. */
+    override fun finish() {
+        if (!toApp) vm.dropPages()
+        super.finish()
+    }
+
+    private var toApp = false
     private fun openApp() {
+        toApp = true
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

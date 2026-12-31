@@ -20,8 +20,10 @@ import com.nexoworko.app.R
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.toDate
 import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.next
+import com.nexoworko.app.ui.pretty
 import com.nexoworko.app.ui.setLine
 import kotlinx.coroutines.runBlocking
 
@@ -33,13 +35,13 @@ class ListQuickWidget : SessionWidget(WidgetBlock.TALK, WidgetBlock.SAME)
 
 object SessionList {
     /** What a tap in the list does. */
-    enum class Tap { FOLD, MARK, ADD, EDIT, CHANGE, EXERCISE, PICK, HISTORY }
+    enum class Tap { FOLD, MARK, ADD, EDIT, CHANGE, EXERCISE, PICK, OLDER, NEWER, NOW }
 
     const val TAP = "tap"
     const val ARG = "arg"
     const val TYPE = "type"
 
-    private const val VIEW_TYPES = 5
+    private const val VIEW_TYPES = 6
     /** The buttons, the box for folding and the edges around them. */
     private const val FOLD_WIDTH = 92
     private const val TOP_HEIGHT = 74
@@ -57,11 +59,13 @@ object SessionList {
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
-    private fun folding(c: Context, id: Int, f: Widgets.Facts) = read(prefs(c).getString("fold_$id", null), f.open?.id)
+    /** The session going on, or the older one this widget has been leafed back to. */
+    private fun shown(c: Context, id: Int, f: Widgets.Facts) = Widgets.back(c, id, f).let { if (it == 0) f.open else f.older.getOrNull(it - 1) }
+    private fun folding(c: Context, id: Int, f: Widgets.Facts) = read(prefs(c).getString("fold_$id", null), shown(c, id, f)?.id)
 
     suspend fun fold(c: Context, id: Int, change: (Folding) -> Folding) {
         val f = Widgets.facts(c)
-        prefs(c).edit().putString("fold_$id", write(change(folding(c, id, f)), f.open?.id)).apply()
+        prefs(c).edit().putString("fold_$id", write(change(folding(c, id, f)), shown(c, id, f)?.id)).apply()
     }
 
     class Row(val id: Long, val views: RemoteViews)
@@ -73,7 +77,15 @@ object SessionList {
         val out = mutableListOf<Row>()
         fun row(key: String, layout: Int, fill: RemoteViews.() -> Unit) { out += Row(key.hashCode().toLong(), RemoteViews(c.packageName, layout).apply(fill)) }
         val folding = folding(c, id, f)
-        val groups = f.open?.let { f.data.setsBySession[it.id] }.orEmpty().groupBy { it.exerciseId }
+        val back = Widgets.back(c, id, f)
+        val session = shown(c, id, f)
+        if (back > 0 && session != null) row("leaf", R.layout.widget_list_leaf) {
+            setTextViewText(R.id.widget_title, session.startedAt.toDate().pretty())
+            setViewVisibility(R.id.widget_back, if (back < f.older.size) View.VISIBLE else View.INVISIBLE)
+            setOnClickFillInIntent(R.id.widget_back, tap(Tap.OLDER))
+            setOnClickFillInIntent(R.id.widget_forward, tap(Tap.NEWER))
+        }
+        val groups = session?.let { f.data.setsBySession[it.id] }.orEmpty().groupBy { it.exerciseId }
         if (groups.isEmpty()) row("empty", R.layout.widget_list_note) { setTextViewText(R.id.widget_value, "Nothing yet. What you say is saved right away.") }
         groups.forEach { (e, sets) ->
             val name = f.data.exerciseById[e]?.name ?: "Unknown exercise"
@@ -85,7 +97,7 @@ object SessionList {
                 setInt(R.id.widget_item, "setBackgroundResource", if (open) R.drawable.widget_card_top else R.drawable.widget_card)
                 setContentDescription(R.id.widget_edit, "Edit $name")
                 setOnClickFillInIntent(R.id.widget_item, tap(Tap.FOLD, e))
-                setOnClickFillInIntent(R.id.widget_edit, tap(Tap.EXERCISE, e))
+                setOnClickFillInIntent(R.id.widget_edit, tap(Tap.EXERCISE, "${sets.last().id}"))
             }
             if (!open) return@forEach
             var working = 0
@@ -119,15 +131,15 @@ object SessionList {
             }
         }
         // The shortcuts of "Log what is done" are down here, so they take no room from the list.
-        if (favourites) f.often.filter { it.id !in groups }.forEach { e ->
+        if (favourites && back == 0) f.often.filter { it.id !in groups }.forEach { e ->
             row("often ${e.id}", R.layout.widget_list_go) {
                 setTextViewText(R.id.widget_value, e.name + (f.data.setsByExercise[e.id].orEmpty().lastOrNull()?.let { " · ${it.describe(e.kind)}" } ?: ""))
                 setOnClickFillInIntent(R.id.widget_item, tap(Tap.PICK, e.id))
             }
         }
-        row("older", R.layout.widget_list_go) {
-            setTextViewText(R.id.widget_value, "Older sessions")
-            setOnClickFillInIntent(R.id.widget_item, tap(Tap.HISTORY))
+        if (back > 0 || f.older.isNotEmpty()) row("older", R.layout.widget_list_go) {
+            setTextViewText(R.id.widget_value, if (back > 0) "Back to this session" else "Older sessions")
+            setOnClickFillInIntent(R.id.widget_item, tap(if (back > 0) Tap.NOW else Tap.OLDER))
         }
         return out
     }
@@ -140,7 +152,7 @@ object SessionList {
     }
 
     /** The list view itself is always the same one, so Android keeps the place it was scrolled to. */
-    fun draw(c: Context, manager: AppWidgetManager, id: Int, widget: SessionWidget, f: Widgets.Facts, w: Int) {
+    fun draw(c: Context, manager: AppWidgetManager, id: Int, widget: SessionWidget, f: Widgets.Facts, w: Int, toTop: Boolean) {
         val root = RemoteViews(c.packageName, if (widget.say == null) R.layout.widget_list else R.layout.widget_list_top)
         val open = folding(c, id, f).open
         fun switch(view: Int, action: String, on: Boolean) = root.run {
@@ -173,11 +185,13 @@ object SessionList {
             val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(VIEW_TYPES)
             rows(c, id, f, w, widget.again == WidgetBlock.AGAIN).forEach { items.addItem(it.id, it.views) }
             root.setRemoteAdapter(R.id.widget_scroll, items.build())
+            if (toTop) root.setScrollPosition(R.id.widget_scroll, 0)
             manager.updateAppWidget(id, root)
         } else {
             root.setRemoteAdapter(R.id.widget_scroll, Intent(c, ListService::class.java).setData(Uri.fromParts("nexoworko", "$id", null)))
             manager.updateAppWidget(id, root)
             manager.notifyAppWidgetViewDataChanged(id, R.id.widget_scroll)
+            if (toTop) manager.partiallyUpdateAppWidget(id, RemoteViews(c.packageName, root.layoutId).apply { setScrollPosition(R.id.widget_scroll, 0) })
         }
     }
 

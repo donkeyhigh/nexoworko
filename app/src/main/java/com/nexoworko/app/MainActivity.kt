@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity() {
         val settings by vm.settings.collectAsStateWithLifecycle()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val screen = stack.last()
-        // The exercise being filled in on the start screen. A widget can choose it too.
+        // The exercise being filled in on the start screen.
         var picked by rememberSaveable { mutableStateOf<String?>(null) }
         val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         val go: (Screen) -> Unit = { stack.add(it) }
@@ -250,26 +250,15 @@ class MainActivity : ComponentActivity() {
                 Widgets.LAST_MONTH -> open(listOf(Screen.Progress, Screen.Report(1)))
                 Widgets.SESSION -> arg.toLongOrNull()?.takeIf { it in vm.data.value.sessionById }?.let { open(listOf(Screen.Home, Screen.SessionView(it))) }
                 Widgets.HOME -> open(listOf(Screen.Home))
-                Widgets.HISTORY -> open(listOf(Screen.Home, Screen.Log))
                 Widgets.CALENDAR -> open(listOf(Screen.Calendar))
                 Widgets.EXERCISES -> open(listOf(Screen.Exercises))
                 // In the middle of a workout the exercise is something to do, not something to read about.
                 Widgets.EXERCISE -> if (arg in vm.data.value.exerciseById) {
                     if (running) { open(listOf(Screen.Home, Screen.Workout)); vm.select(arg) } else open(listOf(Screen.Exercises, Screen.Detail(arg)))
                 }
-                // What is done goes into the log. No workout is started.
-                Widgets.AGAIN, Widgets.PICK -> {
-                    open(listOf(Screen.Home))
-                    vm.setAtLog(true)
-                    if (action.action == Widgets.AGAIN) vm.logAgain(null)
-                    // Another button closes what was being filled in.
-                    picked = arg.takeIf { action.action == Widgets.PICK && it in vm.data.value.exerciseById }
-                }
                 else -> {
                     if (!running) vm.startWorkout(fasted = false, chosen = vm.data.value.plans.firstOrNull { action.action == Widgets.PLAN && it.id == arg })
                     open(listOf(Screen.Home, Screen.Workout))
-                    if (action.action == Widgets.TALK && vm.ui.value.phase == VoicePhase.IDLE) mic()
-                    if (action.action == Widgets.SAME) vm.logSame()
                 }
             }
             widgetAction = null

@@ -617,6 +617,17 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { log(listOf(ParsedSet(s.exerciseId, s.weightKg, s.reps, s.seconds, s.distanceKm, s.warmup, s.marks)), ticked = true, done = true) }
     }
 
+    /** The same for a list that may be an older one: then it goes to the end of that session. */
+    fun addSetTo(s: SetEntry) {
+        val d = data.value
+        if (WorkoutLog.current(System.currentTimeMillis(), d.sessions) { d.setsBySession[it].orEmpty() }?.id == s.sessionId) return addSet(s)
+        viewModelScope.launch {
+            val last = dao.allSets().lastOrNull { it.sessionId == s.sessionId } ?: return@launch
+            dao.insert(s.copy(id = 0, createdAt = last.createdAt + 1))
+            backupSoon()
+        }
+    }
+
     /** How the start screen was left: every exercise open, or only the names. */
     var expanded: Boolean
         get() = app.prefs.expanded
@@ -1527,6 +1538,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun opened() = ui.update { it.copy(open = null) }
+    /** Forgets the pages and questions that were about to be shown. */
+    fun dropPages() = ui.update { it.copy(open = null, how = null, showInjuries = false, confirm = null) }
 
     /** What [said] would do with [command] alone. Null when it does not match. */
     fun tryOut(said: String, command: CustomCommand): Pair<Command, String>? = ownCommand(listOf(said), parseContext(), listOf(command.copy(enabled = true)))

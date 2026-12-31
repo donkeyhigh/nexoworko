@@ -42,8 +42,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.SetEntry
 import com.nexoworko.app.data.SetType
+import com.nexoworko.app.data.Target
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.full
+import com.nexoworko.app.voice.Command
 import com.nexoworko.app.voice.Need
 import kotlinx.coroutines.delay
 
@@ -59,11 +61,12 @@ fun VoicePanel(vm: GymViewModel, undoing: Boolean, onMic: () -> Unit, onApp: () 
     val ids = ui.batches.lastOrNull { b -> b.any { it !in before } }.orEmpty()
     val logged = data.sets.filter { it.id in ids }
 
-    // These need a whole screen. The app shows them as soon as it is open.
-    val elsewhere = ui.open != null || ui.how != null || ui.showInjuries || ui.sore != null || ui.confirm != null
-    LaunchedEffect(elsewhere) { if (elsewhere) onApp() }
+    // Only somebody who asks for a page of the app gets it. What merely has more to show there offers a button.
+    val asksForPage = ui.open != null && ui.open != Target.COACH
+    LaunchedEffect(asksForPage) { if (asksForPage) onApp() }
+    val more = ui.open == Target.COACH || ui.how != null || ui.showInjuries
     // Nothing left to do: gone by itself, unless somebody is changing something.
-    val finished = !undoing && logged.isNotEmpty() && ui.phase == VoicePhase.IDLE && ui.draft == null && ui.pep == null && ui.celebration == null && !writing && !touched
+    val finished = !undoing && logged.isNotEmpty() && ui.phase == VoicePhase.IDLE && ui.draft == null && ui.pep == null && ui.celebration == null && ui.sore == null && ui.confirm == null && !more && !writing && !touched
     LaunchedEffect(finished, ids) { if (finished) { delay(7000); onClose() } }
 
     Box(
@@ -87,6 +90,7 @@ fun VoicePanel(vm: GymViewModel, undoing: Boolean, onMic: () -> Unit, onApp: () 
             if (draft != null) Question(vm, data, draft, ui, { writing = true }, Modifier.fillMaxWidth().height(250.dp))
             // Teaching new words needs the app, where the words are kept meanwhile.
             else Feedback(ui, { onApp() }, onApp, { writing = true }, {}, null, hint = "\"Leg press ${Units.example} 2 sets\"", chatty = settings.persona.chatty)
+            if (more) BigButton("SEE IT IN THE APP", onApp, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, icon = Icons.AutoMirrored.Filled.OpenInNew)
             MicButton(ui, onMic, Modifier.fillMaxWidth().height(if (logged.isEmpty()) 172.dp else 150.dp), idle = if (logged.isEmpty()) "LOG WHAT YOU DID" else "LOG MORE", small = "")
             if (logged.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("UNDO", vm::undo, Modifier.weight(1f), height = 64.dp, fontSize = 18.sp, icon = Icons.AutoMirrored.Filled.Undo)
@@ -97,6 +101,11 @@ fun VoicePanel(vm: GymViewModel, undoing: Boolean, onMic: () -> Unit, onApp: () 
     val asked = ui.draft?.let { it.missing(data.exerciseById[it.exerciseId]) }
     if (writing && asked != null && asked != Need.EXERCISE) NumberDialog(data, ui.draft!!, asked, { writing = false }) { writing = false; vm.fill(it) }
     else if (writing) WriteDialog(ui, { writing = false }) { text, instead -> writing = false; vm.write(text, instead) }
+    ui.sore?.let { SoreQuestion(it, ui.phase == VoicePhase.LISTENING, vm::listenSore, vm::answerSore) }
+    ui.confirm?.let { c ->
+        if (c == Command.Finish) Confirm("Finish workout?", "Your own command asked for this.", "FINISH", danger = false, onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
+        else Confirm("Undo the last set?", "It is removed from the log.", "UNDO", onNo = { vm.answerConfirm(false) }) { vm.answerConfirm(true) }
+    }
     ui.pep?.let { PepCard(it, ui, onMic) { vm.closePep(); vm.hush() } }
     ui.celebration?.let { CelebrationOverlay(it, vm::dismissCelebration) }
 }

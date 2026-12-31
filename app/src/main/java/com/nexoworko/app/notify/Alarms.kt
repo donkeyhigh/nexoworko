@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.nexoworko.app.App
@@ -33,6 +34,8 @@ import com.nexoworko.app.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,6 +61,9 @@ object Alarms {
     const val UNDO = "undo"
     /** Checks a set type for the sets logged last, or takes it off again. */
     const val MARK = "mark"
+    /** The buttons of the widgets that log a set at once. */
+    const val LOG_SAME = "log_same"
+    const val LOG_AGAIN = "log_again"
     private const val WORKOUT = "workout"
     private const val WORKOUT_CHANNEL = "workout"
     // A channel keeps the sound it was made with, so the silent ones have new names.
@@ -265,6 +271,27 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Logs from the home screen and tells what it was, because there is no other window that does. */
+    private fun logged(app: App, action: GymViewModel.() -> Unit) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val set = withTimeoutOrNull(6000) {
+                    app.gym.awaitRestored()
+                    app.gym.data.first { it.loaded }
+                    val before = app.dao.allSets().maxOfOrNull { it.id } ?: 0
+                    app.gym.action()
+                    app.gym.data.map { d -> d.sets.maxByOrNull { it.id } }.first { it != null && it.id > before }
+                }
+                val e = set?.let { app.gym.data.value.exerciseById[it.exerciseId] }
+                Toast.makeText(app, if (set == null || e == null) "Nothing was logged" else "Logged ${e.name} ${set.describe(e.kind)}", Toast.LENGTH_SHORT).show()
+                Widgets.drawAll(app)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as App
         when (intent.action) {
@@ -274,6 +301,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 gym(app) { restOver() }
             }
             Alarms.SAME -> gym(app) { logSame() }
+            Alarms.LOG_SAME -> logged(app) { logSame() }
+            Alarms.LOG_AGAIN -> logged(app) { logAgain(null) }
             Alarms.EXTEND -> gym(app) { extendRest() }
             Alarms.SKIP -> gym(app) { skipRest() }
             Alarms.UNDO -> gym(app) { undo() }
