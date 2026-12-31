@@ -534,10 +534,15 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         restored.await()
         closeForgottenSessions()
         if (dao.openSessions().isEmpty() && ui.value.exerciseId != null) {
-            stopRest()
+            // A rest after a set from a widget goes on.
+            val resting = (ui.value.restEndsAt ?: 0) > System.currentTimeMillis()
+            if (!resting) stopRest()
             // What was logged together a moment ago can still be undone together.
             val recent = dao.allSets().filter { it.createdAt > System.currentTimeMillis() - WorkoutLog.GAP }.map { it.id }.toSet()
-            ui.update { u -> WorkoutUi(batches = u.batches.filter { it.all(recent::contains) }) }
+            ui.update { u ->
+                val fresh = WorkoutUi(batches = u.batches.filter { it.all(recent::contains) })
+                if (resting) fresh.copy(exerciseId = u.exerciseId, restEndsAt = u.restEndsAt, restTotal = u.restTotal) else fresh
+            }
         }
     }
 

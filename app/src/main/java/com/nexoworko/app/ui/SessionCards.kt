@@ -150,7 +150,7 @@ private fun ExerciseCard(vm: GymViewModel, data: GymData, e: Exercise?, sets: Li
         }
         if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
             val before = remember(data, sets.first().sessionId) { e?.let { data.lastTime(it, sets.first().sessionId) }.orEmpty() }
-            if (before.isNotEmpty()) Text("Last time: $before", Modifier.padding(bottom = 4.dp), fontSize = 15.sp, lineHeight = 19.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (before.isNotEmpty()) Text("Last time: ${before.replace(" · ", "\u00A0·\u00A0").replace(Regex("(\\d) (?=[a-z])"), "$1\u00A0")}", Modifier.padding(bottom = 4.dp), fontSize = 15.sp, lineHeight = 19.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             var working = 0
             sets.forEachIndexed { i, s ->
                 val title = if (s.warmup) "Warm-up" else "Set ${++working}"
