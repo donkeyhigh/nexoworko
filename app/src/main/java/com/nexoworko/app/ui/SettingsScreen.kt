@@ -158,6 +158,7 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
 private fun ColumnScope.WorkoutPage(vm: GymViewModel, s: Settings, onKit: () -> Unit) {
     BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), sub = "what you have, and how heavy")
     Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
+    if (s.restSeconds > 0) ToggleTile("Rest after every set", s.restAnywhere, { on -> vm.changeSettings { it.copy(restAnywhere = on) } }, sub = if (s.restAnywhere) "Also what you log without starting a workout" else "Only in a started workout")
     Panel { SmallStepper(Units.shown(s.barWeight).trim(), "${Units.weight.label} barbell", { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, false, 2.5, 5.0)) } }, { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, true, 2.5, 5.0).coerceAtMost(50.0)) } }) }
     ToggleTile("Stay on the lock screen", s.overLock, { on -> vm.changeSettings { it.copy(overLock = on) } }, sub = "The big buttons without unlocking, while you train")
     ToggleTile("Celebrate records", s.celebrate, { on -> vm.changeSettings { it.copy(celebrate = on) } })

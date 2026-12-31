@@ -471,15 +471,16 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             // Pick the plan up again after Android has closed the app mid-workout.
             d.active?.let { s -> ui.update { it.copy(plan = d.week.firstOrNull { w -> w.session == s.name }?.plan() ?: d.plans.firstOrNull { p -> p.name == s.name }?.let(d::fitted)) } }
             d.active?.let { s -> d.setsBySession[s.id]?.lastOrNull()?.let { select(it.exerciseId) } }
+            app.prefs.rest?.let { (end, total) -> ui.update { it.copy(restEndsAt = end, restTotal = total) } }
             restored.complete(kotlin.Unit)
             retryNotes()
         }
     }
 
     init {
-        // A set logged from a widget, the lock screen or the app shows up on the widgets right away. Quick changes are drawn once.
+        // A set logged from a widget, the lock screen or the app shows up on the widgets right away, and so does a rest. Quick changes are drawn once.
         viewModelScope.launch {
-            data.filter { it.loaded }.map { Triple(it.sessions, it.sets, it.favourites) }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
+            combine(data.filter { it.loaded }, ui.map { it.restEndsAt }.distinctUntilChanged()) { d, rest -> listOf(d.sessions, d.sets, d.favourites, rest) }.distinctUntilChanged().drop(1).collectLatest { delay(400); app.refreshWidgets() }
         }
     }
 
@@ -1278,8 +1279,13 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             feedback("✓ $summary$planned", speak = true, spoken = spoken(last, e, parsed.size), line = line(Moment.SET))
         }
-        if (quiet) backupSoon()
-        if (ticked || quiet) return
+        if (quiet) {
+            backupSoon()
+            // One rest for all that was said, and none after what was done at another time.
+            if (settings.value.restAnywhere && at == null && restFollows(last, e.kind)) startRest(restFor(e.id))
+            return
+        }
+        if (ticked) return
         val pair = d.superset
         val partner = d.partner(e.id)
         if (partner != null && !last.warmup) {
@@ -1290,8 +1296,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             feedback("$done · now ${partner.name}" + if (pain.isEmpty()) "" else ". $pain", problem = pain.isNotEmpty(), shown = line)
             // Straight on to the second exercise; rest when both are done.
             if (e.id == pair.first()) { stopRest(); startHandsFree(afterSignal = true) } else startRest(pair.maxOf(::restFor))
-        } else if (e.kind != Kind.CARDIO && !last.warmup) startRest(restFor(e.id))
+        } else if (restFollows(last, e.kind)) startRest(restFor(e.id))
     }
+
+    private fun restFollows(s: ParsedSet, kind: Kind) = kind != Kind.CARDIO && !s.warmup
 
     private fun spoken(s: ParsedSet, e: Exercise, count: Int): String = when (e.kind) {
         Kind.CARDIO, Kind.TIMED -> "${e.name} logged"
@@ -1327,6 +1335,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (seconds <= 0) return
         endHandsFree()
         val end = System.currentTimeMillis() + seconds * 1000L
+        app.prefs.rest = end to seconds
         ui.update { it.copy(restEndsAt = end, restTotal = seconds) }
         Alarms.startRest(app, end)
     }
@@ -1337,6 +1346,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopRest() {
+        app.prefs.rest = null
         ui.update { it.copy(restEndsAt = null) }
         Alarms.cancelRest(app)
     }
@@ -1369,6 +1379,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private fun startHandsFree(afterSignal: Boolean) {
         val s = settings.value
         val allowed = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        // The start screen and the widgets only listen when asked to.
+        if (atLog || data.value.active == null) return
         if (!s.handsFree || !allowed || !app.visible || ui.value.phase != VoicePhase.IDLE) return
         handsFreeUntil = System.currentTimeMillis() + HANDS_FREE_MS
         ui.update { it.copy(handsFree = true, message = "Do your set, then say it", problem = false, heard = "") }

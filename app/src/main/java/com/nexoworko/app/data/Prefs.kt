@@ -36,6 +36,8 @@ data class Settings(
     val weightUnit: WeightUnit = WeightUnit.KG,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val restSeconds: Int = 90,
+    /** Rest after a set that is logged without a started workout too, from the start screen or a widget. */
+    val restAnywhere: Boolean = true,
     val barWeight: Double = 20.0,
     /** Only what can be done with the equipment under My equipment. */
     val onlyMine: Boolean = false,
@@ -90,6 +92,11 @@ class Prefs(context: Context) {
         get() = p.getLong("fastTold", 0)
         set(value) { p.edit().putLong("fastTold", value).apply() }
 
+    /** When the running rest ends and how many seconds it is in all. The widgets count down to it, also after Android has closed the app. */
+    var rest: Pair<Long, Int>?
+        get() = p.getLong("restEndsAt", 0).takeIf { it > System.currentTimeMillis() }?.let { it to p.getInt("restTotal", 0) }
+        set(value) { p.edit().putLong("restEndsAt", value?.first ?: 0).putInt("restTotal", value?.second ?: 0).apply() }
+
     private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
 
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
@@ -108,6 +115,7 @@ class Prefs(context: Context) {
             weightUnit = enum("weightUnit", d.weightUnit),
             distanceUnit = enum("distanceUnit", d.distanceUnit),
             restSeconds = p.getInt("restSeconds", d.restSeconds),
+            restAnywhere = p.getBoolean("restAnywhere", d.restAnywhere),
             barWeight = p.getFloat("barWeight", d.barWeight.toFloat()).toDouble(),
             onlyMine = p.getBoolean("onlyMine", d.onlyMine),
             celebrate = p.getBoolean("celebrate", d.celebrate),
@@ -144,6 +152,7 @@ class Prefs(context: Context) {
             .putString("weightUnit", s.weightUnit.name)
             .putString("distanceUnit", s.distanceUnit.name)
             .putInt("restSeconds", s.restSeconds)
+            .putBoolean("restAnywhere", s.restAnywhere)
             .putFloat("barWeight", s.barWeight.toFloat())
             .putBoolean("onlyMine", s.onlyMine)
             .putBoolean("celebrate", s.celebrate)

@@ -71,6 +71,7 @@ fun LogPanel(vm: GymViewModel, data: GymData, ui: WorkoutUi, folding: Folding, o
         var remark by remember(ui.line) { mutableStateOf(ui.line.isNotEmpty()) }
         LaunchedEffect(ui.line) { delay(8000); remark = false }
         SayButton(ui, if (remark) ui.line else "", onMic)
+        RestBar(ui, vm, data, data.exerciseById[ui.exerciseId])
         val draft = ui.draft
         // The bar at the bottom says what was logged, with a way back. It stays away while a workout runs.
         val answer = ui.copy(line = "", message = if (data.active == null && ui.message.startsWith("✓")) "" else ui.message)

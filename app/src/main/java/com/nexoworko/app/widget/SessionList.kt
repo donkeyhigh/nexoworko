@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
@@ -16,11 +17,13 @@ import android.widget.RemoteViewsService
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
+import com.nexoworko.app.App
 import com.nexoworko.app.R
 import com.nexoworko.app.data.Kind
 import com.nexoworko.app.data.SetType
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.toDate
+import com.nexoworko.app.notify.Alarms
 import com.nexoworko.app.ui.Folding
 import com.nexoworko.app.ui.next
 import com.nexoworko.app.ui.pretty
@@ -176,6 +179,14 @@ object SessionList {
             button(R.id.widget_say, WidgetBlock.TALK)
             root.setViewVisibility(R.id.widget_same, if (both) View.VISIBLE else View.GONE)
             button(R.id.widget_same, WidgetBlock.SAME)
+        }
+        val rest = (c.applicationContext as App).prefs.rest
+        root.setViewVisibility(R.id.widget_rest, if (rest == null) View.GONE else View.VISIBLE)
+        if (rest != null) {
+            root.setChronometerCountDown(R.id.widget_clock, true)
+            root.setChronometer(R.id.widget_clock, SystemClock.elapsedRealtime() + rest.first - System.currentTimeMillis(), null, true)
+            root.setOnClickPendingIntent(R.id.widget_rest_more, Alarms.more(c))
+            root.setOnClickPendingIntent(R.id.widget_rest_skip, Alarms.skip(c))
         }
         // Android fills in what was tapped, so this one has to be mutable. It names a window no other app can open.
         root.setPendingIntentTemplate(R.id.widget_scroll, PendingIntent.getActivity(

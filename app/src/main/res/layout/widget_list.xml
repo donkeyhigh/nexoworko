@@ -55,6 +55,7 @@
             android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
+    <include layout="@layout/widget_list_rest" />
     <ListView
         android:id="@id/widget_scroll"
         android:layout_width="match_parent"

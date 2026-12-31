@@ -105,6 +105,10 @@ object Alarms {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(c, action))
     }
 
+    /** For the buttons under the countdown on a widget. */
+    fun more(c: Context) = intent(c, EXTEND)
+    fun skip(c: Context) = intent(c, SKIP)
+
     fun startRest(c: Context, at: Long) {
         NotificationManagerCompat.from(c).cancel(REST.hashCode())
         set(c, at, REST)
@@ -260,7 +264,7 @@ data class Notice(val title: String, val text: String, val restEndsAt: Long?, va
 
 class AlarmReceiver : BroadcastReceiver() {
     /** Android may have closed the app in the meantime, so wait until the workout is picked up again. */
-    private fun gym(app: App, action: GymViewModel.() -> Unit) {
+    private fun gym(app: App, action: suspend GymViewModel.() -> Unit) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
             try {
@@ -296,7 +300,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val app = context.applicationContext as App
         when (intent.action) {
             // A banner would cover the top buttons, so the open app only vibrates.
-            Alarms.REST -> if (app.visible) app.sfx.restOver() else {
+            // The countdown on the screen goes first. This is for when another page is open.
+            Alarms.REST -> if (app.visible) { app.sfx.restOver(); gym(app) { delay(1500); restOver() } } else {
                 if (app.prefs.settings.value.let { it.notifications && it.restNotice }) Alarms.notify(context, Alarms.REST, "Rest is over", app.prefs.settings.value.persona.line(Moment.NEXT).ifEmpty { "Next set. You've got this." })
                 gym(app) { restOver() }
             }

@@ -26,4 +26,8 @@
     <item name="widget_myo_chip" type="id" />
     <item name="widget_back" type="id" />
     <item name="widget_forward" type="id" />
+    <item name="widget_rest" type="id" />
+    <item name="widget_clock" type="id" />
+    <item name="widget_rest_more" type="id" />
+    <item name="widget_rest_skip" type="id" />
 </resources>

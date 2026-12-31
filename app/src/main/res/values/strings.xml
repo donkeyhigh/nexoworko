@@ -17,6 +17,9 @@
     <string name="widget_list_quick">List + Quick log</string>
     <string name="widget_list_quick_about">Talk, repeat or pick a favorite, with the session list below</string>
     <string name="widget_session">This session</string>
+    <string name="widget_rest">Rest</string>
+    <string name="widget_rest_more">+30</string>
+    <string name="widget_rest_skip">SKIP</string>
     <string name="widget_minimize">Minimize All</string>
     <string name="widget_expand">Expand All</string>
     <string name="widget_edit">Edit</string>

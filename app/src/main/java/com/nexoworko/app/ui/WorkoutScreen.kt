@@ -435,8 +435,9 @@ fun MicButton(ui: WorkoutUi, onMic: () -> Unit, modifier: Modifier = Modifier, i
     }
 }
 
+/** The countdown with its buttons. Nothing when there is no rest. */
 @Composable
-private fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: Exercise?) {
+internal fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: Exercise?) {
     var changing by remember { mutableStateOf(false) }
     if (changing && exercise != null) RestDialog(vm, data, exercise) { changing = false }
     val end = ui.restEndsAt ?: return
