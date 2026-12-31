@@ -29,6 +29,23 @@ fun SetEntry.describe(kind: Kind): String = when (kind) {
     Kind.WEIGHT -> "${Units.mass(weightKg)} × $reps"
 }
 
+/** The working sets of a session in short: "80 kg · 8, 8, 7". A new weight starts anew after a slash. */
+fun List<SetEntry>.short(kind: Kind): String {
+    val sets = filter { !it.warmup }
+    if (kind == Kind.CARDIO) return sets.joinToString(" / ") { it.describe(kind) }
+    val groups = mutableListOf<MutableList<SetEntry>>()
+    for (s in sets) if (groups.lastOrNull()?.last()?.weightKg == s.weightKg) groups.last() += s else groups += mutableListOf(s)
+    return groups.joinToString(" / ") { g ->
+        val kg = g.first().weightKg
+        val done = g.joinToString(", ") { if (kind == Kind.TIMED) formatSeconds(it.seconds) else "${it.reps}" }
+        when {
+            kg > 0 -> "${if (kind == Kind.BODYWEIGHT) "+" else ""}${Units.mass(kg)} · $done"
+            kind == Kind.TIMED -> done
+            else -> "$done reps"
+        }
+    }
+}
+
 enum class PrType(val headline: String, val big: Boolean) {
     WEIGHT("HEAVIEST EVER", true),
     ONE_RM("STRONGEST EVER", true),

@@ -71,6 +71,7 @@ import com.nexoworko.app.data.Target
 import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.data.VoiceNote
 import com.nexoworko.app.data.describe
+import com.nexoworko.app.data.short
 import com.nexoworko.app.data.formatSeconds
 import com.nexoworko.app.data.toDate
 import com.nexoworko.app.data.trim
@@ -309,6 +310,11 @@ data class GymData(
 
     fun factor(id: String) = exerciseById[id]?.loadFactor ?: 1
     fun history(e: Exercise): List<SessionSummary> = Stats.history(e, setsByExercise[e.id].orEmpty(), sessionById)
+    /** What was done of [e] in the session before [sessionId], or empty the first time. */
+    fun lastTime(e: Exercise, sessionId: Long): String {
+        val now = sessionById[sessionId]?.startedAt ?: return ""
+        return history(e).firstOrNull { it.sessionId != sessionId && it.date < now && it.sets.any { s -> !s.warmup } }?.sets?.short(e.kind).orEmpty()
+    }
     fun volume(sets: List<SetEntry>) = sets.filter { !it.warmup }.sumOf { it.weightKg * it.reps * factor(it.exerciseId) }
 
     /** Follows last time's sets one by one until today differs from them, then repeats today's latest. */
