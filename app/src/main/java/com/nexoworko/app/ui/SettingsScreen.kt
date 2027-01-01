@@ -163,7 +163,11 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices" + if (ai) " AI voices" else " on this phone")
     }
 
-    if (s.speak) BigButton("HEAR COACH", vm::hearCoach, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "always the same, dark and dry")
+    if (s.speak) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val voices = vm.voiceChoices(Persona.COACH, s.aiVoice && vm.hasGeminiKey())
+        BigButton("HEAR COACH", { vm.hearCoach() }, Modifier.weight(1f), height = 64.dp, fontSize = 17.sp, sub = "calm and dry")
+        if (voices > 1) BigButton("CHANGE", { vm.hearCoach((s.coachTurn + 1) % voices) }, Modifier.weight(1f), height = 64.dp, fontSize = 17.sp, sub = "coach ${s.coachTurn.mod(voices) + 1} of $voices")
+    }
 
     Heading("Voice language")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

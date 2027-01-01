@@ -97,9 +97,17 @@ class HonestTest {
     }
 
     @Test fun `the coach sounds like nobody else`() {
-        assertTrue(Persona.choices.all { it.pitch > Persona.COACH.pitch })
-        assertTrue("deep" in AiSpeech.tone(Persona.COACH)); assertEquals(1, AiSpeech.voices(Persona.COACH).size)
+        // Lowered further than this, a voice sounds like a machine.
+        for (p in listOf(Persona.COACH, Persona.BLUNT, Persona.RUDE)) assertTrue(p.pitch in 0.9f..1f && p.rate in 0.95f..1.05f)
+        assertTrue("deep" in AiSpeech.tone(Persona.COACH)); assertEquals(4, AiSpeech.voices(Persona.COACH).distinct().size)
         assertFalse(Persona.COACH.chatty)
+    }
+
+    @Test fun `a remark that sounds good goes before the others`() {
+        val wanted = Persona.RUDE.lines(Moment.SET).ifEmpty { Honest.lines(Persona.RUDE, Moment.SET, false)!!.hard }.last()
+        for (i in 1..30) assertEquals(wanted, Persona.RUDE.line(Moment.SET) { it == wanted })
+        assertEquals("Even my hair is impressed.", Persona.LIFEGUARD.line(Moment.SET) { it == "Even my hair is impressed." })
+        assertTrue(Persona.RUDE.line(Moment.SET) { false }.isNotEmpty())
     }
 
     @Test fun `the AI is told where the jokes stop`() {

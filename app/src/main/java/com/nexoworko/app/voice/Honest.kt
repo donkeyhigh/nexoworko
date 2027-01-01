@@ -37,11 +37,12 @@ object Honest {
         else -> null
     }
 
-    fun pick(l: Lines, m: Moment, f: Facts, norwegian: Boolean, before: String, random: Random): String {
+    fun pick(l: Lines, m: Moment, f: Facts, norwegian: Boolean, before: String, random: Random, fits: (String) -> Boolean = { true }): String {
         val soft = random.nextInt(4) < if (m == Moment.RECORD) 2 else 1
         val first = if (soft) l.kind else l.hard
         fun List<String>.known() = mapNotNull { f.fill(it, norwegian) }.filter { it != before }
-        return first.known().ifEmpty { (l.hard + l.kind).known() }.randomOrNull(random).orEmpty()
+        val all = (l.hard + l.kind).known()
+        return first.known().filter(fits).ifEmpty { all.filter(fits) }.ifEmpty { first.known() }.ifEmpty { all }.randomOrNull(random).orEmpty()
     }
 
     private val words = Regex("[æøå]|\\b(og|ikke|du|deg|din|ditt|dine|jeg|meg|er|var|det|den|på|til|av|en|et|ei|nok|igjen|faen|jævla|helvete|kilo|økt|sett|stanga|hvile|ferdig|bra|som|med|ble|har|kan|skal|vil|hva|her|ut|opp|ned)\\b", RegexOption.IGNORE_CASE)

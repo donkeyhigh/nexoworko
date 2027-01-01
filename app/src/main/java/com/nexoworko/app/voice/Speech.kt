@@ -14,6 +14,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.nexoworko.app.ai.AiSpeech
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -132,13 +133,19 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
         tts.setAudioAttributes(attributes)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
-            override fun onDone(id: String?) { if (id == LAST) audio.abandonAudioFocusRequest(focus) }
-            override fun onStop(id: String?, interrupted: Boolean) { audio.abandonAudioFocusRequest(focus) }
+            override fun onDone(id: String?) { end(id) }
+            override fun onStop(id: String?, interrupted: Boolean) { end(id) }
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { audio.abandonAudioFocusRequest(focus) }
+            override fun onError(id: String?) { end(id) }
         })
         ready = true
     }
+
+    @Volatile private var last = ""
+    private var count = 0
+
+    /** While a job runs, it holds the music down itself. A late word about an older sentence changes nothing. */
+    private fun end(id: String?) { if (id == last) ended?.complete(Unit) ?: audio.abandonAudioFocusRequest(focus) }
 
     private var dressed: Triple<Persona, Int, Boolean>? = null
 
@@ -166,6 +173,7 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
     }
 
     private var job: Job? = null
+    @Volatile private var ended: CompletableDeferred<Unit>? = null
     private var player: MediaPlayer? = null
 
     /**
@@ -174,20 +182,36 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
      */
     fun say(parts: List<String>, persona: Persona, turn: Int, useAi: Boolean, plain: Boolean = false, patienceMs: Long = 4_000) {
         stop()
-        val voice = AiSpeech.voices(persona).let { it[turn.mod(it.size)] }
+        val voice = voice(persona, turn)
         val tone = if (plain) "" else AiSpeech.tone(persona)
-        if (!useAi || !ai.ready && parts.any { ai.stored(it, voice, tone) == null }) return sayOnPhone(parts, persona, turn)
+        if (!useAi || parts.none { ai.within(it, voice, tone) }) { sayOnPhone(parts, persona, turn); return }
         job = scope.launch {
             // Goes on after the wait, so the sentence is there the next time.
-            val files = scope.async { parts.map { async { ai.fetch(it, voice, tone) } }.awaitAll() }
-            val got = withTimeoutOrNull(patienceMs) { files.await() }
-            var played = 0
-            if (got != null && got.all { it != null }) {
-                audio.requestAudioFocus(focus)
-                try { for (f in got) { if (!play(f!!)) break; played++ } } finally { audio.abandonAudioFocusRequest(focus) }
+            val files = parts.map { scope.async { ai.fetch(it, voice, tone) } }
+            withTimeoutOrNull(patienceMs) { files.awaitAll() }
+            // Each part on its own: a number that is missing does not take the good voice from the remark after it.
+            val got = files.map { if (it.isCompleted) it.await() else null }
+            audio.requestAudioFocus(focus)
+            try {
+                parts.forEachIndexed { i, text -> if (got[i]?.let { play(it) } != true) phone(text, persona, turn) }
+            } finally {
+                audio.abandonAudioFocusRequest(focus)
             }
-            if (played < parts.size) sayOnPhone(parts.drop(played), persona, turn)
         }
+    }
+
+    private fun voice(p: Persona, turn: Int) = AiSpeech.voices(p).let { it[turn.mod(it.size)] }
+
+    /** Whether the AI voice of [p] can read [text] now, so that what sounds good can be said first. */
+    fun natural(text: String, p: Persona, turn: Int) = ai.within(text, voice(p, turn), AiSpeech.tone(p))
+
+    /** Returns when the phone has read [text]. */
+    private suspend fun phone(text: String, persona: Persona, turn: Int) {
+        val end = CompletableDeferred<Unit>()
+        ended = end
+        if (!sayOnPhone(listOf(text), persona, turn)) return
+        // A voice that never reports back must not hold up the rest.
+        withTimeoutOrNull(5_000L + text.length * 150L) { end.await() }
     }
 
     /** False when the file could not be played. */
@@ -208,8 +232,8 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
         }
     }
 
-    private fun sayOnPhone(parts: List<String>, persona: Persona, turn: Int) {
-        if (!ready || parts.isEmpty()) return
+    private fun sayOnPhone(parts: List<String>, persona: Persona, turn: Int): Boolean {
+        if (!ready || parts.isEmpty()) return false
         audio.requestAudioFocus(focus)
         // The numbers are in English, and what comes after them may be Norwegian.
         val runs = mutableListOf<Pair<Boolean, String>>()
@@ -217,14 +241,15 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
             val no = persona.honest && Honest.norwegian(p) && norwegian
             if (runs.lastOrNull()?.first == no) runs += runs.removeAt(runs.lastIndex).let { no to "${it.second} $p" } else runs += no to p
         }
+        last = "nexoworko${++count}"
         runs.forEachIndexed { i, (no, text) ->
             dress(persona, turn, no)
-            tts.speak(text, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (i == runs.lastIndex) LAST else "part")
+            tts.speak(text, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (i == runs.lastIndex) last else "part")
         }
+        return true
     }
 
     private companion object {
-        const val LAST = "nexoworko"
         val BOKMAL: Locale = Locale.forLanguageTag("nb-NO")
         val ENGLISH = setOf("en")
         val NORWEGIAN = setOf("nb", "no")
@@ -235,6 +260,7 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
 
     fun stop() {
         job?.cancel()
+        ended = null
         if (ready) tts.stop()
     }
 

@@ -62,6 +62,25 @@ class AiSpeechTest {
         assertTrue(s.ready)
     }
 
+    @Test fun `without quota only what is kept can be read, and a refusal is not repeated`() {
+        var full = false
+        val s = speech { if (full) 429 to "{}" else if ("rude" in it) 200 to """{"status":"failed","steps":[]}""" else ok }
+        s.get("Kept"); s.get("rude"); val asked = sent.size
+        assertNull(s.get("rude")); assertEquals(asked, sent.size)
+        assertFalse(s.within("rude", "Kore", "soft")); assertTrue(s.within("New", "Kore", "soft"))
+        full = true; s.get("Other")
+        assertTrue(s.within("Kept", "Kore", "soft")); assertFalse(s.within("New", "Kore", "soft"))
+    }
+
+    @Test fun `recordings from the cache are moved and not fetched again`() {
+        val s = speech { ok }
+        val f = s.get()!!
+        val folder = java.io.File(tmp.root, "kept")
+        assertEquals(folder, AiSpeech.kept(folder, tmp.root))
+        assertFalse(f.exists()); assertTrue(java.io.File(folder, f.name).exists())
+        assertEquals(folder, AiSpeech.kept(folder, java.io.File(tmp.root, "none")))
+    }
+
     @Test fun `a second model that works is kept, and clears the way`() {
         val s = speech { if ("flash-lite" in it) 429 to "{}" else ok }
         assertNotNull(s.get())

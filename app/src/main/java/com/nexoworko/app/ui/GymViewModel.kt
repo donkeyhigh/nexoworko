@@ -2017,12 +2017,16 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val s = settings.value
         if (!s.speak || ui.value.phase == VoicePhase.LISTENING) return
         val who = by ?: if (s.persona.honest && (care || parts.any { careful(it) && it != lastLine })) Persona.MAN else s.persona
-        speaker.say(parts.filter(String::isNotBlank), who, if (who == s.persona) s.voiceTurn else 0, s.aiVoice, plain, patienceMs)
+        speaker.say(parts.filter(String::isNotBlank), who, turnOf(who), s.aiVoice, plain, patienceMs)
     }
+
+    private fun turnOf(p: Persona) = settings.value.let { if (p == Persona.COACH) it.coachTurn else if (p == it.persona) it.voiceTurn else 0 }
 
     private var lastLine = ""
     /** What the chosen voice has to say about [m]. Empty for the plain ones. */
-    private fun line(m: Moment, facts: Facts = Facts()) = settings.value.persona.line(m, lastLine, facts = facts, norwegian = inNorwegian).also { lastLine = it }
+    private fun line(m: Moment, facts: Facts = Facts()) = settings.value.let { s ->
+        s.persona.line(m, lastLine, facts = facts, norwegian = inNorwegian) { !s.speak || !s.aiVoice || speaker.natural(it, s.persona, s.voiceTurn) }
+    }.also { lastLine = it }
 
     /** Changes the voice and lets it be heard, unless the sound is off. */
     fun setPersona(p: Persona, turn: Int = 0, /** The user has just said yes to the one for adults. */ agreed: Boolean = false) {
@@ -2035,7 +2039,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     /** Somebody restored the app on another phone with the voice for adults: it asks again there. */
     val asksAgain = app.prefs.asksAgain
     fun askedAgain(yes: Boolean) { app.prefs.asksAgain.value = false; if (yes) setPersona(Persona.RUDE, agreed = true) }
-    fun hearCoach() = say(Persona.COACH.sample(), patienceMs = 12_000, by = Persona.COACH)
+    fun hearCoach(turn: Int = settings.value.coachTurn) {
+        changeSettings { it.copy(coachTurn = turn) }
+        say(Persona.COACH.sample(), patienceMs = 20_000, by = Persona.COACH)
+    }
     /** What stands in the way of the AI voices, if anything. */
     val voiceProblem: StateFlow<String?> = app.speech.problem
 
@@ -2059,7 +2066,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun fromManual(text: String, aloud: Boolean) {
         coach.update { it.copy(turns = (it.turns + CoachTurn(false, text, app = true)).takeLast(40)) }
-        if (aloud) say(text, patienceMs = 10_000, by = Persona.COACH)
+        if (aloud) say(text, patienceMs = 15_000, by = Persona.COACH)
     }
 
     /** Sends [said] to the coach, unless it answers the choice on screen. */
@@ -2161,7 +2168,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
         coachSays(reply.text, reply.exercises)
         if (reply.week != null) coach.update { it.copy(draft = reply.week, asked = Week.choices(reply.week)) }
-        if (aloud) say(reply.text.split(Regex("(?<=[.!?])\\s+")).take(3).joinToString(" "), patienceMs = 10_000, by = Persona.COACH)
+        if (aloud) say(reply.text.split(Regex("(?<=[.!?])\\s+")).take(3).joinToString(" "), patienceMs = 15_000, by = Persona.COACH)
     }
 
     fun retryCoach() {

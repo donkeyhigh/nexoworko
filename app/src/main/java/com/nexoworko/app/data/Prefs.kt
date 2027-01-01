@@ -31,6 +31,8 @@ data class Settings(
     val persona: Persona = Persona.WOMAN,
     /** Which of the phone's suitable voices, counted from the best. */
     val voiceTurn: Int = 0,
+    /** Which of its voices the coach has. */
+    val coachTurn: Int = 0,
     /** Google's AI voices instead of the phone's. */
     val aiVoice: Boolean = false,
     val volumeKeyMic: Boolean = true,
@@ -130,6 +132,7 @@ class Prefs(context: Context) {
             speak = p.getBoolean("speak", d.speak),
             persona = enum("persona", d.persona).let { if (it == Persona.COACH || it == Persona.RUDE && !agreed.exists()) d.persona else it },
             voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
+            coachTurn = p.getInt("coachTurn", d.coachTurn),
             aiVoice = p.getBoolean("aiVoice", d.aiVoice),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
             handsFree = p.getBoolean("handsFree", d.handsFree),
@@ -168,6 +171,7 @@ class Prefs(context: Context) {
             .putBoolean("speak", s.speak)
             .putString("persona", s.persona.name)
             .putInt("voiceTurn", s.voiceTurn)
+            .putInt("coachTurn", s.coachTurn)
             .putBoolean("aiVoice", s.aiVoice)
             .putBoolean("volumeKeyMic", s.volumeKeyMic)
             .putBoolean("handsFree", s.handsFree)

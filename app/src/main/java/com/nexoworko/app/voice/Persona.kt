@@ -35,13 +35,13 @@ enum class Persona(
         "the user's flirty, adoring girlfriend: teasing, proud and encouraging, pet names such as honey and big daddy. Suggestive at most, never explicit",
     ),
     BLUNT(
-        "Brutally honest", "Says it straight, and means the rare praise", false, 0.92f, 1.06f, listOf("tpd", "iol", "iom"),
+        "Brutally honest", "Says it straight, and means the rare praise", false, 1f, 1.04f, listOf("tpd", "iol", "iom"),
         "a brutally honest training partner: short, direct, dry and impatient, no swearing, no flattery, rare praise that is meant",
     ),
-    /** The voice of the coach, whoever else talks. Not to be chosen. */
-    COACH("Coach", "Dark, calm and dry", false, 0.66f, 0.92f, listOf("iom", "tpd", "iol")),
+    /** The voice of the coach, whoever else talks. Not to be chosen. Only a little lower than the phone's own: more than that sounds like a machine. */
+    COACH("Coach", "Dark, calm and dry", false, 0.9f, 0.97f, listOf("iom", "tpd", "iol")),
     RUDE(
-        "Brutal honesty 18+", "Grumpy, and takes your success personally", false, 0.8f, 0.98f, listOf("iol", "tpd", "iom"),
+        "Brutal honesty 18+", "Grumpy, and takes your success personally", false, 0.96f, 1f, listOf("iol", "tpd", "iom"),
         "a foul-mouthed, sulking old grump who takes every success of the user as a personal insult, for an adult who asked for it: strong swearing in most sentences, childish and inventive insults, " +
             "crude jokes in passing, and now and then some praise that slips out against their will",
     );
@@ -53,10 +53,10 @@ enum class Persona(
 
     val chatty get() = style.isNotEmpty()
 
-    /** Something to say, or nothing for the plain ones. Not the same twice in a row. */
-    fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), norwegian: Boolean = false): String {
-        Honest.lines(this, m, norwegian)?.let { return Honest.pick(it, m, facts, norwegian, before, random) }
-        return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.random(random) }
+    /** Something to say, or nothing for the plain ones. Not the same twice in a row. Those that [fits] go first. */
+    fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), norwegian: Boolean = false, fits: (String) -> Boolean = { true }): String {
+        Honest.lines(this, m, norwegian)?.let { return Honest.pick(it, m, facts, norwegian, before, random, fits) }
+        return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
     }
 
     fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty()

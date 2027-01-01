@@ -29,6 +29,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Sentences read by Google's AI voices. Each one is kept in [folder], so it is only fetched once. */
@@ -45,11 +46,13 @@ class AiSpeech(
     @Volatile private var pausedUntil = 0L
     @Volatile private var works: String? = null
     private val few = Semaphore(2)
+    /** What Google would not read, so it is not asked for again and again. */
+    private val refused: MutableSet<File> = ConcurrentHashMap.newKeySet()
 
     val ready get() = key() != null && now() >= pausedUntil
 
     /** Forgets earlier failures, for a new key or a new try. */
-    fun reset() { pausedUntil = 0; works = null; problem.value = null }
+    fun reset() { pausedUntil = 0; works = null; problem.value = null; refused.clear() }
 
     private fun file(text: String, voice: String, tone: String): File {
         val hash = MessageDigest.getInstance("SHA-256").digest("$voice|$tone|$text".toByteArray())
@@ -57,6 +60,9 @@ class AiSpeech(
     }
 
     fun stored(text: String, voice: String, tone: String): File? = file(text, voice, tone).takeIf { it.exists() }
+
+    /** Whether [text] is on the phone already, or may be fetched now. */
+    fun within(text: String, voice: String, tone: String) = file(text, voice, tone).let { it.exists() || ready && it !in refused }
 
     /** The spoken [text] as a sound file, or null when it could not be had. */
     suspend fun fetch(text: String, voice: String, tone: String): File? = withContext(Dispatchers.IO) {
@@ -66,7 +72,7 @@ class AiSpeech(
                 file.setLastModified(now())
                 return@withPermit file
             }
-            if (!ready) return@withPermit null
+            if (!ready || file in refused) return@withPermit null
             val sound = ask(text, voice, tone) ?: return@withPermit null
             try {
                 folder.mkdirs()
@@ -96,7 +102,7 @@ class AiSpeech(
                 when {
                     code in 200..299 -> {
                         // No sound usually means that Google did not like the words. Another sentence may be fine.
-                        val sound = sound(answer) ?: return null
+                        val sound = sound(answer) ?: return null.also { refused += file(text, voice, tone); problem.value = "Google would not read one of the sentences" }
                         works = model
                         problem.value = null
                         pausedUntil = 0
@@ -123,7 +129,15 @@ class AiSpeech(
 
     companion object {
         private const val URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-        private const val MAX_BYTES = 60_000_000L
+        private const val MAX_BYTES = 100_000_000L
+
+        /** [folder], with what is in [old] moved there. Android empties a cache as it likes, and then every sentence costs quota again. */
+        fun kept(folder: File, old: File): File {
+            folder.mkdirs()
+            old.listFiles { f -> f.name.endsWith(".wav") }.orEmpty().forEach { it.renameTo(File(folder, it.name)) }
+            return folder
+        }
+
         /** The quick and cheap one goes first. */
         val MODELS = listOf("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")
 
@@ -174,9 +188,9 @@ class AiSpeech(
             Persona.BOXER -> listOf("Algenib", "Fenrir", "Alnilam")
             Persona.MARIACHI -> listOf("Algieba", "Enceladus", "Umbriel")
             Persona.GIRLFRIEND -> listOf("Achernar", "Sulafat", "Despina")
-            Persona.BLUNT -> listOf("Orus", "Alnilam", "Schedar")
-            Persona.RUDE -> listOf("Rasalgethi", "Algenib", "Fenrir")
-            Persona.COACH -> listOf("Schedar")
+            Persona.BLUNT -> listOf("Zubenelgenubi", "Orus", "Alnilam")
+            Persona.RUDE -> listOf("Algenib", "Umbriel", "Rasalgethi")
+            Persona.COACH -> listOf("Sadaltager", "Charon", "Alnilam", "Schedar")
         }
 
         /** How [p] talks. Google advises to keep it short. */
@@ -186,9 +200,9 @@ class AiSpeech(
             Persona.BOXER -> "gruff, warm, slow and heartfelt"
             Persona.MARIACHI -> "low, slow, smouldering and dramatic"
             Persona.GIRLFRIEND -> "soft, flirty, teasing and warm"
-            Persona.BLUNT -> "blunt, dry, impatient and direct"
-            Persona.RUDE -> "grumpy, offended, sarcastic and exasperated"
-            Persona.COACH -> "very deep, calm, precise, dry and deadpan"
+            Persona.BLUNT -> "casual, direct and a little impatient"
+            Persona.RUDE -> "grumpy, sarcastic and lively"
+            Persona.COACH -> "deep, warm, relaxed and dryly amused"
         }
     }
 }
