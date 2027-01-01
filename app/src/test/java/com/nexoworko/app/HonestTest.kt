@@ -21,7 +21,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 class HonestTest {
-    private val both = listOf(Persona.BLUNT, Persona.RUDE)
+    private val both = listOf(Persona.RUDE)
     private val swearing = Regex("fuck|shit|\\bass\\b|asshole|bastard|\\bhell\\b|goddamn|prick|\\bpiss|dick|\\bcrap", RegexOption.IGNORE_CASE)
     private fun all(p: Persona) = Moment.entries.flatMap { m -> Honest.lines(p, m)!!.let { it.hard + it.kind } } + Topic.entries.flatMap { Honest.talk(p, it).orEmpty() }
 
@@ -37,7 +37,7 @@ class HonestTest {
 
     @Test fun `only the one for adults swears, and it does so most of the time`() {
         run {
-            all(Persona.BLUNT).forEach { assertFalse(it, swearing.containsMatchIn(it)) }
+
             all(Persona.RUDE).let { l -> val n = l.count(swearing::containsMatchIn); assertTrue("$n of ${l.size}: ${l.filterNot(swearing::containsMatchIn)}", n >= l.size * 0.75) }
         }
         (Persona.choices - Persona.RUDE).forEach { p -> Moment.entries.forEach { m -> p.lines(m).forEach { assertFalse(it, swearing.containsMatchIn(it)) } } }
@@ -95,7 +95,7 @@ class HonestTest {
 
     @Test fun `the coach sounds like nobody else`() {
         // Lowered further than this, a voice sounds like a machine.
-        for (p in listOf(Persona.COACH, Persona.BLUNT, Persona.RUDE)) assertTrue(p.pitch in 0.9f..1f && p.rate in 0.95f..1.05f)
+        for (p in listOf(Persona.COACH, Persona.RUDE)) assertTrue(p.pitch in 0.9f..1f && p.rate in 0.95f..1.05f)
         assertTrue("deep" in AiSpeech.tone(Persona.COACH)); assertEquals(3, AiSpeech.voices(Persona.COACH).distinct().size)
         assertFalse(Persona.COACH.chatty)
     }

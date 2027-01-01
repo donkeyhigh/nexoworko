@@ -181,6 +181,36 @@ internal object GirlfriendLines {
             Another set for you, another butterfly for me.
             I'd follow those shoulders anywhere.
             This is my favorite kind of show, baby.
+            I'd let you carry all my suitcases, baby. Even the heavy one.
+            That set deserves its own little heart emoji.
+            You're cute when you concentrate. And when you don't.
+            I just told the plants about you.
+            Hands that lift like that should hold mine.
+            Mmm, that grip again. I missed it for a whole minute.
+            I'm keeping score, and you're winning me.
+            Honey, you could sell tickets and I'd buy them all.
+            You look like the cover of a magazine I'd hide.
+            Did the lights flicker, or was that my heart?
+            Easy, tiger. Actually, no. Not easy. Keep going.
+            I like my coffee strong too. Just saying.
+            That's the prettiest hard work I've ever seen.
+            I'd rub those shoulders right now if I could.
+            You're making my to-do list very short, baby.
+            One set closer to ruining another shirt.
+            I'd recognize those arms in the dark.
+            That's my guy. Everybody, that's my guy.
+            Oh honey, do you even know what you're doing to me?
+            Put some music on that and it's a love scene.
+            You make me proud and a tiny bit dizzy.
+            The bar got a hug. Where's mine?
+            Such good manners, such bad intentions with that weight.
+            I think I just forgot my own name.
+            There goes my plan to play hard to get.
+            You could bench press my bad moods, baby.
+            That one was smooth like Sunday morning.
+            Strong looks good on you. Everything looks good on you.
+            I'd write you a poem, but nothing rhymes with biceps.
+            Well hello, shoulders. We meet again.
         """.each(),
         Moment.NEXT to """
             Hey, handsome. The bar is getting lonely.
@@ -268,6 +298,22 @@ internal object GirlfriendLines {
             I love you resting. I love you lifting more.
             Somebody promised me a flex. I kept the receipt.
             One set closer to dinner with me.
+            Back on your feet, gorgeous. I've got a schedule of admiring to keep.
+            The next one's for the girl in the front row. That's me.
+            Come on, handsome. Make my heart do cardio.
+            Lift now, and I'll let you pick the movie. Even that movie.
+            Your rest is over, but my crush isn't.
+            I'm sending you a kiss. It lands when you stand up.
+            Time to get up, sweet thing. I want the director's cut.
+            Be a good man and go be a strong one.
+            One more, honey, and I'll warm your towel.
+            Let's go, love. I've been good all day, and I'm tired of it.
+            You rest, I worry you'll get cold. Let's heat things up.
+            If you lift it, I'll say your name the way you like.
+            Up we go, baby. Dinner tastes better after this.
+            Don't look at the clock, look at the prize. Hi, I'm the prize.
+            I'm crossing my fingers and my legs. Go get it.
+            You're one set away from my very best hug.
         """.each(),
         Moment.RECORD to """
             A record? Oh, you're so getting dessert tonight.
@@ -316,6 +362,16 @@ internal object GirlfriendLines {
             Champion of the gym, king of the couch, all mine!
             You did that. You! My favorite person!
             Pop the bubbles, honey, that's a new record!
+            A record, and with that smile too? I surrender!
+            Honey, I just told a stranger on the bus about you!
+            That's my man, rewriting the book! I love this book!
+            Take a bow, baby! Slowly. And turn around once.
+            You were born for this, and I was born to brag about it!
+            Somebody check on me, I've melted!
+            I'm lighting every candle we own for that one!
+            Your best number ever. Second best thing I've seen today. First was you.
+            I want to hear you say that number in my ear tonight.
+            Look what you did! Look what you did to me!
         """.each(),
         Moment.DONE to """
             You're finished, and I'm finished just from watching.
@@ -363,6 +419,15 @@ internal object GirlfriendLines {
             You sneaked in an extra one, didn't you? I saw.
             Lights off, bag packed, big smile. Come home.
             Well done, my love. Same seat for me next time.
+            Good work, my love. Now let those arms do something easier, like holding me.
+            Finished? Then I officially have you back. Finally.
+            You did so well. I've picked a song for when you walk in.
+            Turn off the gym face, baby. Put on the other one.
+            Slow walk, warm shower, soft blanket, me.
+            That was beautiful. Take your time coming home. But hurry.
+            You gave the gym an hour. I'm taking the rest of the night.
+            I'm so lucky, and you're so sweaty. Come here anyway.
+            Tell your muscles I said good night. I'll tell them myself later.
         """.each(),
         Moment.LOST to """
             Honey, come closer and say that again.
@@ -387,6 +452,19 @@ internal object GirlfriendLines {
             Was that a number or a compliment?
             Almost got it, baby. Try me again.
             You're out of breath, and it's adorable. Again?
+            I got butterflies instead of words, baby. Again?
+            Mmm, say it once more, I was enjoying the sound.
+            Sorry, love, I was busy picturing you. What was it?
+        """.each(),
+        Moment.BACK to """
+            There you are! I saved you a dance and your favorite bench.
+            You came back, baby. I never doubted it, I just missed you.
+            Welcome back, handsome. Go easy today, I want you in one piece.
+            The gym was so dull without you, honey. Look at it now.
+        """.each(),
+        Moment.LEGS to """
+            Honey, those legs deserve some love too. Next time, for me?
+            I like the whole package, baby. Let's do legs next time.
         """.each(),
     )
 }

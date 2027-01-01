@@ -71,18 +71,6 @@ object PepTalk {
             listOf("Every wave goes out before it comes back in. Ten minutes of fresh air, hero, and the tide starts turning.", "You think I got this hair in a week? Patience. One small good thing today, and keep shining."),
             listOf("Look at you! Somebody turn up the synthesizers!", "That's hero stuff! I'd salute, but I'm holding my sunglasses.", "Cue the helicopter shot! You did that, hero!"),
         ),
-        Persona.BOXER to four(
-            listOf("Hey, champ. Make some tea, throw a few push-ups, see if it was hunger or just a slow night. You still want it? Eat it. No shame.", "Sometimes a guy ain't hungry, he's just lonely in the kitchen. Take a little walk. If you're hungry, eat somethin' real.", "I know that feelin'. Glass of water, couple squats by the sink. Still hungry? Then eat, champ. Fighters gotta eat."),
-            listOf("I didn't wanna get up neither. Every mornin'. Just tie your shoes, champ, that's the whole fight.", "One round. That's all I'm askin'. You can quit after one round.", "Some days the gym feels a hundred miles off. So walk the first block. Just the first one."),
-            listOf("You ain't losin', champ. You're just in the middle rounds. Do one little thing today and come back tomorrow.", "Them stairs didn't get shorter. I just kept climbin'. You will too."),
-            listOf("Hey, you did that! Nobody gave it to you!", "I knew it. I told everybody. That's my champ!", "Look at that. You went and proved it. I'm real proud of you."),
-        ),
-        Persona.MARIACHI to four(
-            listOf("Ah, the sweet one calls your name. Let her wait, amigo. A cup of tea, ten push-ups, and if you still love her, enjoy her slowly.", "Is it hunger, amigo, or only a long evening? Walk under the stars for five minutes. Then decide."),
-            listOf("Even the desert is tired, and still it is here each morning. Put on your boots, amigo. One set.", "You do not need fire to begin. One small spark. Five minutes."),
-            listOf("The road is long and the dust hides how far you have walked. Look back, amigo. Then ten more steps today.", "A guitar out of tune is still a guitar. Be patient with yourself. One small thing today."),
-            listOf("Bueno! Tonight the guitar plays only for you.", "I bow my hat, amigo. That was beautiful."),
-        ),
         Persona.GIRLFRIEND to four(
             listOf("Hmm, how about a nice cup of tea and a couple of push-ups for me first, honey? Maybe you were just bored. If you still want it, save me a spoon.", "Come here, handsome. Five minutes walking with me in your ear, and if you still want it, we enjoy it together.", "Water first, baby, then a little dance with me in the kitchen. Still want it after that? Bring two spoons."),
             listOf("Aw, baby. Just put your shoes on for me and do one little set. I'll be right here watching.", "Five minutes, honey. That's all I'm asking. Then you can come cuddle.", "I know, honey. Do the first set grumpy, I like you grumpy too. Then see how you feel."),

@@ -185,10 +185,7 @@ class AiSpeech(
             Persona.WOMAN -> listOf("Kore", "Aoede", "Sulafat")
             Persona.MAN -> listOf("Charon", "Orus", "Iapetus")
             Persona.LIFEGUARD -> listOf("Achird", "Puck", "Sadachbia")
-            Persona.BOXER -> listOf("Algenib", "Fenrir", "Alnilam")
-            Persona.MARIACHI -> listOf("Algieba", "Enceladus", "Umbriel")
             Persona.GIRLFRIEND -> listOf("Achernar", "Sulafat", "Despina")
-            Persona.BLUNT -> listOf("Zubenelgenubi", "Orus", "Alnilam")
             Persona.RUDE -> listOf("Algenib", "Umbriel", "Rasalgethi")
             Persona.COACH -> listOf("Charon", "Alnilam", "Schedar")
         }
@@ -197,10 +194,7 @@ class AiSpeech(
         fun tone(p: Persona): String = when (p) {
             Persona.WOMAN, Persona.MAN -> ""
             Persona.LIFEGUARD -> "sunny, confident and playful"
-            Persona.BOXER -> "gruff, warm, slow and heartfelt"
-            Persona.MARIACHI -> "low, slow, smouldering and dramatic"
             Persona.GIRLFRIEND -> "soft, flirty, teasing and warm"
-            Persona.BLUNT -> "casual, direct and a little impatient"
             Persona.RUDE -> "grumpy, sarcastic and lively"
             Persona.COACH -> "deep, warm, relaxed and dryly amused"
         }

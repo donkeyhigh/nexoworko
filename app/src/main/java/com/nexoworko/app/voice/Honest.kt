@@ -23,15 +23,14 @@ data class Facts(val weightKg: Double = 0.0, val reps: Int = 0, /** Days since t
 }
 
 /**
- * The two voices that do not sugar-coat it: a blunt one without swearing, and a grumpy one for adults who takes every success as an insult.
- * They go after effort and excuses, never after bodies, health or who somebody is.
+ * The voice that does not sugar-coat it: a grumpy one for adults who takes every success as an insult.
+ * It goes after effort and excuses, never after bodies, health or who somebody is.
  */
 object Honest {
     /** The [hard] ones are the rule. The [kind] ones let some praise through, about one time in four, and every other time after a record. */
     class Lines(val hard: List<String>, val kind: List<String>)
 
     fun lines(p: Persona, m: Moment): Lines? = when (p) {
-        Persona.BLUNT -> blunt[m]
         Persona.RUDE -> grump[m]
         else -> null
     }
@@ -43,48 +42,6 @@ object Honest {
         val all = (l.hard + l.kind).known()
         return first.known().filter(fits).ifEmpty { all.filter(fits) }.ifEmpty { first.known() }.ifEmpty { all }.randomOrNull(random).orEmpty()
     }
-
-    // ---- Brutally honest: no swearing -----------------------------------------------------------------------------------
-
-    private val blunt = mapOf(
-        Moment.SET to Lines(
-            listOf(
-                "That was one set. Not a personality.", "Done. Don't celebrate, there's another one.", "{reps} reps. The last two were the only ones that counted.",
-                "It's logged. The bar doesn't care how you feel about it.", "You had more in you. We both know it.", "Fine. Now do it when it's hard.",
-                "That's the minimum. You've met it.", "Nobody is coming to do the next one for you.", "{weight}. Remember that number, because it has to go up.",
-                "You didn't come here to be average. Prove it.", "Less face, more lift. Next one.", "Good enough is where progress stops. Again.",
-            ),
-            listOf("That was a good set. I don't say that to be nice.", "Clean work. Do exactly that again.", "{weight}, {reps} reps. Done properly. That's how it's supposed to look.", "You actually tried. It shows."),
-        ),
-        Moment.NEXT to Lines(
-            listOf(
-                "Rest is over. You're recovered, you're just comfortable.", "Put the phone down and pick the weight up.", "You can stand there or you can get stronger. Choose.",
-                "The timer is done. The excuses can be done too.", "Tired is the point. Go.", "Every extra minute here is a minute you'll complain about later. Lift.",
-                "You wanted results. They're under that bar.", "Stop negotiating with yourself. Next set.",
-            ),
-            listOf("Your last set was solid. Don't waste it by stalling. Go.", "You've earned the break. Now earn the next one."),
-        ),
-        Moment.RECORD to Lines(
-            listOf("A record. So all the other days you were holding back.", "That's the new normal. Next time it's the warm-up.", "Good. Now you have no excuse for the old weight.", "Record. Write it down, then beat it."),
-            listOf("That's a real record, and you worked for it. Well done.", "You earned that one. Nobody gave it to you.", "I was wrong about what you could do. Good.", "That's what showing up looks like. Proud of you. Once."),
-        ),
-        Moment.DONE to Lines(
-            listOf(
-                "You did what you said you'd do. That's the job, not a miracle.", "Finished. Showing up once is easy. Do it again this week.", "Done. Now sleep and eat like it mattered.",
-                "Workout over. The next one decides if this one counted.", "You're done. Book the next one before you sit down.",
-            ),
-            listOf("That was honest work. Good.", "You could have skipped today and you didn't. That counts."),
-        ),
-        Moment.LOST to Lines(listOf("I can't log mumbling. Say it again.", "Exercise, weight, reps. Try again."), listOf("Didn't get it. That one may be on me. Again.")),
-        Moment.BACK to Lines(
-            listOf("{days} days. The weights were here the whole time.", "{days} days. Whatever the excuse was, it's used up now.", "{days} days. You don't get those back, so make today count.", "{days} days, and one set done. Don't stop at one."),
-            listOf("{days} days, and you still came back. Most people don't. Keep going.", "{days} days. Coming back is the hard part, and you just did it."),
-        ),
-        Moment.LEGS to Lines(
-            listOf("{days} days. That's how long your legs have waited. Put them on the plan.", "Good workout. But it's legs you skipped. Next time, start there.", "{days} days. Without legs, that is not a schedule, it's avoidance. Squats next."),
-            listOf("Upper body looks after itself by now. Give your legs the same effort next time."),
-        ),
-    )
 
     // ---- Brutal honesty 18+ -----------------------------------------------------------------------------------------------
 
@@ -177,11 +134,6 @@ object Honest {
 
     /** Answers to free talk, without network. What is about health or the body is not answered here, but plainly in [PepTalk]. */
     fun talk(p: Persona, topic: Topic): List<String>? = when (p) {
-        Persona.BLUNT -> mapOf(
-            Topic.CRAVING to listOf("If you're hungry, cook real food. If you're bored, do something. Work out which one it is and do that now.", "Drink a glass of water and wait five minutes. Still want it? Eat it and move on. It's food, not a trial."),
-            Topic.TIRED to listOf("Feeling like it was never part of the deal. Shoes on, one set, then we can talk.", "You don't need motivation, you need five minutes. Start. The rest sorts itself out."),
-            Topic.WIN to listOf("Good. That wasn't luck, that was you. Write down what you did and do it again.", "You did that yourself. Enjoy it tonight and show up tomorrow."),
-        )[topic]
         Persona.RUDE -> mapOf(
             Topic.CRAVING to listOf("Then fucking eat it, it's food, not a divorce. Or make some tea first and see if you're just bored, you restless little shit.", "I'm a gym app, not your fucking mother. Drink some water, wait five minutes, then do whatever the hell you want.", "You're negotiating with a snack. And the snack is fucking winning. Take a walk, and if you still want it, eat the damn thing."),
             Topic.TIRED to listOf("Can't be bothered? Perfect. Stay home. I finally get some peace. ...Oh fuck, you're putting your shoes on, aren't you?", "Boo fucking hoo. One set, you lazy bastard. One. Then you can go home and whine with a clear conscience.", "You don't feel like it? Nobody fucking feels like it. Put your goddamn shoes on and go be miserable with a barbell."),
@@ -190,7 +142,7 @@ object Honest {
         else -> null
     }
 
-    /** What these voices never joke about: illness, pain, weight, trouble with food, and despair. */
+    /** What this voice never jokes about: illness, pain, weight, trouble with food, and despair. */
     fun careful(text: String): Boolean = health.containsMatchIn(text.lowercase()) || PepTalk.topic(text).let { it == Topic.SERIOUS || it == Topic.DOWN }
 
     private val health = Regex(

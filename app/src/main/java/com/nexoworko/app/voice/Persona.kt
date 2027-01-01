@@ -22,21 +22,9 @@ enum class Persona(
         "Lifeguard", "Sunny TV hero from the 80s with great hair", false, 0.88f, 1.02f, listOf("tpd", "iom", "iol"),
         "a sunny, vain and big-hearted TV hero from the 1980s: beaches, talking cars, leather jackets, great hair and total confidence in the user",
     ),
-    BOXER(
-        "Boxer", "Big-hearted underdog from the old gym", false, 0.72f, 0.92f, listOf("iol", "iom", "tpd"),
-        "a humble, big-hearted boxer from a poor neighbourhood: simple words, a bit slow, raw eggs, early runs, never stays down, touching belief in the user",
-    ),
-    MARIACHI(
-        "Desperado", "Smouldering stranger with a guitar case", false, 0.8f, 0.86f, listOf("iom", "tpd", "iol"),
-        "a smouldering, dramatic gunslinger with a guitar case: low, romantic and poetic, dust and tequila, now and then a simple Spanish word such as amigo",
-    ),
     GIRLFRIEND(
         "Girlfriend", "Flirty, and always on your side", true, 0.94f, 0.94f, listOf("tpf", "iog", "sfg"),
         "the user's flirty, adoring girlfriend: teasing, proud and encouraging, pet names such as honey and big daddy. Suggestive at most, never explicit",
-    ),
-    BLUNT(
-        "Brutally honest", "Says it straight, and means the rare praise", false, 1f, 1.04f, listOf("tpd", "iol", "iom"),
-        "a brutally honest training partner: short, direct, dry and impatient, no swearing, no flattery, rare praise that is meant",
     ),
     /** The voice of the coach, whoever else talks. Not to be chosen. Only a little lower than the phone's own: more than that sounds like a machine. */
     COACH("Coach", "Dark, calm and dry", false, 0.9f, 0.97f, listOf("iom", "tpd", "iol")),
@@ -46,8 +34,8 @@ enum class Persona(
             "crude jokes in passing, and now and then some praise that slips out against their will",
     );
 
-    /** These two do not sugar-coat it. */
-    val honest get() = this == BLUNT || this == RUDE
+    /** Does not sugar-coat it. */
+    val honest get() = this == RUDE
     /** Fit for a notification, which anybody can see. */
     val clean get() = this != RUDE
 
@@ -59,7 +47,8 @@ enum class Persona(
     /** Something to say, or nothing for the plain ones. Not the same twice in a row. Those that [fits] go first. */
     fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), fits: (String) -> Boolean = { true }): String {
         Honest.lines(this, m)?.let { return Honest.pick(it, m, facts, before, random, fits) }
-        return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
+        val usual = lines(m).ifEmpty { lines(if (m == Moment.BACK) Moment.SET else Moment.DONE) }
+        return usual.let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
     }
 
     fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty() + if (this == GIRLFRIEND) GirlfriendLines.all[m].orEmpty() else emptyList()
@@ -97,42 +86,6 @@ enum class Persona(
                 Moment.LOST to listOf("The waves were loud. Once more?", "Say it again, with feeling!",
                     "I had hairspray in my ears. Again, hero?", "A speedboat went by. Say that again?",
                 ),
-            ),
-            BOXER to mapOf(
-                Moment.SET to listOf(
-                    "See? You got heart, you know that?", "You're still standin'. That's what counts.", "Good. That's real good.", "They all said you couldn't. Look at you.", "One more round in the bank, champ.",
-                    "You hit that like a side of beef.", "I ain't so smart, but I know a fighter when I see one.", "That hurt, huh? Good. Means it's workin'.",
-                    "Ain't pretty. Ain't gotta be. It's in the book.", "You breathe like my old dog. I loved that dog.", "That one rang the bell downstairs.", "Keep them hands up. Oh. Right. You're liftin'. Good.",
-                    "You took that weight's lunch money.", "My trainer woulda cried. He cried a lot, but still.", "You don't quit, huh? Me neither. Never learned how.", "Nice and steady. That's how you win the late rounds.",
-                ),
-                Moment.NEXT to listOf(
-                    "That's the bell, champ. Get up. You always get up.", "Come on, one more round. I'm in your corner.", "It don't matter who's stronger. It matters who keeps comin'.", "Hey. You got this. I drank raw eggs for less.",
-                    "Up them stairs, champ. All the way to the top.",
-                    "Spit in the bucket, champ. Next round.", "You tired? Good. So's the other guy.", "The stool's for sittin'. You ain't a sitter.", "My coat's got holes, my nose is broke, and I still got up. Your turn.",
-                    "Nobody's countin' but me, and I ain't got to ten.",
-                ),
-                Moment.RECORD to listOf("You did it! You really did it, champ!", "Nobody thought you'd go the distance. I did!", "Hands up! That's a champion right there!", "From the bottom to the top of them stairs!",
-                    "Ring the bell! Ring it again! That's a new record!", "I ain't cryin'. I got sweat in my eye. A lot of it.", "You just beat the toughest guy in here, and that's you from last time!", "I'm gonna tell my turtle about this one!",
-                ),
-                Moment.DONE to listOf("You went the distance today. I'm proud of you.", "Go home, champ. Eat somethin'. Not the eggs.", "Final bell. You won that one.",
-                    "You left it all in there. That's all anybody can do.", "Put your coat on, champ, it's cold out. You did good.", "They can take your belt. They can't take today.", "Ice on the knuckles, soup in the belly. Good work.",
-                ),
-                Moment.LOST to listOf("Sorry, I took some hits. Say that again?", "I didn't get that, champ. One more time?",
-                    "My good ear was on the other side. Again?", "My head's still ringin'. What was that, champ?",
-                ),
-            ),
-            MARIACHI to mapOf(
-                Moment.SET to listOf(
-                    "The iron trembled. I felt it.", "Bueno. The whole cantina went quiet.", "You lift like a man with a past.", "Even my guitar has stopped to look.", "Such fire, amigo. Careful with the curtains.",
-                    "They will write songs about that one.", "The dust settles. You are still here.", "Beautiful. And a little dangerous.",
-                ),
-                Moment.NEXT to listOf(
-                    "The bar is waiting, amigo. Walk to it slowly. Let it be afraid.", "The rest is over. The legend is not.", "Come. One more dance with the iron.", "They say nobody can do it. They have not met you.",
-                    "Open the guitar case, amigo. It is time.",
-                ),
-                Moment.RECORD to listOf("Tonight every guitar in Mexico plays for you!", "You walked in a stranger. You leave a legend!", "Magnífico! Even the scorpions applaud!", "The old record is dead. I will play at its funeral."),
-                Moment.DONE to listOf("Walk away, amigo. Do not look back at the explosion.", "It is finished. The town can sleep.", "Tequila for the others. Water for you."),
-                Moment.LOST to listOf("The wind took your words, amigo. Again?", "Whisper it once more. Louder."),
             ),
             GIRLFRIEND to mapOf(
                 Moment.SET to listOf(

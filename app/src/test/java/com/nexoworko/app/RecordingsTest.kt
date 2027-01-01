@@ -20,11 +20,11 @@ class RecordingsTest {
     @Test fun `the list of what to record`() {
         val out = File("build/voices").apply { mkdirs() }
         for (p in recorded) File(out, "${p.name.lowercase()}.tsv").writeText(Recordings.units(p).joinToString("\n") { "${Recordings.key(it)}\t$it" })
-        assertEquals(listOf(Persona.BLUNT, Persona.COACH, Persona.RUDE), recorded)
+        assertEquals(listOf(Persona.COACH, Persona.RUDE), recorded)
     }
 
     @Test fun `what is said after a set is put together from pieces`() {
-        for (p in listOf(Persona.BLUNT, Persona.RUDE)) {
+        for (p in listOf(Persona.RUDE)) {
             val k = known(p)
             assertEquals(listOf("3 sets,", "82.5 kilos,", "8 reps."), Recordings.split("3 sets, 82.5 kilos, 8 reps.", k))
             for (s in listOf("100 kilos, 1 rep.", "225 pounds, 5 reps, to failure.", "12 reps, myo rep. Rep record!", "Plank, logged.", "Next: Bench Press.", "Corrected. 60 kilos, 12 reps.", "Bench Press. Last time: 80 kilos, times 8.", "Superset: Squat, Plank.", "Workout saved.")) assertNotNull(s, Recordings.split(s, k))
@@ -33,7 +33,7 @@ class RecordingsTest {
     }
 
     @Test fun `every remark can be said, with every usual number`() {
-        for (p in listOf(Persona.BLUNT, Persona.RUDE)) {
+        for (p in listOf(Persona.RUDE)) {
             val k = known(p)
             for (f in listOf(Facts(80.0, 8, 9), Facts(102.5, 2, 90), Facts(7.5, 30, 2))) for (m in Moment.entries) for (l in Honest.lines(p, m)!!.let { it.hard + it.kind }) f.fill(l)!!.let { assertNotNull(it, Recordings.split(it, k)) }
         }

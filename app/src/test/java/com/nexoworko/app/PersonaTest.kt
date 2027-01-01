@@ -1,6 +1,7 @@
 package com.nexoworko.app
 
 import com.nexoworko.app.ai.AiClient
+import com.nexoworko.app.voice.Facts
 import com.nexoworko.app.voice.Moment
 import com.nexoworko.app.voice.Persona
 import com.nexoworko.app.voice.Voices
@@ -13,8 +14,9 @@ import kotlin.random.Random
 
 class PersonaTest {
     @Test fun `characters always have something new to say, and the plain ones keep quiet`() {
-        for (p in Persona.choices) for (m in Moment.entries - listOf(Moment.BACK, Moment.LEGS)) {
+        for (p in Persona.choices) for (m in Moment.entries) {
             if (!p.chatty) { assertEquals("", p.line(m)); continue }
+            if (m == Moment.BACK || m == Moment.LEGS) { assertTrue("$p $m", p.line(m, facts = Facts(days = 9)).isNotEmpty()); continue }
             assertTrue("$p $m", (p.honest || p.lines(m).size >= 2) && p.lines(m).all { it.length in 5..90 })
             var before = ""
             repeat(50) { val now = p.line(m, before, Random(it)); assertNotEquals(before, now); before = now }
@@ -35,7 +37,7 @@ class PersonaTest {
 
     @Test fun `the AI plays the part, except where plain words matter`() {
         assertEquals("", AiClient.acting(Persona.MAN))
-        val t = AiClient.acting(Persona.BOXER)
-        assertTrue("boxer" in t && "pain" in t && "plain" in t)
+        val t = AiClient.acting(Persona.LIFEGUARD)
+        assertTrue("beaches" in t && "pain" in t && "plain" in t)
     }
 }

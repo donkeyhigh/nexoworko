@@ -10,7 +10,7 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Three voices come with the app as sound files, so they need no network, key or quota. They were made from written descriptions, and are
+ * Two voices come with the app as sound files, so they need no network, key or quota. They were made from written descriptions, and are
  * nobody's real voice. What the app says with them is put together from [units]: whole remarks, and small pieces such as "80 kilos" and "8 reps".
  * tools/voices records what is missing after a change here.
  */

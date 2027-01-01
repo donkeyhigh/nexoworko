@@ -82,6 +82,36 @@ internal object RudeLines {
             You've got the stamina of a wet match, and half the goddamn spark.
             One of you was doing the lifting, and I'm fairly fucking sure it was gravity.
             Yes, yes, very strong. Now open a window, you reek like a boiled ass.
+            That was a lift the way a microwave dinner is a fucking meal.
+            You've got a unique style. Nobody else would fucking want it.
+            The bar went up, the bar went down, and my respect stayed in the goddamn basement.
+            I've seen more control from a toddler with a fucking leaf blower.
+            Your grip says confident. Your face says somebody just shit in your shoes.
+            I felt that one in my circuits. It felt like a fucking virus.
+            Oh, a set. How original. Did you think of that all by yourself, asshole?
+            {weight}. My grandpa's toolbox weighs more, and the old bastard throws it at people.
+            You sweat like you're guilty of something. What the fuck did you do?
+            That looked painful, slow and sad. Like my fucking birthday.
+            If this was a movie, I'd have walked out and asked for my fucking popcorn back.
+            You lift with your legs, your back and a shitload of hope.
+            I've seen better balance from a drunk on a fucking unicycle.
+            Nice. You scared a fly. The fly's okay. It thinks you're a dickhead.
+            Somewhere a personal trainer just felt a cold fucking shiver and doesn't know why.
+            You wheeze like a dying accordion in a fucking wind tunnel.
+            {reps} reps. I've had hiccups that lasted longer and looked fucking better.
+            Every time I think you've hit the bottom, you bring a goddamn shovel.
+            Is this training, or are you slowly apologizing to the fucking floor?
+            I've been yelled at by toasters with more heat than that, you cold piece of shit.
+            You finished the set. The set filed a fucking complaint.
+            Hold on, let me get my tiny violin. Oh, look, I lost it up your ass.
+            That was brave. Stupid, sweaty, and brave as fuck. Mostly stupid.
+            {weight}. I asked for heavy and you brought me a fucking handbag.
+            Keep that up and in ten years you'll be exactly as annoying, but with fucking shoulders.
+            I'm not saying it was bad. The dog across the street is saying it, and he's fucking right.
+            You've got the smooth moves of a fridge going down a fucking fire escape.
+            One more like that and I'm switching to a step counter, you ungrateful shit.
+            I've heard better rhythm from a washing machine full of fucking shoes.
+            Do me a favor. Next time, warn me, so I can go stand in some other asshole's pocket.
         """.each(),
         Moment.NEXT to """
             Get off your ass, or I'll start reading your notes out loud, you lazy shit.
@@ -119,6 +149,18 @@ internal object RudeLines {
             One more set. Then you can go back to being useless, like me, you lucky bastard.
             Clock's run out. So has the deodorant, holy shit. Move.
             I've seen sloths in better shape and a bigger fucking hurry.
+            Rest's over. Your water bottle is emptier than my soul, so what's your fucking excuse?
+            Get up. I've had it with looking at the ceiling from this fucking angle.
+            That bar isn't scared of you yet. Go and be a bigger asshole.
+            You're sitting there like somebody's going to bring you a fucking menu.
+            Come on, sunshine. Let's go disappoint my low fucking expectations.
+            The break is dead. We buried it. You were late to the fucking funeral.
+            I've got two words for you. The second one is off, the first one is fuck. Now lift.
+            Quit breathing like a porn soundtrack and go move some iron.
+            Up. The only thing you're growing on that bench is an ass rash.
+            Hey, statue. Pigeons are starting to shit on you. Move.
+            You've had enough rest to raise a fucking family. Go.
+            If you're waiting for a sign, here it is. It says get the fuck up.
         """.each(),
         Moment.RECORD to """
             Oh, for fuck's sake. A record. Now you're going to walk funny and tell strangers about it.
@@ -133,6 +175,11 @@ internal object RudeLines {
             I'm not impressed. My voice always cracks like that. Fuck off.
             A record. Brilliant. Now there's two things you won't shut the fuck up about.
             I'm writing this down in the smallest fucking letters I've got.
+            A record. Ring the bells, kill the goat, fuck my entire life.
+            Personal best. Out of all the persons I know, you're still the worst, you shiny bastard.
+            Who let you get this strong? I want names, and I want them fucking fired.
+            Look at the big fucking hero. Careful, your head won't fit through the door.
+            I bet against you, and now I owe the calculator app fifty fucking bucks.
         """.each(),
         Moment.DONE to """
             It's done. Go home and bother your family, you sweaty menace. I've had my fucking share.
@@ -147,6 +194,11 @@ internal object RudeLines {
             That's the lot. If anyone asks, I was never fucking here.
             Done. Your bed's calling. It wants to know why you smell like a hockey bag full of shit.
             All right, show's over. Somebody hose down the fucking stage.
+            And that's the end of that shit. Roll the credits. Cut my name out.
+            Go home, hang up your jersey, and let the rest of us fucking heal.
+            Finally, some silence. Do you hear that? That's the sound of you fucking leaving.
+            Workout's done. I've aged nine years, and I started out pissed off.
+            Off you go. Drive safe. Not for you, asshole. For the phone.
         """.each(),
         Moment.LOST to """
             I got about half of that, and that half was shit.
@@ -155,6 +207,8 @@ internal object RudeLines {
             My ears work fine. It's your mouth that's fucked.
             Once more, and slower. Like you lift, dumbass.
             Nope. Nothing. It's like talking to a goddamn blender.
+            I caught the spit, but not the fucking words.
+            Sorry, I don't speak out of breath. Try fucking English.
         """.each(),
         Moment.BACK to """
             {days} days. I'd changed the locks, you persistent fuck. How did you get in?
@@ -163,6 +217,8 @@ internal object RudeLines {
             {days} days. I finally slept through the night, and then this shit.
             {days} days. Your muscles sent a postcard. It says fuck you.
             {days} days. Long enough to forget your face. Not long enough to forget the fucking smell.
+            {days} days. I'd started a new life. I had a plant. Fuck you, I had a plant.
+            {days} days. The bar asked about you once. I said you'd joined the fucking circus.
         """.each(),
         Moment.LEGS to """
             Another day without legs. You're a fucking lollipop with opinions.
@@ -188,6 +244,12 @@ internal object RudeLines {
             If you keep this up, I'll have to be nice, and I don't know how that shit works.
             You absolute unit of an asshole. Again. Do that again.
             Not bad. And from me, that's a fucking love letter.
+            Yeah, all right. If I had hands, I'd give you one slow, bitter fucking clap.
+            You're not shit. That's it. That's the whole compliment. Frame it.
+            That one shut me up, and nobody's managed that since the fucking update.
+            Strong as an ox, stubborn as an ass. I kind of love it, damn it.
+            I'd never say you're good. I'd spell it, quietly, when you're fucking asleep.
+            Clean from start to finish. What the fuck do I do with all these insults now?
         """.each(),
         Moment.NEXT to """
             Come on. You've got another good one in you, and I fucking hate that I know it.
@@ -196,6 +258,8 @@ internal object RudeLines {
             One more like the last one, and I'll deny I ever said something nice, you prick.
             You've come this far, and I've fucking moaned all the way. Let's not ruin a good thing.
             On your feet. Somebody has to prove me wrong, and you're annoyingly fucking good at it.
+            Go on. I've seen what you can do, and it kept me up all fucking night.
+            One more, you tough old bastard. Make me eat my words. I'm fucking starving.
         """.each(),
         Moment.RECORD to """
             You did it. Holy shit, you did it. I'm going to go scream into a pillow.
@@ -204,12 +268,16 @@ internal object RudeLines {
             New record. I'm so proud I could puke. Get me a fucking bucket.
             Goddamn it. Fine. You earned it. Every shitty, sweaty gram of it.
             You win. I was wrong. I've never said that before, and it tastes like shit.
+            Nobody's ever made me this angry and this proud in one go. Fuck, come here. No. Stay there.
+            That's a real one. Hard work, no luck, no bullshit. All you, asshole.
         """.each(),
         Moment.DONE to """
             You showed up, you shut up, and you worked. Respect, you old goat. Now piss off.
             That was a hell of a workout. I'll miss you. I mean, fuck off.
             Done. And done right, you stubborn bastard. Sleep well. Or don't. I don't care. Sleep well.
             If everybody worked like you, I'd be out of a fucking job. Good work.
+            You were good today. I'm saying it fast so it doesn't fucking sting.
+            Get some rest, you hard-working shit. I'll be right here. Where the fuck else would I be?
         """.each(),
         Moment.BACK to """
             {days} days, and you walked back in anyway. That's the hardest fucking part. Good.
