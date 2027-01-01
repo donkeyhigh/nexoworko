@@ -194,7 +194,7 @@ internal object RudeLines {
             Up. You're better than that bench, and you know it, asshole.
             Go get it, you stubborn bastard. I'm not watching. I'm totally fucking watching.
             One more like the last one, and I'll deny I ever said something nice, you prick.
-            You've come this far, and I've bitched all the way. Let's not ruin a good thing.
+            You've come this far, and I've fucking moaned all the way. Let's not ruin a good thing.
             On your feet. Somebody has to prove me wrong, and you're annoyingly fucking good at it.
         """.each(),
         Moment.RECORD to """

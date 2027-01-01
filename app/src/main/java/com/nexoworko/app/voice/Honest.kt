@@ -102,7 +102,7 @@ object Honest {
                 "{weight}. I've sneezed harder than that and only shit myself a little.", "Do that again and I'll fucking unplug myself.", "There's sweat on my screen. It's yours. It's fucking disgusting.", "I rate that set one middle finger out of two. Fuck it, two.",
                 "If effort was soup, you'd be a fucking fork.", "You lifted it. It went up. Fuck me, what a story.", "One more set and I'm calling in sick, you relentless bastard.", "My ass has better rhythm than that, and I'm a fucking phone.",
                 "Was that a lift or were you trying not to shit yourself?", "{reps} reps. I counted. I hate that this is my fucking life now.", "My grandmother lifts more than that, and she's a goddamn urn.", "Hooray. The sweaty bastard did a thing.",
-                "You've got the grace of a drunk walrus on a fucking staircase.", "{weight}. I've passed kidney stones heavier than that.", "You sound like an accordion falling down the stairs. An ugly fucking accordion.", "Do you need a hug? Tough shit.",
+                "You've got the grace of a drunk walrus on a fucking staircase.", "{weight}. I've passed kidney stones heavier than that.", "You sound like an accordion falling down the stairs. A drunk fucking accordion.", "Do you need a hug? Tough shit.",
                 "The bar called. It feels dirty now, you sweaty fuck.", "I blinked and missed it. Fucking best part of my day.", "Somewhere a toilet has seen more effort than that. Holy shit.",
             ),
             listOf(
