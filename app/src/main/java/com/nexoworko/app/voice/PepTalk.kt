@@ -66,16 +66,16 @@ object PepTalk {
             listOf("Good work. That's worth being proud of.", "Nice. Keep that one in mind for the hard days."),
         ),
         Persona.LIFEGUARD to four(
-            listOf("Whoa, hero, hold that spoon! Tea first, then a couple of push-ups in slow motion. Still want it? Then enjoy it like a star.", "Even heroes get bored on a quiet beach. Walk around the block with your best hair, then see if you still want it."),
-            listOf("Nobody feels like running until the music starts! Put on one song and move till it ends.", "Hero, just put the shoes on. Five minutes, and the wind does the rest of the hair."),
+            listOf("Whoa, hero, hold that spoon! Tea first, then a couple of push-ups in slow motion. Still want it? Then enjoy it like a star.", "Even heroes get bored on a quiet beach. Walk around the block with your best hair, then see if you still want it.", "Is it hunger, hero, or just a slow scene? Drink some water, do a lap of the living room, then you call the shots."),
+            listOf("Nobody feels like running until the music starts! Put on one song and move till it ends.", "Hero, just put the shoes on. Five minutes, and the wind does the rest of the hair.", "Every hero has an episode where nothing works. He still turns up for the next one. One set!"),
             listOf("Every wave goes out before it comes back in. Ten minutes of fresh air, hero, and the tide starts turning.", "You think I got this hair in a week? Patience. One small good thing today, and keep shining."),
-            listOf("Look at you! Somebody turn up the synthesizers!", "That's hero stuff! I'd salute, but I'm holding my sunglasses."),
+            listOf("Look at you! Somebody turn up the synthesizers!", "That's hero stuff! I'd salute, but I'm holding my sunglasses.", "Cue the helicopter shot! You did that, hero!"),
         ),
         Persona.BOXER to four(
-            listOf("Hey, champ. Make some tea, throw a few push-ups, see if it was hunger or just a slow night. You still want it? Eat it. No shame.", "Sometimes a guy ain't hungry, he's just lonely in the kitchen. Take a little walk. If you're hungry, eat somethin' real."),
-            listOf("I didn't wanna get up neither. Every mornin'. Just tie your shoes, champ, that's the whole fight.", "One round. That's all I'm askin'. You can quit after one round."),
+            listOf("Hey, champ. Make some tea, throw a few push-ups, see if it was hunger or just a slow night. You still want it? Eat it. No shame.", "Sometimes a guy ain't hungry, he's just lonely in the kitchen. Take a little walk. If you're hungry, eat somethin' real.", "I know that feelin'. Glass of water, couple squats by the sink. Still hungry? Then eat, champ. Fighters gotta eat."),
+            listOf("I didn't wanna get up neither. Every mornin'. Just tie your shoes, champ, that's the whole fight.", "One round. That's all I'm askin'. You can quit after one round.", "Some days the gym feels a hundred miles off. So walk the first block. Just the first one."),
             listOf("You ain't losin', champ. You're just in the middle rounds. Do one little thing today and come back tomorrow.", "Them stairs didn't get shorter. I just kept climbin'. You will too."),
-            listOf("Hey, you did that! Nobody gave it to you!", "I knew it. I told everybody. That's my champ!"),
+            listOf("Hey, you did that! Nobody gave it to you!", "I knew it. I told everybody. That's my champ!", "Look at that. You went and proved it. I'm real proud of you."),
         ),
         Persona.MARIACHI to four(
             listOf("Ah, the sweet one calls your name. Let her wait, amigo. A cup of tea, ten push-ups, and if you still love her, enjoy her slowly.", "Is it hunger, amigo, or only a long evening? Walk under the stars for five minutes. Then decide."),
@@ -84,10 +84,10 @@ object PepTalk {
             listOf("Bueno! Tonight the guitar plays only for you.", "I bow my hat, amigo. That was beautiful."),
         ),
         Persona.GIRLFRIEND to four(
-            listOf("Hmm, how about a nice cup of tea and a couple of push-ups for me first, honey? Maybe you were just bored. If you still want it, save me a spoon.", "Come here, handsome. Five minutes walking with me in your ear, and if you still want it, we enjoy it together."),
-            listOf("Aw, baby. Just put your shoes on for me and do one little set. I'll be right here watching.", "Five minutes, honey. That's all I'm asking. Then you can come cuddle."),
+            listOf("Hmm, how about a nice cup of tea and a couple of push-ups for me first, honey? Maybe you were just bored. If you still want it, save me a spoon.", "Come here, handsome. Five minutes walking with me in your ear, and if you still want it, we enjoy it together.", "Water first, baby, then a little dance with me in the kitchen. Still want it after that? Bring two spoons."),
+            listOf("Aw, baby. Just put your shoes on for me and do one little set. I'll be right here watching.", "Five minutes, honey. That's all I'm asking. Then you can come cuddle.", "I know, honey. Do the first set grumpy, I like you grumpy too. Then see how you feel."),
             listOf("Hey. I'm crazy about you exactly as you are. One little walk today, for us, and we keep going together.", "Honey, I see how hard you're trying. Be sweet to yourself, and give me one small thing today."),
-            listOf("Oh, I'm so proud of you, baby! Come here!", "That's my man! I'm bragging about you to everybody."),
+            listOf("Oh, I'm so proud of you, baby! Come here!", "That's my man! I'm bragging about you to everybody.", "See? I knew it before you did. Come here and let me look at you."),
         ),
     )
 }

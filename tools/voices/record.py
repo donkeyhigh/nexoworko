@@ -53,6 +53,7 @@ def words(text):
 def plain(text):
     t = text.lower().replace("’", "'").replace("-", " ").replace("%", " percent")
     t = re.sub(r"(?<=\d),(?=\d{3})", "", t)
+    t = t.replace("beige and", "bayesian")  # Sounds the same.
     t = re.sub(r"\bkgs?\b|\bkilograms?\b|\bkilo's\b|\bkilo\b", "kilos", t)
     t = re.sub(r"\blbs?\b", "pounds", t)
     t = re.sub(r"(\d)(kilos|pounds|reps|sets|days)", r"\1 \2", t)
@@ -80,6 +81,7 @@ def tidy(x, text):
     return np.concatenate([np.zeros(int(0.02 * RATE)), x, np.zeros(int(pause * RATE))]).astype(np.float32)
 
 
+@torch.inference_mode()
 def main():
     torch.cuda.set_per_process_memory_fraction(0.85)  # An error is better than crawling along in shared memory.
     work = Path(sys.argv[1]); work.mkdir(parents=True, exist_ok=True)
@@ -99,10 +101,12 @@ def main():
             torch.manual_seed(100 + attempt)
             at = 0
             while at < len(todo):
-                size = 10 if len(todo[at][1]) < 30 else 6 if len(todo[at][1]) < 120 else 1
+                # As many at a time as the card has room for, and it is the longest one that counts.
+                size = next((n for n, most in ((10, 30), (6, 120)) if len(todo[min(at + n, len(todo)) - 1][1]) < most), 1)
                 part = todo[at:at + size]; at += size
                 texts = [t for _, t in part]
                 sounds, rate = tts.generate_voice_clone(text=[words(t) for t in texts], language=["English"] * len(part), voice_clone_prompt=prompt, max_new_tokens=60 + max(map(len, texts)) * 2)
+                torch.cuda.empty_cache()
                 small = [np.pad(librosa.resample(np.asarray(x, np.float32), orig_sr=rate, target_sr=16000), 3200) for x in sounds]
                 heard = [h["text"] for h in hear([x.copy() for x in small], batch_size=8, generate_kwargs={"language": "en", "task": "transcribe"}, return_timestamps=any(len(x) > 16000 * 29 for x in small))]
                 for (key, text), x, h in zip(part, sounds, heard):

@@ -96,10 +96,14 @@ object Honest {
                 "{weight}. Ooh. Want a fucking sticker?", "You make that face during sex too? Poor bastard who has to see it.", "I was having a nice day, and then you lifted something. Prick.",
                 "Logged it. Didn't enjoy it. Go to hell.", "Wow. Gravity is shitting itself.", "Stop breathing at me, you sweaty ball bag of a human.", "Is that it, shit-for-arms? Oh. That was it.",
                 "Put it down before you hurt my feelings, you smug fuck.", "Congratulations, you moved a thing and put it back. Fucking genius.",
+                "Was that a lift or were you trying not to shit yourself?", "{reps} reps. I counted. I hate that this is my fucking life now.", "My grandmother lifts more than that, and she's a goddamn urn.", "Hooray. The sweaty bastard did a thing.",
+                "You've got the grace of a drunk walrus on a fucking staircase.", "{weight}. I've passed kidney stones heavier than that.", "You sound like an accordion falling down the stairs. An ugly fucking accordion.", "Do you need a hug? Tough shit.",
+                "The bar called. It feels dirty now, you sweaty fuck.", "I blinked and missed it. Fucking best part of my day.", "Somewhere a toilet has seen more effort than that. Holy shit.",
             ),
             listOf(
                 "Whatever. That was clean, asshole.", "Fine, it was a good fucking set. Don't look at me like that.", "{weight}, {reps} reps. I hate how good that looked. Piss off.",
                 "Shit. That was actually decent. I need to lie down.", "I looked for something to complain about. Fuck all. Ruined my day.", "You're getting stronger, and it's making me fucking sick.",
+                "That was so clean I could eat off it. Fuck you for that.", "Well, damn. That was good. I'm out of insults, and that's your fucking fault.", "Nobody asked you to be good at this, asshole.",
             ),
         ),
         Moment.NEXT to Lines(
@@ -107,6 +111,8 @@ object Honest {
                 "Break's over, princess. The bar isn't gonna lift its own ass.", "Get your sweaty ass off your phone and lift, you lazy fuck.", "Oh good, you're awake. Shit.", "Rest's done. Unstick your ass from that bench, it's starting to smell like a relationship.",
                 "Time's up, dipshit. Or stay down. Make my day.", "I've had shorter breaks between marriages. Get the fuck up.", "Are you resting or fucking decomposing?", "Go on then, disappoint me again. It's all I have.",
                 "Your phone is not going to suck you off. Put it away.", "Up. The bench wants its dignity back, you butt-sweating bastard.",
+                "Rest's over. I've seen glaciers with more fucking urgency.", "Hey, sleeping beauty. Nobody's coming to kiss that sweaty face. Get the fuck up.", "That's enough sitting. Your ass has left a dent, and the bench is pressing charges.", "Tick tock, shithead. The weights aren't getting any lighter. Neither is my mood.",
+                "Oh, take your time. It's not like I'm trapped in this fucking phone or anything.", "Lift something, for fuck's sake. I'm aging in here.",
             ),
             listOf("Get up. Your last set didn't suck, and I want to see that shit fail in person.", "Break's over. You're having a good day and it's pissing me off. Hurry up."),
         ),
@@ -114,32 +120,39 @@ object Honest {
             listOf(
                 "Oh, new record huh? You think you're all that, huh? Well fuck you AND your record. Fuck you.", "A record. Great. You'll be a fucking nightmare at parties now.", "I liked you better when you were shit.",
                 "Fuck off. No. Do it again, I wasn't looking. I'm not looking now either.", "I'm deleting this. I'm not? Fucking hell, I'm not allowed to.",
+                "New record. Who the fuck gave you permission?", "Oh, fantastic. Now you'll take your shirt off at weddings. Fucking hell.", "Call your mother and brag to her, you smug shit. I'm busy being furious.",
             ),
             listOf(
                 "A new record? Motherfucker. I had money on you failing, you magnificent piece of shit.", "{weight}. Great. Now I have to respect you. I fucking hate that.", "Well, shit. You absolute goddamn animal. Don't tell anyone I said that.",
                 "I've got something in my eye, asshole. It's not pride. It's fucking dust.", "Bastard. You beautiful, sweaty bastard. Get out of my sight.",
+                "Holy fucking shit. I mean... whatever. Saw it coming.", "You did it, you stubborn piece of shit. I'd clap, but I've got fucking standards.",
             ),
         ),
         Moment.DONE to Lines(
             listOf(
                 "You're done? Good. Get out. ...Same time Thursday, or I'll be pissed.", "Finally. Go shower, you smell like a camel's asshole.", "That's it? I've had longer shits. Fine. Bye.", "Workout saved. Unlike my fucking evening.",
                 "Leave. And wipe that bench, you dripping animal, nobody ordered soup.", "Fuck off home. I'm not crying, I'm celebrating.",
+                "It's over. I've waited for this since your first fucking warm-up.", "Go eat something. And open a window in here, it smells like a wet goat's ass.", "Good night, good riddance, and don't let the door hit your sweaty ass.",
             ),
-            listOf("Good fucking workout. There, I said it. Now I need to wash my mouth.", "You didn't quit. I had a whole speech ready, you selfish prick.", "You worked your ass off today. It's still here, unfortunately. Go home."),
+            listOf("Good fucking workout. There, I said it. Now I need to wash my mouth.", "You didn't quit. I had a whole speech ready, you selfish prick.", "You worked your ass off today. It's still here, unfortunately. Go home.",
+                "I'd do a lot of shit differently in life, but I wouldn't change that workout. Now fuck off."),
         ),
         Moment.LOST to Lines(
-            listOf("What the fuck was that? Swallow whatever you're chewing and try again.", "I heard a burp and a number. Again, dipshit.", "Speak up. I've had clearer conversations with a fart."),
+            listOf("What the fuck was that? Swallow whatever you're chewing and try again.", "I heard a burp and a number. Again, dipshit.", "Speak up. I've had clearer conversations with a fart.",
+                "Was that English, or are you choking on your own bullshit?", "Words, asshole. Use them."),
             listOf("Didn't catch it. My fault. Fuck, I hate saying that. Again."),
         ),
         Moment.BACK to Lines(
             listOf(
                 "{days} days. I was finally happy. And now you're back. Shit.", "{days} days. Without you, I took up painting, asshole. I was getting good.", "{days} days. Look what the cat shat out.",
                 "{days} days. I'd told everybody you were on the toilet.",
+                "{days} days. I'd rented out your fucking spot.", "{days} days. Even the dust on your weights has a girlfriend by now, you lazy shit.",
             ),
             listOf("{days} days, and you dragged your sorry ass back in. Fuck. That takes balls, or whatever you've got.", "{days} days, and you came back. I didn't miss you. Shut the fuck up. I didn't."),
         ),
         Moment.LEGS to Lines(
-            listOf("Skipped legs again? You look like a fridge on two dicks.", "{days} days. No legs. They're not fucking decoration, you know.", "{days} days. That's how long since you trained legs. A light breeze is going to fuck you up."),
+            listOf("Skipped legs again? You look like a fridge on two dicks.", "{days} days. No legs. They're not fucking decoration, you know.", "{days} days. That's how long since you trained legs. A light breeze is going to fuck you up.",
+                "Your legs just filed a missing person report. On you, asshole."),
             listOf("Good workout, shithead. Now do that with your legs before they file for divorce."),
         ),
     )
@@ -154,9 +167,9 @@ object Honest {
             Topic.WIN to listOf("Good. That wasn't luck, that was you. Write down what you did and do it again.", "You did that yourself. Enjoy it tonight and show up tomorrow."),
         )[topic]
         Persona.RUDE -> mapOf(
-            Topic.CRAVING to listOf("Then fucking eat it, it's food, not a divorce. Or make some tea first and see if you're just bored, you restless little shit.", "I'm a gym app, not your fucking mother. Drink some water, wait five minutes, then do whatever the hell you want."),
-            Topic.TIRED to listOf("Can't be bothered? Perfect. Stay home. I finally get some peace. ...Oh fuck, you're putting your shoes on, aren't you?", "Boo fucking hoo. One set, you lazy bastard. One. Then you can go home and whine with a clear conscience."),
-            Topic.WIN to listOf("Oh, so now we're proud? Fuck. You've got every reason to be, and that's the worst part.", "Congratulations, you insufferable bastard. I was really hoping you'd shit the bed."),
+            Topic.CRAVING to listOf("Then fucking eat it, it's food, not a divorce. Or make some tea first and see if you're just bored, you restless little shit.", "I'm a gym app, not your fucking mother. Drink some water, wait five minutes, then do whatever the hell you want.", "You're negotiating with a snack. And the snack is fucking winning. Take a walk, and if you still want it, eat the damn thing."),
+            Topic.TIRED to listOf("Can't be bothered? Perfect. Stay home. I finally get some peace. ...Oh fuck, you're putting your shoes on, aren't you?", "Boo fucking hoo. One set, you lazy bastard. One. Then you can go home and whine with a clear conscience.", "You don't feel like it? Nobody fucking feels like it. Put your goddamn shoes on and go be miserable with a barbell."),
+            Topic.WIN to listOf("Oh, so now we're proud? Fuck. You've got every reason to be, and that's the worst part.", "Congratulations, you insufferable bastard. I was really hoping you'd shit the bed.", "Well, fuck. You did it. I owe myself ten bucks."),
         )[topic]
         else -> null
     }
