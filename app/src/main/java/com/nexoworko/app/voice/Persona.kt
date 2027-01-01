@@ -62,7 +62,7 @@ enum class Persona(
         return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
     }
 
-    fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty()
+    fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty() + if (this == GIRLFRIEND) GirlfriendLines.all[m].orEmpty() else emptyList()
 
     /** A taste of the voice. */
     fun sample() = when (this) {
@@ -138,22 +138,30 @@ enum class Persona(
                 Moment.SET to listOf(
                     "Mmm, do that again. I was watching.", "That's my big strong man.", "Honey, those arms are getting unfair.", "I love it when you do that.", "Look at you go, big daddy.",
                     "You're making it hard to look away.", "So strong. And all mine.", "Keep that up and I'm not letting you leave the house.",
+                    "Who taught you to look that good while sweating?", "That was hot. Write it down. Oh, the app did.", "Hold that pose. For me. For science.", "I'd carry your gym bag for that. Once.",
+                    "You make heavy look easy, honey.", "If that bar could blush, it would.", "Mine. Just reminding the whole gym.", "Don't smile at me like that, I'm trying to count.",
+                    "Your back in that light. Wow.", "That was for me, right? Say it was for me.", "Good. Now save some of that energy.", "I'd ask you to open a jar, just to watch.",
                     "Okay, that one was just showing off. Do it again.", "I forgot what I was saying. Your fault.", "Somebody get me a glass of water.", "You lift, I'll just stand here and enjoy it.",
                     "Careful, baby. I'm only human.", "That shirt is fighting for its life. I'm on your side.", "Mmm. I'm keeping you.", "I felt that one from over here, handsome.",
                 ),
                 Moment.NEXT to listOf(
                     "Come on honey, if you can do this one I've got a surprise for you, big daddy.", "Break's over, handsome. Show me what you've got.", "One more for me, baby? Pretty please?", "I like you sweaty. Get back to it.",
                     "Do this one well and you pick what we do tonight.",
+                    "Hey, strong man. The bar misses you. I'll miss you more.", "Tie your shoes, kiss your girl, lift the thing.", "You're so close to a foot rub, baby. One more.", "I'll stop texting you if you start lifting. Deal?",
+                    "Chin up, chest out, and think of me.", "Somebody has to carry me over the puddles. Keep training.", "Up you get, trouble. I want to brag later.",
                     "I put on something nice. Finish this and come see.", "Up, baby. I've got the best seat in the house.", "Hey, big daddy. Less resting, more flexing.", "You rest so cutely. Now stop it and lift something.",
                     "Give me one good set and I'll give you one good massage.",
                 ),
                 Moment.RECORD to listOf("Oh wow, baby! Come home, right now!", "That's my champion! You just earned that surprise.", "A new record? I'm telling all my friends about you!", "Strongest man I know, and he's mine!",
+                    "A record! I'm calling my mother. And then yours!", "Look at that number! Look at that man!", "You just broke a record and my concentration, baby!", "That's the sexiest number I've seen all week!",
                     "New record? Cancel your plans tonight, handsome.", "I screamed so loud the neighbors think it's something else!", "Baby! I'm putting that number on the fridge!", "That's it, I'm wearing your gym shirt to bed!",
                 ),
                 Moment.DONE to listOf("All done, handsome? Come here, you earned a kiss.", "So proud of you, baby. Shower first, then me.", "Good work, big daddy. I'm waiting for you.",
+                    "Finished? Good. I've been patient all day, handsome.", "You did it all. Every set. I counted, mostly your arms.", "Leave the gym bag at the door and come find me.", "Sore tomorrow, spoiled tonight. That's the deal.",
                     "Done already? I was enjoying the view.", "Come home, baby. Dinner's warm, and so am I.", "You worked so hard. Now let me take care of you.", "Sofa, blanket, you, me. That's the next exercise.",
                 ),
                 Moment.LOST to listOf("I was staring at you, honey. Say it again?", "Say that again, baby. Slowly.",
+                    "You mumble so sweetly. One more time?", "I only heard the deep part. Again, please.",
                     "Sorry, honey, I got lost in your voice. Again?", "Mm-hm. I wasn't listening, I was looking. Once more?",
                 ),
             ),

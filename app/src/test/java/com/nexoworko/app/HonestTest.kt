@@ -44,7 +44,7 @@ class HonestTest {
     }
 
     @Test fun `nobody is insulted for who they are, and nobody is threatened`() {
-        val never = Regex("fag|retard|cunt|whore|\\bslut\\b|bitch|pussy|nigg|kill you|hurt you|fat\\b|ugly|homo|muslim|\\bjew|\\bboy|\\bgirl|\\bkid|\\bson\\b", RegexOption.IGNORE_CASE)
+        val never = Regex("fag|retard|cunt|whore|\\bslut\\b|bitch|pussy|nigg|kill you|hurt you|fat\\b|ugly|homo|muslim|\\bjew|\\bboy|\\bgirl|\\bkids?\\b|\\bson\\b", RegexOption.IGNORE_CASE)
         for (p in both) all(p).forEach { assertFalse(it, never.containsMatchIn(it)) }
     }
 

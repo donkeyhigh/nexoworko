@@ -88,6 +88,7 @@ import com.nexoworko.app.voice.ParsedSet
 import com.nexoworko.app.ai.AiSpeech
 import com.nexoworko.app.voice.Examples
 import com.nexoworko.app.voice.Facts
+import com.nexoworko.app.voice.CoachLines
 import com.nexoworko.app.voice.Honest
 import com.nexoworko.app.voice.Moment
 import com.nexoworko.app.voice.PepTalk
@@ -104,6 +105,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.SharingStarted
@@ -2035,7 +2038,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     /** Somebody restored the app on another phone with the voice for adults: it asks again there. */
     val asksAgain = app.prefs.asksAgain
     fun askedAgain(yes: Boolean) { app.prefs.asksAgain.value = false; if (yes) setPersona(Persona.RUDE, agreed = true) }
-    fun hearCoach() = say(Persona.COACH.sample(), by = Persona.COACH)
+    fun hearCoach() = say(fromCoach(CoachLines.HELLO), by = Persona.COACH)
+
+    private var lastRemark = ""
+    private fun fromCoach(l: CoachLines) = l.pick(lastRemark).also { lastRemark = it }
     /** What stands in the way of the AI voices, if anything. */
     val voiceProblem: StateFlow<String?> = app.speech.problem
 
@@ -2059,7 +2065,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun fromManual(text: String, aloud: Boolean) {
         coach.update { it.copy(turns = (it.turns + CoachTurn(false, text, app = true)).takeLast(40)) }
-        if (aloud) say(text, patienceMs = 15_000, by = Persona.COACH)
+        if (aloud) say(text, if (Random.nextBoolean()) fromCoach(CoachLines.MANUAL) else "", patienceMs = 15_000, by = Persona.COACH)
     }
 
     /** Sends [said] to the coach, unless it answers the choice on screen. */
@@ -2150,18 +2156,22 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             lacking = d.exercises.filterNot(d.kit::has).map { it.id }.toSet(),
             first = first,
         )
+        // Something to hear while the answer is on its way, but no jokes about pain.
+        val light = sore.isEmpty() && parser.value.pain(text) == null && !Honest.careful(text)
+        if (aloud && light && (hasGeminiKey() || hasBackupKey())) say(fromCoach(CoachLines.THINK), by = Persona.COACH)
         val (answer, reason) = app.ai.coach(text, d.exercises, facts, d::unfit, d::replacements)
         val reply = answer?.let { Coach.held(it, first) }
+        withTimeoutOrNull(4_000) { while (speaker.speaking) delay(100) }
         if (reply == null) {
             Manual.answer(text)?.let { return fromManual(it, aloud) }
             coachSays("I could not answer. $reason.", problem = true)
             coach.update { it.copy(retry = text) }
-            if (aloud) say("I could not answer that.", by = Persona.COACH)
+            if (aloud) say(if (light) fromCoach(CoachLines.SORRY) else CoachLines.PLAIN, by = Persona.COACH)
             return
         }
         coachSays(reply.text, reply.exercises)
         if (reply.week != null) coach.update { it.copy(draft = reply.week, asked = Week.choices(reply.week)) }
-        if (aloud) say(reply.text.split(Regex("(?<=[.!?])\\s+")).take(3).joinToString(" "), patienceMs = 15_000, by = Persona.COACH)
+        if (aloud) say(reply.text.split(Regex("(?<=[.!?])\\s+")).take(3).joinToString(" "), if (light && reply.exercises.isEmpty() && Random.nextInt(3) == 0) fromCoach(CoachLines.AFTER) else "", patienceMs = 15_000, by = Persona.COACH)
     }
 
     fun retryCoach() {

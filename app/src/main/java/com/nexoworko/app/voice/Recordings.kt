@@ -83,7 +83,7 @@ class Recordings(private val assets: AssetManager) {
         /** Everything that [p] has a recording of, each once. */
         fun units(p: Persona): List<String> {
             if (!p.recorded) return emptyList()
-            val all = if (p == Persona.COACH) listOf(p.sample(), "I could not answer that.") + Manual.topics.map { it.text }
+            val all = if (p == Persona.COACH) CoachLines.entries.flatMap { it.lines } + Manual.topics.map { it.text }
             else Moment.entries.flatMap { m -> Honest.lines(p, m)!!.let { it.hard + it.kind } }.flatMap(::pieces) + Topic.entries.flatMap { Honest.talk(p, it).orEmpty() } + PHRASES +
                 KILOS.map { "${it.trim()} kilos," } + POUNDS.map { "${it.trim()} pounds," } + "1 rep." + (REPS - 1).map { "$it reps." } + REPS.map { "times $it." } + (2..12).map { "$it sets," } +
                 SetType.entries.map { "${it.label.lowercase()}." } + Catalog.builtIn.map { "${it.name}." }
