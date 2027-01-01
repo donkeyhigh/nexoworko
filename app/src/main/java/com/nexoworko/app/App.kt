@@ -38,7 +38,7 @@ class App : Application(), ViewModelStoreOwner {
 
     val fasts by lazy { FastLog(dao) { Alarms.scheduleFast(this, changed = true); Widgets.drawAll(this) } }
     val updater by lazy { Updater(this) }
-    val sfx by lazy { Sfx(this) }
+    val sfx by lazy { Sfx(this) { prefs.settings.value.sounds } }
 
     private val shown = java.util.Collections.synchronizedSet(mutableSetOf<Any>())
     /** True while the app or its small voice window is on screen. */

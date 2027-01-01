@@ -48,9 +48,9 @@
     <item name="widget_fold_icon" type="id" />
     <item name="widget_fold_text" type="id" />
     <item name="widget_top_mute" type="id" />
-    <item name="widget_mute_in" type="id" />
-    <item name="widget_mute_icon" type="id" />
     <item name="widget_mute_text" type="id" />
+    <item name="widget_top_silence" type="id" />
+    <item name="widget_silence_text" type="id" />
     <item name="widget_add_text" type="id" />
     <item name="widget_again_text" type="id" />
 </resources>

@@ -52,6 +52,13 @@ object PepTalk {
     private fun four(craving: List<String>, tired: List<String>, down: List<String>, win: List<String>) =
         mapOf(Topic.CRAVING to craving, Topic.TIRED to tired, Topic.DOWN to down, Topic.WIN to win)
 
+    private val surfer = four(
+        listOf("Dude. Snacks are beautiful. Drink some water first, wait for one little wave, and if you still want it, enjoy every bite.", "Is it the belly talking, or just the couch? Take a slow walk, listen to the birds. Then eat something real if you're hungry."),
+        listOf("I hear you, man. Just put on your shoes and, like, drift over there. One easy set, no pressure.", "Nobody ever wants to paddle out. Then you're on the wave, and it's the best thing ever. Five minutes, dude."),
+        listOf("The ocean doesn't rush, and it still moves mountains. One little thing today, and you're flowing.", "Flat days happen, dude. You don't yell at the sea, you wait, and you paddle a bit. You're doing fine."),
+        listOf("Whoa. You did that. Like, you. I'm so stoked I forgot my sandwich.", "That's beautiful, dude. Breathe it in. That's your wave."),
+    )
+
     private val LINES: Map<Persona, Map<Topic, List<String>>> = mapOf(
         Persona.WOMAN to four(
             listOf("How about a cup of tea and ten slow squats first? If you still want it after that, have it and enjoy it.", "Drink a glass of water and give it five minutes. If you're really hungry, make some proper food."),
@@ -65,12 +72,8 @@ object PepTalk {
             listOf("It takes longer than anyone wants. Pick one small thing for today and do that.", "Bad weeks happen to everybody. Showing up again is what counts."),
             listOf("Good work. That's worth being proud of.", "Nice. Keep that one in mind for the hard days."),
         ),
-        Persona.LIFEGUARD to four(
-            listOf("Whoa, hero, hold that spoon! Tea first, then a couple of push-ups in slow motion. Still want it? Then enjoy it like a star.", "Even heroes get bored on a quiet beach. Walk around the block with your best hair, then see if you still want it.", "Is it hunger, hero, or just a slow scene? Drink some water, do a lap of the living room, then you call the shots."),
-            listOf("Nobody feels like running until the music starts! Put on one song and move till it ends.", "Hero, just put the shoes on. Five minutes, and the wind does the rest of the hair.", "Every hero has an episode where nothing works. He still turns up for the next one. One set!"),
-            listOf("Every wave goes out before it comes back in. Ten minutes of fresh air, hero, and the tide starts turning.", "You think I got this hair in a week? Patience. One small good thing today, and keep shining."),
-            listOf("Look at you! Somebody turn up the synthesizers!", "That's hero stuff! I'd salute, but I'm holding my sunglasses.", "Cue the helicopter shot! You did that, hero!"),
-        ),
+        Persona.DUDE to surfer,
+        Persona.DUDETTE to surfer,
         Persona.GIRLFRIEND to four(
             listOf("Hmm, how about a nice cup of tea and a couple of push-ups for me first, honey? Maybe you were just bored. If you still want it, save me a spoon.", "Come here, handsome. Five minutes walking with me in your ear, and if you still want it, we enjoy it together.", "Water first, baby, then a little dance with me in the kitchen. Still want it after that? Bring two spoons."),
             listOf("Aw, baby. Just put your shoes on for me and do one little set. I'll be right here watching.", "Five minutes, honey. That's all I'm asking. Then you can come cuddle.", "I know, honey. Do the first set grumpy, I like you grumpy too. Then see how you feel."),

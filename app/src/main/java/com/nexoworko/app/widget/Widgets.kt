@@ -67,6 +67,7 @@ abstract class GymWidget(val blocks: List<WidgetBlock>, /** An arrangement for a
             Widgets.MINIMIZE, Widgets.EXPAND -> work(context) { SessionList.fold(context, id) { Folding(intent.action == Widgets.EXPAND) }; Widgets.draw(context, listOf(id)) }
             // Changing the setting redraws every widget.
             Widgets.MUTE, Widgets.UNMUTE -> work(context) { withContext(Dispatchers.Main) { (context.applicationContext as App).gym.setSpeak(intent.action == Widgets.UNMUTE) } }
+            Widgets.SILENCE, Widgets.SOUND -> work(context) { withContext(Dispatchers.Main) { (context.applicationContext as App).gym.setSound(intent.action == Widgets.SOUND) } }
             Widgets.OLDER, Widgets.NEWER -> work(context) { Widgets.leaf(context, id, if (intent.action == Widgets.OLDER) 1 else -1); Widgets.draw(context, listOf(id)) }
             Widgets.PINNED -> if (id != AppWidgetManager.INVALID_APPWIDGET_ID) work(context) {
                 intent.getStringExtra(Widgets.SETUP)?.let { Widgets.link(context, id, it) }
@@ -106,6 +107,8 @@ object Widgets {
     const val EXPAND = "com.nexoworko.app.EXPAND"
     const val MUTE = "com.nexoworko.app.MUTE"
     const val UNMUTE = "com.nexoworko.app.UNMUTE"
+    const val SILENCE = "com.nexoworko.app.SILENCE"
+    const val SOUND = "com.nexoworko.app.SOUND"
     const val PINNED = "com.nexoworko.app.WIDGET_PINNED"
     const val SETUP = "setup"
 

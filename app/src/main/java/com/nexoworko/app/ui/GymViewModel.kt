@@ -2053,7 +2053,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     /** How many voices suit [p], on the phone or from Google. Those that come with the app are what they are. */
     fun voiceChoices(p: Persona, ai: Boolean): Int = if (p.recorded) 1 else if (ai) AiSpeech.voices(p).size else speaker.choices(p)
 
-    fun setSpeak(on: Boolean) { if (!on) speaker.stop(); changeSettings { it.copy(speak = on) } }
+    /** The voice alone. Turning it on also brings the sounds back. */
+    fun setSpeak(on: Boolean) { if (!on) speaker.stop(); changeSettings { it.copy(speak = on, sounds = it.sounds || on) } }
+    /** The voice and every sound. */
+    fun setSound(on: Boolean) { if (!on) speaker.stop(); changeSettings { it.copy(speak = on, sounds = on) } }
 
     // ---- Coach and week plan ---------------------------------------------------------------------------------------
 

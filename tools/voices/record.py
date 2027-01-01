@@ -53,7 +53,7 @@ def words(text):
 def plain(text):
     t = text.lower().replace("’", "'").replace("-", " ").replace("%", " percent")
     t = re.sub(r"(?<=\d),(?=\d{3})", "", t)
-    t = t.replace("beige and", "bayesian")  # Sounds the same.
+    t = t.replace("beige and", "bayesian").replace("40th", "fortieth")  # Sounds the same.
     t = re.sub(r"\bkgs?\b|\bkilograms?\b|\bkilo's\b|\bkilo\b", "kilos", t)
     t = re.sub(r"\blbs?\b", "pounds", t)
     t = re.sub(r"(\d)(kilos|pounds|reps|sets|days)", r"\1 \2", t)
@@ -114,7 +114,7 @@ def main():
                     if not right(text, h, len(x) / rate):
                         failed.append([key, text]); log.write(f"{attempt}\t{text}\t{h.strip()}\t{len(x) / rate:.1f}\n"); continue
                     sf.write(work / "now.wav", tidy(x, text), rate)
-                    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", str(work / "now.wav"), "-c:a", "libopus", "-b:a", "28k", "-application", "voip", "-map_metadata", "-1", str(out / f"{key}.ogg")], check=True)
+                    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", str(work / "now.wav"), "-c:a", "libopus", "-b:a", "14k", "-application", "voip", "-frame_duration", "60", "-map_metadata", "-1", str(out / f"{key}.ogg")], check=True)
                 torch.cuda.empty_cache(); log.flush()
             print(voice, "try", attempt + 1, "recorded", len(todo) - len(failed), "wrong", len(failed), f"{time.time() - start:.0f}s", flush=True)
             todo = failed

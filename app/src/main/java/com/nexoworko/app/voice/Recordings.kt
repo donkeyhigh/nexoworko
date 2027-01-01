@@ -10,7 +10,7 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Two voices come with the app as sound files, so they need no network, key or quota. They were made from written descriptions, and are
+ * All voices with a character, and the coach, come with the app as sound files, so they need no network, key or quota. They were made from written descriptions, and are
  * nobody's real voice. What the app says with them is put together from [units]: whole remarks, and small pieces such as "80 kilos" and "8 reps".
  * tools/voices records what is missing after a change here.
  */
@@ -84,7 +84,8 @@ class Recordings(private val assets: AssetManager) {
         fun units(p: Persona): List<String> {
             if (!p.recorded) return emptyList()
             val all = if (p == Persona.COACH) CoachLines.entries.flatMap { it.lines } + Manual.topics.map { it.text }
-            else Moment.entries.flatMap { m -> Honest.lines(p, m)!!.let { it.hard + it.kind } }.flatMap(::pieces) + Topic.entries.flatMap { Honest.talk(p, it).orEmpty() } + PHRASES +
+            else (if (p.honest) Moment.entries.flatMap { m -> Honest.lines(p, m)!!.let { it.hard + it.kind } }.flatMap(::pieces) + Topic.entries.flatMap { Honest.talk(p, it).orEmpty() }
+                else Moment.entries.flatMap(p::lines) + Topic.entries.flatMap { PepTalk.lines(p, it) }) + PHRASES +
                 KILOS.map { "${it.trim()} kilos," } + POUNDS.map { "${it.trim()} pounds," } + "1 rep." + (REPS - 1).map { "$it reps." } + REPS.map { "times $it." } + (2..12).map { "$it sets," } +
                 SetType.entries.map { "${it.label.lowercase()}." } + Catalog.builtIn.map { "${it.name}." }
             return all.distinctBy(::key)

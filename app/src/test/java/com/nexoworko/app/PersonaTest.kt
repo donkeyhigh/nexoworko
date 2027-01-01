@@ -27,7 +27,7 @@ class PersonaTest {
         val google = listOf("en-us-x-sfg-local", "en-us-x-tpf-local", "en-us-x-iom-local", "en-us-x-tpd-local", "en-gb-x-rjs-local", "en-us-language")
         assertEquals("en-us-x-sfg-local", Voices.suited(Persona.WOMAN, google).first())
         assertEquals("en-us-x-tpf-local", Voices.suited(Persona.GIRLFRIEND, google).first())
-        assertEquals("en-us-x-tpd-local", Voices.suited(Persona.LIFEGUARD, google).first())
+        assertEquals("en-us-x-tpd-local", Voices.suited(Persona.DUDE, google).first())
         assertEquals(listOf("en-us-x-iom-local", "en-us-x-tpd-local", "en-gb-x-rjs-local"), Voices.suited(Persona.MAN, google))
         assertEquals(true, Voices.female("en-US-SMTl01")); assertEquals(false, Voices.female("en-US-SMTm00"))
         assertEquals(true, Voices.female("en-us-x-sfg#female_1-local")); assertEquals(false, Voices.female("en-us-default#male_1"))
@@ -37,7 +37,7 @@ class PersonaTest {
 
     @Test fun `the AI plays the part, except where plain words matter`() {
         assertEquals("", AiClient.acting(Persona.MAN))
-        val t = AiClient.acting(Persona.LIFEGUARD)
-        assertTrue("beaches" in t && "pain" in t && "plain" in t)
+        val t = AiClient.acting(Persona.DUDE)
+        assertTrue("surfer" in t && "pain" in t && "plain" in t)
     }
 }

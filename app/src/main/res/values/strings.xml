@@ -23,7 +23,8 @@
     <string name="widget_fast_key">FAST</string>
     <string name="widget_settings_key">SETTINGS</string>
     <string name="widget_fold_key">MINIMIZE ALL</string>
-    <string name="widget_mute_key">MUTE</string>
+    <string name="widget_mute_key">MUTE VOICE</string>
+    <string name="widget_silence_key">MUTE ALL</string>
     <string name="widget_edit">Edit</string>
     <string name="widget_sample_name">Bench press</string>
     <string name="widget_sample_set">80 kg · 8 reps</string>

@@ -103,7 +103,7 @@ class HonestTest {
     @Test fun `a remark that sounds good goes before the others`() {
         val wanted = Persona.RUDE.lines(Moment.SET).ifEmpty { Honest.lines(Persona.RUDE, Moment.SET)!!.hard }.last()
         for (i in 1..30) assertEquals(wanted, Persona.RUDE.line(Moment.SET) { it == wanted })
-        assertEquals("Even my hair is impressed.", Persona.LIFEGUARD.line(Moment.SET) { it == "Even my hair is impressed." })
+        assertEquals("Dude. That was so smooth I forgot to blink.", Persona.DUDE.line(Moment.SET) { it == "Dude. That was so smooth I forgot to blink." })
         assertTrue(Persona.RUDE.line(Moment.SET) { false }.isNotEmpty())
     }
 

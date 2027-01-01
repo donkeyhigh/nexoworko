@@ -184,7 +184,8 @@ class AiSpeech(
         fun voices(p: Persona): List<String> = when (p) {
             Persona.WOMAN -> listOf("Kore", "Aoede", "Sulafat")
             Persona.MAN -> listOf("Charon", "Orus", "Iapetus")
-            Persona.LIFEGUARD -> listOf("Achird", "Puck", "Sadachbia")
+            Persona.DUDE -> listOf("Umbriel", "Zubenelgenubi", "Puck")
+            Persona.DUDETTE -> listOf("Aoede", "Callirrhoe", "Leda")
             Persona.GIRLFRIEND -> listOf("Achernar", "Sulafat", "Despina")
             Persona.RUDE -> listOf("Algenib", "Umbriel", "Rasalgethi")
             Persona.COACH -> listOf("Charon", "Alnilam", "Schedar")
@@ -193,7 +194,7 @@ class AiSpeech(
         /** How [p] talks. Google advises to keep it short. */
         fun tone(p: Persona): String = when (p) {
             Persona.WOMAN, Persona.MAN -> ""
-            Persona.LIFEGUARD -> "sunny, confident and playful"
+            Persona.DUDE, Persona.DUDETTE -> "sleepy, mellow and happily amazed, like a Californian surfer"
             Persona.GIRLFRIEND -> "soft, flirty, teasing and warm"
             Persona.RUDE -> "grumpy, sarcastic and lively"
             Persona.COACH -> "deep, warm, relaxed and dryly amused"

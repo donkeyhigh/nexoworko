@@ -199,7 +199,7 @@ object SessionList {
         val height = topHeight(c, h)
         if (Build.VERSION.SDK_INT >= 31) setViewLayoutHeight(R.id.widget_top, height.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
         setInt(R.id.widget_top, "setLayoutDirection", if (Widgets.logLeft(c)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
-        val speak = (c.applicationContext as App).prefs.settings.value.speak
+        val (speak, sounds) = (c.applicationContext as App).prefs.settings.value.let { it.speak to it.sounds }
         val listed = shown(c, id, f)?.let { f.data.setsBySession[it.id] }.orEmpty().map { it.exerciseId }.toSet()
         val anyOpen = folding(c, id, f).anyOpen(listed)
         val fast = f.data.fast
@@ -210,7 +210,7 @@ object SessionList {
         val left = (inner * 0.53f - 14) * m.density
         val right = (inner * 0.47f - 14) * m.density
         val (size, fits) = Fits.together(
-            listOf(FitCell(fastWords, left, fast == null), FitCell(Names.SETTINGS, right), FitCell(Names.fold(anyOpen), left), FitCell(Names.mute(speak), right)),
+            listOf(FitCell(fastWords, left, fast == null), FitCell(Names.SETTINGS, right), FitCell(Names.fold(anyOpen), left)),
             ((height - 12) / 2f - 8) * m.density, 14 * Widgets.textPx(c), 6 * m.density, ::width,
         )
         fun key(fit: Fit, room: Float, box: Int, icon: Int, text: Int) {
@@ -224,7 +224,16 @@ object SessionList {
         key(fits[0], left, R.id.widget_fast_in, R.id.widget_fast_icon, R.id.widget_fast_text)
         key(fits[1], right, R.id.widget_settings_in, R.id.widget_settings_icon, R.id.widget_settings_text)
         key(fits[2], left, R.id.widget_fold_in, R.id.widget_fold_icon, R.id.widget_fold_text)
-        key(fits[3], right, R.id.widget_mute_in, R.id.widget_mute_icon, R.id.widget_mute_text)
+        // These two share the room of one button, so they have a size of their own.
+        val half = (inner * 0.235f - 10) * m.density
+        val (small, mutes) = Fits.together(listOf(FitCell(Names.MUTE_VOICE, half, false), FitCell(Names.MUTE_ALL, half, false)), ((height - 12) / 2f - 8) * m.density, 13 * Widgets.textPx(c), 6 * m.density, ::width)
+        listOf(R.id.widget_mute_text to speak, R.id.widget_silence_text to sounds).forEachIndexed { i, (text, on) ->
+            setTextViewText(text, mutes[i].text)
+            setInt(text, "setMaxLines", mutes[i].lines.size)
+            val side = ((half + 4 * m.density - mutes[i].lines.maxOf { width(it, small) }) / 2).toInt().coerceAtLeast(0)
+            setViewPadding(text, side, 0, side, 0)
+            setTextColor(text, if (on) 0xFFF5F7F8.toInt() else 0xFFC8FF3E.toInt())
+        }
         setViewVisibility(R.id.widget_fast_text, if (fast == null) View.VISIBLE else View.GONE)
         listOf(R.id.widget_fast_time, R.id.widget_fast_words).forEach { setViewVisibility(it, if (fast == null) View.GONE else View.VISIBLE) }
         if (fast != null) {
@@ -239,10 +248,8 @@ object SessionList {
             clock(R.id.widget_fast_words, "'${Names.FAST}, " + (if (days == 0L) "" else "$days day${if (days == 1L) "" else "s"} ") + "'H' hours 'm' minutes'")
         }
         setImageViewResource(R.id.widget_fold_icon, if (anyOpen) R.drawable.ic_widget_minimize else R.drawable.ic_widget_maximize)
-        val ink = if (speak) 0xFFF5F7F8.toInt() else 0xFFC8FF3E.toInt()
-        setTextColor(R.id.widget_mute_text, ink)
-        setInt(R.id.widget_mute_icon, "setColorFilter", ink)
         setContentDescription(R.id.widget_mute_text, "Mute the voice, ${if (speak) "off" else "on"}")
+        setContentDescription(R.id.widget_silence_text, "Mute the voice and all sounds, ${if (sounds) "off" else "on"}")
         fun act(view: Int, action: String) = setOnClickPendingIntent(view, PendingIntent.getBroadcast(
             c, id, Intent(action).setClass(c, widget.javaClass).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ))
@@ -251,6 +258,7 @@ object SessionList {
         setOnClickPendingIntent(R.id.widget_top_settings, Widgets.settings(c))
         act(R.id.widget_top_fold, if (anyOpen) Widgets.MINIMIZE else Widgets.EXPAND)
         act(R.id.widget_top_mute, if (speak) Widgets.MUTE else Widgets.UNMUTE)
+        act(R.id.widget_top_silence, if (sounds) Widgets.SILENCE else Widgets.SOUND)
     }
 
     /** The list view itself is always the same one, so Android keeps the place it was scrolled to. */

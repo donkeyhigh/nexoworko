@@ -71,11 +71,10 @@ object Names {
     const val SETTINGS = "SETTINGS"
     const val MINIMIZE = "MINIMIZE ALL"
     const val MAXIMIZE = "MAXIMIZE ALL"
-    const val MUTE = "MUTE"
-    const val MUTED = "MUTED"
+    const val MUTE_VOICE = "MUTE VOICE"
+    const val MUTE_ALL = "MUTE ALL"
     const val COACH = "COACH"
     fun fold(anyOpen: Boolean) = if (anyOpen) MINIMIZE else MAXIMIZE
-    fun mute(speak: Boolean) = if (speak) MUTE else MUTED
 }
 
 /** The voice button, and four small ones beside it. While it listens, what it hears takes their place, so nothing below moves. */
@@ -93,16 +92,23 @@ fun HomeTop(vm: GymViewModel, data: GymData, ui: WorkoutUi, anyOpen: Boolean, on
     val inner = maxWidth - say - 8.dp - (2 * GAP).dp
     val left = inner * 0.53f
     val right = inner - left
-    val (size, fits) = remember(maxWidth, density, fastWords, anyOpen, s.speak) {
+    val (size, fits) = remember(maxWidth, density, fastWords, anyOpen) {
         with(density) {
             // Large text may make the buttons taller, up to a point.
             Fits.together(
-                listOf(FitCell(fastWords, (left - (GAP + 2 * PAD).dp).toPx(), fast == null), FitCell(Names.SETTINGS, (right - (GAP + 2 * PAD).dp).toPx()), FitCell(Names.fold(anyOpen), (left - (GAP + 2 * PAD).dp).toPx()), FitCell(Names.mute(s.speak), (right - (GAP + 2 * PAD).dp).toPx())),
+                listOf(FitCell(fastWords, (left - (GAP + 2 * PAD).dp).toPx(), fast == null), FitCell(Names.SETTINGS, (right - (GAP + 2 * PAD).dp).toPx()), FitCell(Names.fold(anyOpen), (left - (GAP + 2 * PAD).dp).toPx())),
                 56.dp.toPx(), 14.sp.toPx(), 7.dp.toPx(),
             ) { t, px -> measurer.measure(t, style.copy(fontSize = px.toSp())).size.width.toFloat() }.let { (px, f) -> px.toSp() to f }
         }
     }
-    val cell = with(density) { maxOf(50.dp, (size * 1.2f).toDp() * fits.maxOf { it.lines.size } + (GAP + 6).dp) }
+    // These two share the room of one button, so they have a size of their own and no picture.
+    val (muteSize, mutes) = remember(maxWidth, density) {
+        with(density) {
+            val room = (right / 2 - (GAP + 4).dp).toPx()
+            Fits.together(listOf(FitCell(Names.MUTE_VOICE, room, false), FitCell(Names.MUTE_ALL, room, false)), 42.dp.toPx(), 13.sp.toPx(), 7.dp.toPx()) { t, px -> measurer.measure(t, style.copy(fontSize = px.toSp())).size.width.toFloat() }.let { (px, f) -> px.toSp() to f }
+        }
+    }
+    val cell = with(density) { maxOf(50.dp, (size * 1.2f).toDp() * fits.maxOf { it.lines.size } + (GAP + 6).dp, (muteSize * 1.2f).toDp() * mutes.maxOf { it.lines.size } + (GAP + 4).dp) }
     Row(Modifier.fillMaxWidth().height(cell * 2 + (2 * GAP).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.logLeft) LogIt(ui, onMic, Modifier.width(say).fillMaxHeight(), say)
         Box(Modifier.weight(1f).fillMaxHeight().border(1.dp, Edge, RoundedCornerShape(16.dp)).padding(GAP.dp)) {
@@ -114,8 +120,12 @@ fun HomeTop(vm: GymViewModel, data: GymData, ui: WorkoutUi, anyOpen: Boolean, on
                 Row(Modifier.weight(1f)) {
                     Face(fits[2], size, if (anyOpen) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull, Modifier.width(left), Ink, Names.fold(anyOpen)) { onOpenAll(!anyOpen) }
                     Key(
-                        fits[3], size, Icons.AutoMirrored.Filled.VolumeOff, if (s.speak) Ink else Accent,
-                        Modifier.width(right).toggleable(!s.speak, role = Role.Switch) { vm.setSpeak(!it) }.semantics { contentDescription = "Mute the voice"; stateDescription = if (s.speak) "Off" else "On" },
+                        mutes[0], muteSize, Icons.AutoMirrored.Filled.VolumeOff, if (s.speak) Ink else Accent,
+                        Modifier.width(right / 2).toggleable(!s.speak, role = Role.Switch) { vm.setSpeak(!it) }.semantics { contentDescription = "Mute the voice"; stateDescription = if (s.speak) "Off" else "On" },
+                    )
+                    Key(
+                        mutes[1], muteSize, Icons.AutoMirrored.Filled.VolumeOff, if (s.sounds) Ink else Accent,
+                        Modifier.width(right / 2).toggleable(!s.sounds, role = Role.Switch) { vm.setSound(!it) }.semantics { contentDescription = "Mute the voice and all sounds"; stateDescription = if (s.sounds) "Off" else "On" },
                     )
                 }
             } else Heard(ui, Modifier.fillMaxSize())

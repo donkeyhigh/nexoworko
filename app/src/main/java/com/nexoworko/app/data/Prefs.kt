@@ -20,6 +20,8 @@ enum class BackupProvider(val label: String, val baseUrl: String) {
 data class Settings(
     /** Off only takes the sound away. What the voice would say is still written. */
     val speak: Boolean = true,
+    /** The sounds for records. The voice needs them on, so there is one switch for the voice and one for everything. */
+    val sounds: Boolean = true,
     val persona: Persona = Persona.WOMAN,
     /** Which of the phone's suitable voices, counted from the best. */
     val voiceTurn: Int = 0,
@@ -119,7 +121,8 @@ class Prefs(context: Context) {
         val d = Settings()
         return Settings(
             speak = p.getBoolean("speak", d.speak),
-            persona = enum("persona", d.persona).let { if (it == Persona.COACH || it == Persona.RUDE && !agreed.exists()) d.persona else it },
+            sounds = p.getBoolean("sounds", d.sounds),
+            persona = (if (p.getString("persona", null) == "LIFEGUARD") Persona.DUDE else enum("persona", d.persona)).let { if (it == Persona.COACH || it == Persona.RUDE && !agreed.exists()) d.persona else it },
             voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
             aiVoice = p.getBoolean("aiVoice", d.aiVoice),
             volumeKeyMic = p.getBoolean("volumeKeyMic", d.volumeKeyMic),
@@ -156,6 +159,7 @@ class Prefs(context: Context) {
         val s = change(_settings.value)
         p.edit()
             .putBoolean("speak", s.speak)
+            .putBoolean("sounds", s.sounds)
             .putString("persona", s.persona.name)
             .putInt("voiceTurn", s.voiceTurn)
             .putBoolean("aiVoice", s.aiVoice)

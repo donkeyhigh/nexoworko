@@ -20,7 +20,7 @@ class RecordingsTest {
     @Test fun `the list of what to record`() {
         val out = File("build/voices").apply { mkdirs() }
         for (p in recorded) File(out, "${p.name.lowercase()}.tsv").writeText(Recordings.units(p).joinToString("\n") { "${Recordings.key(it)}\t$it" })
-        assertEquals(listOf(Persona.COACH, Persona.RUDE), recorded)
+        assertEquals(listOf(Persona.DUDE, Persona.DUDETTE, Persona.GIRLFRIEND, Persona.COACH, Persona.RUDE), recorded)
     }
 
     @Test fun `what is said after a set is put together from pieces`() {

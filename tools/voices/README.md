@@ -1,6 +1,6 @@
 # The voices that come with the app
 
-Coach and Brutal honesty 18+ are sound files in `app/src/main/assets/voice`. They are made by AI, by
+Coach, Surfer dude, Surfer dudette, Girlfriend and Brutal honesty 18+ are sound files in `app/src/main/assets/voice`. They are made by AI, by
 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0), from a description in words. No real person was copied.
 
 `reference/` has the sample that gives each voice its sound, and `reference.json` what is said in it.

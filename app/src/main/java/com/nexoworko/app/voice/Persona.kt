@@ -5,6 +5,8 @@ import kotlin.random.Random
 /** When a voice has something to say of its own. */
 enum class Moment { SET, NEXT, RECORD, DONE, LOST, /** The first set after a long break. */ BACK, /** Finished, and it is long since the legs were trained. */ LEGS }
 
+private const val SURFER = "a blissfully relaxed Californian surfer and stoner who watches the beach: sleepy, amazed by small things, always thinking about snacks and waves, words like dude, whoa, mellow and gnarly, kind to everybody, never in a hurry, and never tells anybody to take anything"
+
 /**
  * Who talks back. The plain ones only confirm. The others have a character, which also shows in writing when the sound is off.
  * They are made-up types with voices from the phone, and nobody's real voice.
@@ -18,9 +20,13 @@ enum class Persona(
 ) {
     WOMAN("Woman", "Short and plain", true, 1f, 1.1f, listOf("sfg", "tpc", "iob")),
     MAN("Man", "Short and plain", false, 1f, 1.1f, listOf("iom", "iol", "tpd")),
-    LIFEGUARD(
-        "Lifeguard", "Sunny TV hero from the 80s with great hair", false, 0.88f, 1.02f, listOf("tpd", "iom", "iol"),
-        "a sunny, vain and big-hearted TV hero from the 1980s: beaches, talking cars, leather jackets, great hair and total confidence in the user",
+    DUDE(
+        "Surfer dude", "Mellow, hungry and amazed by everything", false, 0.9f, 0.9f, listOf("tpd", "iom", "iol"),
+        SURFER,
+    ),
+    DUDETTE(
+        "Surfer dudette", "Sleepy smile, sandy feet, big heart", true, 0.96f, 0.9f, listOf("iob", "tpf", "sfg"),
+        SURFER,
     ),
     GIRLFRIEND(
         "Girlfriend", "Flirty, and always on your side", true, 0.94f, 0.94f, listOf("tpf", "iog", "sfg"),
@@ -40,7 +46,7 @@ enum class Persona(
     val clean get() = this != RUDE
 
     /** Comes with the app as sound files, see [Recordings]. */
-    val recorded get() = honest || this == COACH
+    val recorded get() = chatty || this == COACH
 
     val chatty get() = style.isNotEmpty()
 
@@ -51,7 +57,11 @@ enum class Persona(
         return usual.let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
     }
 
-    fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty() + if (this == GIRLFRIEND) GirlfriendLines.all[m].orEmpty() else emptyList()
+    fun lines(m: Moment): List<String> = when (this) {
+        DUDE, DUDETTE -> SurferLines.all[m].orEmpty()
+        GIRLFRIEND -> LINES[this]?.get(m).orEmpty() + GirlfriendLines.all[m].orEmpty()
+        else -> emptyList()
+    }
 
     /** A taste of the voice. */
     fun sample() = when (this) {
@@ -64,29 +74,6 @@ enum class Persona(
         val choices = entries - COACH
 
         private val LINES: Map<Persona, Map<Moment, List<String>>> = mapOf(
-            LIFEGUARD to mapOf(
-                Moment.SET to listOf(
-                    "Even my hair is impressed.", "That's how we do it on the beach!", "Slow motion was made for you.", "Smooth, like a red convertible.", "The ocean just gave you a wave.",
-                    "My car says well done. Yes, it talks.", "Somebody hand that hero a towel!", "Looking good. Almost as good as me.",
-                    "Seagulls don't clap. But that one tried.", "Was that an earthquake? No, that was you.", "I felt the breeze from that one in my hair.", "That set had its own theme song.",
-                    "Roll the credits! No, wait, do another.", "Wow. I nearly dropped my sunglasses.", "Ten out of ten. Eleven with better hair.", "That was golden. And I know golden, I wake up tanned.",
-                ),
-                Moment.NEXT to listOf(
-                    "Come on, hero! The beach is watching, so make it look good.", "Break's over. Chest out, hair back, let's go!", "Time to run in slow motion, straight to that bar.", "I believe in you. And I'm rarely wrong about greatness.",
-                    "Zip up the leather jacket. It's showtime!",
-                    "Whistle's blown, hero! Everybody out of the water, you're up.", "The smoke machine is warm. Make your entrance!", "Wind in the hair, sand in the shoes. Go!", "Somewhere a guitar solo just started. That's your cue.",
-                    "My car has the engine running. Grab that bar, hero!",
-                ),
-                Moment.RECORD to listOf("They're singing about you in Berlin tonight!", "That deserves a wall, a stage and a light-up jacket!", "You just saved the whole beach!", "Move over, legend. There are two of us now!",
-                    "Freeze the frame! That one goes in the opening titles!", "A new record! I just saluted so hard I lost my whistle!", "Call the network. We're getting another season!", "Even the sharks are applauding!",
-                ),
-                Moment.DONE to listOf("Hit the showers, hero. The beach is safe.", "What a performance. I'd sign your towel.", "Sunset, sunglasses, done. Beautiful work.",
-                    "That's a wrap, hero! Same beach tomorrow?", "Everyone is safe, and everyone is jealous of your arms.", "Drive off slowly. Let them watch.", "Great episode. You did all your own stunts.",
-                ),
-                Moment.LOST to listOf("The waves were loud. Once more?", "Say it again, with feeling!",
-                    "I had hairspray in my ears. Again, hero?", "A speedboat went by. Say that again?",
-                ),
-            ),
             GIRLFRIEND to mapOf(
                 Moment.SET to listOf(
                     "Mmm, do that again. I was watching.", "That's my big strong man.", "Honey, those arms are getting unfair.", "I love it when you do that.", "Look at you go, big daddy.",

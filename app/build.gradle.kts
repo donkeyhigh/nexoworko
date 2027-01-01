@@ -22,8 +22,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // Overridable so an "older" build can be made to test the in-app update.
-        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 34
-        versionName = findProperty("testVersionName") as String? ?: "1.31.0"
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 35
+        versionName = findProperty("testVersionName") as String? ?: "1.31.1"
     }
 
     signingConfigs {

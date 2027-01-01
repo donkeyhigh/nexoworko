@@ -15,9 +15,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Sounds are synthesised here, so the app ships no audio files and needs no licences. */
-class Sfx(context: Context) {
+class Sfx(context: Context, /** When off it only vibrates. */ private val audible: () -> Boolean) {
     @Suppress("DEPRECATION")
     private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    /** Android stops vibration from an app that is not on the screen, unless it is a notice. */
+    private val TOUCH = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
     private val main = Handler(Looper.getMainLooper())
 
     private val fanfare by lazy {
@@ -53,9 +55,10 @@ class Sfx(context: Context) {
 
     fun tick() = buzz(longArrayOf(0, 35))
 
-    private fun buzz(pattern: LongArray) { runCatching { vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1)) } }
+    private fun buzz(pattern: LongArray) { runCatching { vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1), TOUCH) } }
 
     private fun play(pcm: ShortArray) {
+        if (!audible()) return
         // Missing sound must never stop a set from being saved.
         runCatching {
             val track = AudioTrack.Builder()
