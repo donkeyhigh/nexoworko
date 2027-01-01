@@ -72,7 +72,6 @@ enum class CoachLines(val lines: List<String>) {
             "Somebody called me intense. I was asleep at the time.",
             "I have a joke about rest days. I will tell you tomorrow.",
             "You can learn a lot about a person from how they put back a dumbbell. I have ended friendships.",
-            "The first workout is the hardest. The second one is also the hardest. By the fortieth, you forget to complain.",
             "I do not get nervous. I get a slightly longer pause before I speak.",
             "Train for the person you will be at eighty. I hear that person is very grateful, and still takes the stairs.",
             "I tried yoga. I was asked to let go of my thoughts. I asked where I should put them.",
