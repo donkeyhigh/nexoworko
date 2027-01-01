@@ -51,6 +51,9 @@ enum class Persona(
     /** Fit for a notification, which anybody can see. */
     val clean get() = this != RUDE
 
+    /** Comes with the app as sound files, see [Recordings]. */
+    val recorded get() = honest || this == COACH
+
     val chatty get() = style.isNotEmpty()
 
     /** Something to say, or nothing for the plain ones. Not the same twice in a row. Those that [fits] go first. */

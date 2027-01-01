@@ -125,6 +125,7 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    private val recordings = Recordings(context.applicationContext.assets)
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
     private var ready = false
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status -> onInit(status) }
@@ -183,16 +184,18 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
         stop()
         val voice = voice(persona, turn)
         val tone = if (plain) "" else AiSpeech.tone(persona)
-        if (!useAi || parts.none { ai.within(it, voice, tone) }) { sayOnPhone(parts, persona, turn); return }
+        val recorded = parts.map { recordings.find(persona, it) }
+        val fetches = useAi && parts.indices.any { recorded[it] == null && ai.within(parts[it], voice, tone) }
+        if (!fetches && recorded.all { it == null }) { sayOnPhone(parts, persona, turn); return }
         job = scope.launch {
             // Goes on after the wait, so the sentence is there the next time.
-            val files = parts.map { scope.async { ai.fetch(it, voice, tone) } }
-            withTimeoutOrNull(patienceMs) { files.awaitAll() }
+            val files = parts.mapIndexed { i, text -> scope.async { if (useAi && recorded[i] == null) ai.fetch(text, voice, tone) else null } }
+            if (fetches) withTimeoutOrNull(patienceMs) { files.awaitAll() }
             // Each part on its own: a number that is missing does not take the good voice from the remark after it.
             val got = files.map { if (it.isCompleted) it.await() else null }
             audio.requestAudioFocus(focus)
             try {
-                parts.forEachIndexed { i, text -> if (got[i]?.let { play(it) } != true) phone(text, persona, turn) }
+                parts.forEachIndexed { i, text -> if (recorded[i]?.let { playAll(it) } != true && got[i]?.let { play(it) } != true) phone(text, persona, turn) }
             } finally {
                 audio.abandonAudioFocusRequest(focus)
             }
@@ -201,8 +204,8 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
 
     private fun voice(p: Persona, turn: Int) = AiSpeech.voices(p).let { it[turn.mod(it.size)] }
 
-    /** Whether the AI voice of [p] can read [text] now, so that what sounds good can be said first. */
-    fun natural(text: String, p: Persona, turn: Int) = ai.within(text, voice(p, turn), AiSpeech.tone(p))
+    /** Whether [p] can say [text] in its good voice now, so that what sounds good can be said first. */
+    fun natural(text: String, p: Persona, turn: Int, useAi: Boolean) = if (p.recorded) recordings.find(p, text) != null else !useAi || ai.within(text, voice(p, turn), AiSpeech.tone(p))
 
     /** Returns when the phone has read [text]. */
     private suspend fun phone(text: String, persona: Persona, turn: Int) {
@@ -213,8 +216,19 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
         withTimeoutOrNull(5_000L + text.length * 150L) { end.await() }
     }
 
-    /** False when the file could not be played. */
-    private suspend fun play(file: File): Boolean {
+    /** False when nothing could be played. */
+    private suspend fun playAll(paths: List<String>): Boolean {
+        for ((i, path) in paths.withIndex()) {
+            val sound = recordings.open(path) ?: return i > 0
+            if (!sound.use { play { p -> p.setDataSource(it) } }) return i > 0
+        }
+        return true
+    }
+
+    private suspend fun play(file: File): Boolean = play { it.setDataSource(file.path) }.also { if (!it) file.delete() }
+
+    /** False when the sound could not be played. */
+    private suspend fun play(source: (MediaPlayer) -> Unit): Boolean {
         val p = MediaPlayer()
         player = p
         return try {
@@ -222,8 +236,8 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
                 p.setAudioAttributes(attributes)
                 p.setOnCompletionListener { if (c.isActive) c.resume(true) }
                 p.setOnErrorListener { _, _, _ -> if (c.isActive) c.resume(false); true }
-                val started = runCatching { p.setDataSource(file.path); p.prepare(); p.start() }.isSuccess
-                if (!started) { file.delete(); if (c.isActive) c.resume(false) }
+                val started = runCatching { source(p); p.prepare(); p.start() }.isSuccess
+                if (!started && c.isActive) c.resume(false)
             }
         } finally {
             p.release()
@@ -238,9 +252,6 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
         dress(persona, turn)
         tts.speak(parts.joinToString(" "), TextToSpeech.QUEUE_FLUSH, null, last)
         return true
-    }
-
-    private companion object {
     }
 
     /** Also true while an AI voice is on its way. */

@@ -62,7 +62,7 @@ object Units {
         ((round(km / distance.km * 10) + if (up) 1 else -1) / 10).coerceAtLeast(0.0) * distance.km
 
     /** The written form as the voice should say it. */
-    fun aloud(text: String): String = text.replace("×", "times").replace(Regex("\\b(kg|lb|km|mi|ft|m)\\b")) {
+    fun aloud(text: String): String = text.replace(" ×", ", times").replace(Regex("\\b(kg|lb|km|mi|ft|m)\\b")) {
         when (it.value) { "kg" -> "kilos"; "lb" -> "pounds"; "km" -> "kilometers"; "mi" -> "miles"; "ft" -> "feet"; else -> "meters" }
     }
 

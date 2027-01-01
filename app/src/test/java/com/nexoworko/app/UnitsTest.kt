@@ -38,7 +38,7 @@ class UnitsTest {
         assertEquals("176.4×8", set(80.0).short(Kind.WEIGHT))
         assertEquals("100 ft", Units.length(100 * 0.0003048))
         assertEquals("3 mi", Units.length(3 * 1.609344))
-        assertEquals("225 pounds times 8", Units.aloud("225 lb × 8"))
+        assertEquals("225 pounds, times 8", Units.aloud("225 lb × 8"))
         assertEquals(listOf(45.0, 45.0) to 0.0, Stats.plates(225.0, 45.0, Stats.POUND_PLATES))
     }
 

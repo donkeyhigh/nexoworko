@@ -834,7 +834,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             data.first { it.superset == listOf(first, second) }
             if (ui.value.exerciseId !in listOf(first, second)) select(first)
             val names = data.value.exerciseById
-            feedback("Superset: ${names[first]?.name} + ${names[second]?.name}", speak = true)
+            feedback("Superset: ${names[first]?.name} + ${names[second]?.name}", speak = true, spoken = "Superset: ${names[first]?.name}, ${names[second]?.name}")
         }
     }
 
@@ -1332,8 +1332,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private fun restFollows(s: ParsedSet, kind: Kind) = kind != Kind.CARDIO && !s.warmup
 
     private fun spoken(s: ParsedSet, e: Exercise, count: Int): String = when (e.kind) {
-        Kind.CARDIO, Kind.TIMED -> "${e.name} logged"
-        else -> (if (count > 1) "$count sets, " else "") + (if (s.weightKg > 0) "${Units.shown(s.weightKg).trim()} ${Units.weight.spoken}, " else "") + "${s.reps} reps" + SetType.of(s.marks).joinToString("") { ", ${it.label.lowercase()}" }
+        Kind.CARDIO, Kind.TIMED -> "${e.name}, logged"
+        else -> (if (count > 1) "$count sets, " else "") + (if (s.weightKg > 0) "${Units.shown(s.weightKg).trim()} ${Units.weight.spoken}, " else "") + (if (s.reps == 1) "1 rep" else "${s.reps} reps") + SetType.of(s.marks).joinToString("") { ", ${it.label.lowercase()}" }
     }
 
     fun undo() {
@@ -1788,7 +1788,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(weight = to.weightKg, reps = to.reps.takeIf { r -> r > 0 } ?: it.reps, seconds = to.seconds.takeIf { s -> s > 0 } ?: it.seconds, distance = to.distanceKm, celebration = null) }
         val now = SetEntry(0, 0, e.id, to.weightKg, to.reps, to.seconds, to.distanceKm, createdAt = 0, marks = to.marks).full(e.kind)
         val sum = (if (hit.size > 1) "${hit.size} sets · " else "") + (if (from.exerciseId != to.exerciseId) "${e.name} · " else "") + now
-        feedback("✓ Corrected: $sum", speak = true, spoken = "Corrected. " + Units.aloud(now))
+        feedback("✓ Corrected: $sum", speak = true, spoken = "Corrected. " + if (to.reps > 0) spoken(to, e, hit.size) else Units.aloud(now))
     }
 
     private fun entries(n: VoiceNote, sets: List<ParsedSet>) = sets.mapIndexed { i, p ->
@@ -1822,7 +1822,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 val e = d.exerciseById.getValue(c.exerciseId)
                 val last = d.history(e).firstOrNull { it.sessionId != d.active?.id }?.best
                 val pain = ui.value.message
-                feedback(if (pain.isEmpty()) e.name else pain, speak = true, problem = pain.isNotEmpty(), spoken = e.name + (if (pain.isEmpty()) "" else ". $pain") + (last?.let { ". Last time ${Units.aloud(it.describe(e.kind))}" } ?: ""))
+                feedback(if (pain.isEmpty()) e.name else pain, speak = true, problem = pain.isNotEmpty(), spoken = e.name + (if (pain.isEmpty()) "" else ". $pain") + (last?.let { ". Last time: ${Units.aloud(it.describe(e.kind))}" } ?: ""))
             }
             is Command.Draft -> {
                 complete(c)
@@ -1901,7 +1901,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         val last = d.history(e).firstOrNull { it.sessionId != d.active?.id }
         if (last == null) return feedback("No earlier ${e.name} yet", speak = true)
         val sets = last.sets.filter { !it.warmup }.ifEmpty { last.sets }.joinToString(", ") { it.describe(e.kind) }
-        feedback("${e.name} last time: $sets", speak = true, spoken = "${e.name} last time: ${Units.aloud(sets)}")
+        feedback("${e.name} last time: $sets", speak = true, spoken = "${e.name}. Last time: ${Units.aloud(sets)}")
     }
 
     private fun answerBest(d: GymData, e: Exercise) {
@@ -2016,12 +2016,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         speaker.say(parts.filter(String::isNotBlank), who, turnOf(who), s.aiVoice, plain, patienceMs)
     }
 
-    private fun turnOf(p: Persona) = settings.value.let { if (p == Persona.COACH) it.coachTurn else if (p == it.persona) it.voiceTurn else 0 }
+    private fun turnOf(p: Persona) = settings.value.let { if (p == it.persona && !p.recorded) it.voiceTurn else 0 }
 
     private var lastLine = ""
     /** What the chosen voice has to say about [m]. Empty for the plain ones. */
     private fun line(m: Moment, facts: Facts = Facts()) = settings.value.let { s ->
-        s.persona.line(m, lastLine, facts = facts) { !s.speak || !s.aiVoice || speaker.natural(it, s.persona, s.voiceTurn) }
+        s.persona.line(m, lastLine, facts = facts) { !s.speak || speaker.natural(it, s.persona, s.voiceTurn, s.aiVoice) }
     }.also { lastLine = it }
 
     /** Changes the voice and lets it be heard, unless the sound is off. */
@@ -2035,10 +2035,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     /** Somebody restored the app on another phone with the voice for adults: it asks again there. */
     val asksAgain = app.prefs.asksAgain
     fun askedAgain(yes: Boolean) { app.prefs.asksAgain.value = false; if (yes) setPersona(Persona.RUDE, agreed = true) }
-    fun hearCoach(turn: Int = settings.value.coachTurn) {
-        changeSettings { it.copy(coachTurn = turn) }
-        say(Persona.COACH.sample(), patienceMs = 20_000, by = Persona.COACH)
-    }
+    fun hearCoach() = say(Persona.COACH.sample(), by = Persona.COACH)
     /** What stands in the way of the AI voices, if anything. */
     val voiceProblem: StateFlow<String?> = app.speech.problem
 
@@ -2047,8 +2044,8 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         changeSettings { it.copy(aiVoice = on, voiceTurn = 0) }
         say(settings.value.persona.sample().also { lastLine = it }, patienceMs = 12_000)
     }
-    /** How many voices suit [p], on the phone or from Google. */
-    fun voiceChoices(p: Persona, ai: Boolean): Int = if (ai) AiSpeech.voices(p).size else speaker.choices(p)
+    /** How many voices suit [p], on the phone or from Google. Those that come with the app are what they are. */
+    fun voiceChoices(p: Persona, ai: Boolean): Int = if (p.recorded) 1 else if (ai) AiSpeech.voices(p).size else speaker.choices(p)
 
     fun setSpeak(on: Boolean) { if (!on) speaker.stop(); changeSettings { it.copy(speak = on) } }
 

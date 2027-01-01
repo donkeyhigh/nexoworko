@@ -27,7 +27,7 @@ object Manual {
         ),
         Topic("F, DDS and MYO beside a set mark it as to failure, a drop down set or MYO reps. None marked is a standard set.", "dds|myo( ?reps?)?|what .{0,15}\\bF\\b.{0,15}\\b(button|mean)"),
         Topic(
-            "Voices: Settings, Voice, Who talks back. There are plain ones, characters and two brutally honest ones, one of them for adults. MUTE at the top of Train turns the sound off; what is said is still written. The coach always has its own voice. AI voice needs a Gemini key.",
+            "Voices: Settings, Voice, Who talks back. There are plain ones, characters and two brutally honest ones, one of them for adults. MUTE at the top of Train turns the sound off; what is said is still written. The coach and the two honest ones come with the app. The others can use AI voice, which needs a Gemini key.",
             "(change|choose|pick|turn off|mute|other|another)\\w* .{0,20}\\b(voices?|sound)",
         ),
         Topic(

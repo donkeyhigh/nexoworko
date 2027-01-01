@@ -153,6 +153,7 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         val hasKey = remember { vm.hasGeminiKey() }
         val problem by vm.voiceProblem.collectAsState()
         ToggleTile("AI voice", s.aiVoice && hasKey, { on -> if (hasKey) vm.setAiVoice(on) }, sub = when {
+            s.persona.recorded -> "${s.persona.label} comes with the app and sounds the same without it. Only free answers use it"
             !hasKey -> "More alive. Needs a Gemini key, see AI in Settings"
             !s.aiVoice -> "More alive. Sends the words to Google and uses your Gemini quota"
             else -> problem?.let { "$it. The phone's voice helps out" } ?: "New sentences take a moment, then they are kept on the phone"
@@ -162,11 +163,7 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         if (voices > 1) BigButton("ANOTHER VOICE", { vm.setPersona(s.persona, (s.voiceTurn + 1) % voices) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "${s.voiceTurn.mod(voices) + 1} of $voices" + if (ai) " AI voices" else " on this phone")
     }
 
-    if (s.speak) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val voices = vm.voiceChoices(Persona.COACH, s.aiVoice && vm.hasGeminiKey())
-        BigButton("HEAR COACH", { vm.hearCoach() }, Modifier.weight(1f), height = 64.dp, fontSize = 17.sp, sub = "calm and dry")
-        if (voices > 1) BigButton("CHANGE", { vm.hearCoach((s.coachTurn + 1) % voices) }, Modifier.weight(1f), height = 64.dp, fontSize = 17.sp, sub = "coach ${s.coachTurn.mod(voices) + 1} of $voices")
-    }
+    if (s.speak) BigButton("HEAR COACH", vm::hearCoach, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 17.sp, sub = "always the same, calm and dry")
 
     BigButton("MY COMMANDS", onCommands, Modifier.fillMaxWidth(), sub = "your own words and short forms")
     BigButton("WHAT CAN I SAY?", onGuide, Modifier.fillMaxWidth(), sub = "everything the app understands")

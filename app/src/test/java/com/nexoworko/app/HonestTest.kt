@@ -96,7 +96,7 @@ class HonestTest {
     @Test fun `the coach sounds like nobody else`() {
         // Lowered further than this, a voice sounds like a machine.
         for (p in listOf(Persona.COACH, Persona.BLUNT, Persona.RUDE)) assertTrue(p.pitch in 0.9f..1f && p.rate in 0.95f..1.05f)
-        assertTrue("deep" in AiSpeech.tone(Persona.COACH)); assertEquals(4, AiSpeech.voices(Persona.COACH).distinct().size)
+        assertTrue("deep" in AiSpeech.tone(Persona.COACH)); assertEquals(3, AiSpeech.voices(Persona.COACH).distinct().size)
         assertFalse(Persona.COACH.chatty)
     }
 

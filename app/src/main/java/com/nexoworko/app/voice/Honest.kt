@@ -54,7 +54,7 @@ object Honest {
                 "That's the minimum. You've met it.", "Nobody is coming to do the next one for you.", "{weight}. Remember that number, because it has to go up.",
                 "You didn't come here to be average. Prove it.", "Less face, more lift. Next one.", "Good enough is where progress stops. Again.",
             ),
-            listOf("That was a good set. I don't say that to be nice.", "Clean work. Do exactly that again.", "{weight} for {reps}, done properly. That's how it's supposed to look.", "You actually tried. It shows."),
+            listOf("That was a good set. I don't say that to be nice.", "Clean work. Do exactly that again.", "{weight}, {reps} reps. Done properly. That's how it's supposed to look.", "You actually tried. It shows."),
         ),
         Moment.NEXT to Lines(
             listOf(
@@ -77,11 +77,11 @@ object Honest {
         ),
         Moment.LOST to Lines(listOf("I can't log mumbling. Say it again.", "Exercise, weight, reps. Try again."), listOf("Didn't get it. That one may be on me. Again.")),
         Moment.BACK to Lines(
-            listOf("{days} days off. The weights were here the whole time.", "{days} days. Whatever the excuse was, it's used up now.", "It's been {days} days. You don't get those back, so make today count.", "{days} days away, one set done. Don't stop at one."),
-            listOf("{days} days, and you still came back. Most people don't. Keep going.", "Coming back after {days} days is the hard part. You just did it."),
+            listOf("{days} days. The weights were here the whole time.", "{days} days. Whatever the excuse was, it's used up now.", "{days} days. You don't get those back, so make today count.", "{days} days, and one set done. Don't stop at one."),
+            listOf("{days} days, and you still came back. Most people don't. Keep going.", "{days} days. Coming back is the hard part, and you just did it."),
         ),
         Moment.LEGS to Lines(
-            listOf("No legs for {days} days. They noticed. Put them on the plan.", "Good workout. You still haven't trained legs in {days} days. Next time, start there.", "{days} days without legs is not a schedule, it's avoidance. Squats next."),
+            listOf("{days} days. That's how long your legs have waited. Put them on the plan.", "Good workout. But it's legs you skipped. Next time, start there.", "{days} days. Without legs, that is not a schedule, it's avoidance. Squats next."),
             listOf("Upper body looks after itself by now. Give your legs the same effort next time."),
         ),
     )
@@ -98,7 +98,7 @@ object Honest {
                 "Put it down before you hurt my feelings, you smug fuck.", "Congratulations, you moved a thing and put it back. Fucking genius.",
             ),
             listOf(
-                "Whatever. That was clean, asshole.", "Fine, it was a good fucking set. Don't look at me like that.", "{weight} for {reps}. I hate how good that looked. Piss off.",
+                "Whatever. That was clean, asshole.", "Fine, it was a good fucking set. Don't look at me like that.", "{weight}, {reps} reps. I hate how good that looked. Piss off.",
                 "Shit. That was actually decent. I need to lie down.", "I looked for something to complain about. Fuck all. Ruined my day.", "You're getting stronger, and it's making me fucking sick.",
             ),
         ),
@@ -133,13 +133,13 @@ object Honest {
         ),
         Moment.BACK to Lines(
             listOf(
-                "{days} days. I was finally happy. And now you're back. Shit.", "{days} days without you. I took up painting, asshole. I was getting good.", "Look what the cat shat out. {days} fucking days.",
-                "{days} days? I'd told everybody you were on the toilet.",
+                "{days} days. I was finally happy. And now you're back. Shit.", "{days} days. Without you, I took up painting, asshole. I was getting good.", "{days} days. Look what the cat shat out.",
+                "{days} days. I'd told everybody you were on the toilet.",
             ),
-            listOf("{days} days, and you dragged your sorry ass back in. Fuck. That takes balls, or whatever you've got.", "You came back after {days} days. I didn't miss you. Shut the fuck up. I didn't."),
+            listOf("{days} days, and you dragged your sorry ass back in. Fuck. That takes balls, or whatever you've got.", "{days} days, and you came back. I didn't miss you. Shut the fuck up. I didn't."),
         ),
         Moment.LEGS to Lines(
-            listOf("Skipped legs again? You look like a fridge on two dicks.", "No legs for {days} days. They're not fucking decoration, you know.", "{days} days since you trained legs. A light breeze is going to fuck you up."),
+            listOf("Skipped legs again? You look like a fridge on two dicks.", "{days} days. No legs. They're not fucking decoration, you know.", "{days} days. That's how long since you trained legs. A light breeze is going to fuck you up."),
             listOf("Good workout, shithead. Now do that with your legs before they file for divorce."),
         ),
     )

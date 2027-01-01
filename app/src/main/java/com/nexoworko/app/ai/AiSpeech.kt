@@ -190,7 +190,7 @@ class AiSpeech(
             Persona.GIRLFRIEND -> listOf("Achernar", "Sulafat", "Despina")
             Persona.BLUNT -> listOf("Zubenelgenubi", "Orus", "Alnilam")
             Persona.RUDE -> listOf("Algenib", "Umbriel", "Rasalgethi")
-            Persona.COACH -> listOf("Sadaltager", "Charon", "Alnilam", "Schedar")
+            Persona.COACH -> listOf("Charon", "Alnilam", "Schedar")
         }
 
         /** How [p] talks. Google advises to keep it short. */
