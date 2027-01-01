@@ -472,6 +472,13 @@ class CommandParser(
         (0..stems.size - phrase.size).firstOrNull { i -> stems.subList(i, i + phrase.size) == phrase && stems.getOrNull(i - 1) !in WITH }?.let { e to (it until it + phrase.size) }
     }
 
+    /** "3 sets of squat 60 5": the "of" belongs to the squats, and the numbers from [at] are weight and reps. The smaller one first is still reps. */
+    private fun weightFollows(words: List<String>, at: Int): Boolean {
+        if (words.getOrNull(words.indexOf("of")) == null || words.indexOf("of") >= at) return false
+        val left = words.drop(at).filter { it !in REP_PREPS }
+        return left.size - (if (left.lastOrNull() == "rep") 1 else 0) == 2 && (left[0].toDoubleOrNull() ?: return false) > (left[1].toDoubleOrNull() ?: return false)
+    }
+
     private enum class Unit { NONE, KG, REPS, SETS, SEC, KM }
     private data class Qty(val value: Double, val unit: Unit, val prep: String?, val nextPrep: String?)
 
@@ -491,7 +498,7 @@ class CommandParser(
 
     private fun plain(words: List<String>, ctx: ParseContext, lenient: Boolean): Command {
         val match = matchExercise(stemAll(words)) ?: matchOwn(stemAll(words))
-        val rest = if (match == null) words else words.filterIndexed { i, _ -> i !in match.second }
+        val rest = if (match == null) words else words.filterIndexed { i, _ -> i !in match.second && !(i == match.second.first - 1 && weightFollows(words, match.second.last + 1)) }
         // "12 sets of barbells" names something, but not which exercise. The one before is only a guess.
         val gearOnly = if (match != null) emptyList() else words.filterIndexed { i, w -> w in GEAR && words.getOrNull(i - 1) !in WITH }
         val exerciseId = match?.first?.id ?: ctx.exerciseId.takeIf { gearOnly.isEmpty() && !lenient }
