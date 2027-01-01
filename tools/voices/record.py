@@ -99,13 +99,19 @@ def main():
         for attempt in range(TRIES):
             failed, start = [], time.time()
             torch.manual_seed(100 + attempt)
-            at = 0
+            at, few = 0, False
             while at < len(todo):
                 # As many at a time as the card has room for, and it is the longest one that counts.
-                size = next((n for n, most in ((10, 30), (6, 120)) if len(todo[min(at + n, len(todo)) - 1][1]) < most), 1)
-                part = todo[at:at + size]; at += size
+                size = 1 if few else next((n for n, most in ((10, 30), (6, 120)) if len(todo[min(at + n, len(todo)) - 1][1]) < most), 1)
+                part = todo[at:at + size]; at += size; few = False
                 texts = [t for _, t in part]
-                sounds, rate = tts.generate_voice_clone(text=[words(t) for t in texts], language=["English"] * len(part), voice_clone_prompt=prompt, max_new_tokens=60 + max(map(len, texts)) * 2)
+                try:
+                    sounds, rate = tts.generate_voice_clone(text=[words(t) for t in texts], language=["English"] * len(part), voice_clone_prompt=prompt, max_new_tokens=60 + max(map(len, texts)) * 2)
+                except torch.OutOfMemoryError:
+                    torch.cuda.empty_cache(); few = True
+                    if len(part) > 1: at -= size  # Once more, one at a time.
+                    else: failed += part
+                    continue
                 torch.cuda.empty_cache()
                 small = [np.pad(librosa.resample(np.asarray(x, np.float32), orig_sr=rate, target_sr=16000), 3200) for x in sounds]
                 heard = [h["text"] for h in hear([x.copy() for x in small], batch_size=8, generate_kwargs={"language": "en", "task": "transcribe"}, return_timestamps=any(len(x) > 16000 * 29 for x in small))]
