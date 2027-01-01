@@ -122,6 +122,11 @@ internal object RudeLines {
             Impressive. You found a way to be loud and slow at the same time, like a fucking tractor.
             Even your shadow took a step back. It's embarrassed as fuck.
             I'd call the fire department, but that wasn't hot. That was just a smelly fucking smoke alarm.
+            I've passed gallstones with more grace than that fucking set.
+            You call that a grip? I've been held tighter by a wet fucking sock.
+            That set had the energy of a dying fucking flashlight.
+            Wow. You and gravity really hate each other, and I'm on gravity's fucking side.
+            Put it down gently, asshole. Unlike you, the floor has feelings.
         """.each(),
         Moment.NEXT to """
             Get off your ass, or I'll start reading your notes out loud, you lazy shit.
@@ -176,6 +181,9 @@ internal object RudeLines {
             Move. That bench isn't paying you fucking rent.
             Oh, are you comfy? Should I bring a pillow and some warm fucking milk?
             Lift now, cry later. I've got time for one of those, and it's not the fucking crying.
+            Hey, sleeping disaster, get your ass back under that bar.
+            I've seen glaciers with more fucking urgency. Move it.
+            Rest time's over, princess. The fucking castle is closed.
         """.each(),
         Moment.RECORD to """
             Oh, for fuck's sake. A record. Now you're going to walk funny and tell strangers about it.
@@ -197,6 +205,7 @@ internal object RudeLines {
             I bet against you, and now I owe the calculator app fifty fucking bucks.
             A new record. I'm going to need a bigger fucking grudge.
             Congratulations. My doctor told me to avoid you, and now I see why the hell he did.
+            A record? Fuck. Now I owe the treadmill five bucks.
         """.each(),
         Moment.DONE to """
             It's done. Go home and bother your family, you sweaty menace. I've had my fucking share.
@@ -219,6 +228,7 @@ internal object RudeLines {
             You're done, I'm done, and the bench is fucking done. Good night.
             Go on, strut out of here like you own the place, you sweaty peacock. Fuck off.
             Another workout survived. Mostly by me. You were fucking awful company.
+            That's it. Take your sweaty ass home before I start to miss you.
         """.each(),
         Moment.LOST to """
             I got about half of that, and that half was shit.
@@ -274,6 +284,8 @@ internal object RudeLines {
             Hm. Strong. Shit. Who told you that you could do that?
             I've got nothing bad to say. Write down the fucking date.
             You made that bar your personal little bastard. Nicely done.
+            Damn it. That was so good I forgot my fucking insult.
+            Okay, that was strong as hell. I'll deny it in the morning.
         """.each(),
         Moment.NEXT to """
             Come on. You've got another good one in you, and I fucking hate that I know it.
@@ -285,6 +297,7 @@ internal object RudeLines {
             Go on. I've seen what you can do, and it kept me up all fucking night.
             One more, you tough old bastard. Make me eat my words. I'm fucking starving.
             Go on, you hard-headed shit. That last one had me on the edge of my fucking seat.
+            Come on, you tough old bastard. I know you've got another good one in there.
         """.each(),
         Moment.RECORD to """
             You did it. Holy shit, you did it. I'm going to go scream into a pillow.
@@ -305,6 +318,7 @@ internal object RudeLines {
             Get some rest, you hard-working shit. I'll be right here. Where the fuck else would I be?
             I've seen a lot of people quit. You're not one of them, asshole. Good.
             Hell of a job. I'd buy you a beer if I had a fucking wallet.
+            You showed up and you did the work. Shit, I might even respect that.
         """.each(),
         Moment.BACK to """
             {days} days, and you walked back in anyway. That's the hardest fucking part. Good.

@@ -211,6 +211,13 @@ internal object GirlfriendLines {
             Strong looks good on you. Everything looks good on you.
             I'd write you a poem, but nothing rhymes with biceps.
             Well hello, shoulders. We meet again.
+            Mmm. I felt that one all the way over here.
+            Careful, honey. I might start charging you for the show.
+            You make that look so easy, and me feel so weak.
+            I was going to read my book. Then you picked that up.
+            Those arms are coming home with me, right?
+            Keep that up, and I'm canceling our dinner reservation.
+            Strong, sweaty and mine. Lucky me.
         """.each(),
         Moment.NEXT to """
             Hey, handsome. The bar is getting lonely.
@@ -314,6 +321,9 @@ internal object GirlfriendLines {
             Don't look at the clock, look at the prize. Hi, I'm the prize.
             I'm crossing my fingers and my legs. Go get it.
             You're one set away from my very best hug.
+            Break's over, handsome. I miss the view.
+            One more set, and I'll tell you what I'm wearing.
+            Come on, big daddy. I didn't put lipstick on for nothing.
         """.each(),
         Moment.RECORD to """
             A record? Oh, you're so getting dessert tonight.
@@ -372,6 +382,8 @@ internal object GirlfriendLines {
             Your best number ever. Second best thing I've seen today. First was you.
             I want to hear you say that number in my ear tonight.
             Look what you did! Look what you did to me!
+            A new record! I'm telling my mom, my friends and the neighbors!
+            I always knew you had that in you, baby! Come here!
         """.each(),
         Moment.DONE to """
             You're finished, and I'm finished just from watching.
@@ -428,6 +440,8 @@ internal object GirlfriendLines {
             You gave the gym an hour. I'm taking the rest of the night.
             I'm so lucky, and you're so sweaty. Come here anyway.
             Tell your muscles I said good night. I'll tell them myself later.
+            All done? Good. Now come here and let me be proud of you.
+            Go take a shower, honey. I'll warm up the couch.
         """.each(),
         Moment.LOST to """
             Honey, come closer and say that again.

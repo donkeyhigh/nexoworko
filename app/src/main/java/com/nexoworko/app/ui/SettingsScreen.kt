@@ -83,7 +83,7 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnS
 fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onPage: (SettingsPage) -> Unit) {
     val context = LocalContext.current
     Page("Settings", onBack) {
-        ToggleTile("Voice", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
+        ToggleTile("Speak out loud", s.speak, vm::setSpeak, sub = if (s.speak) "The voice says it" else "Muted. You still get the words as text")
         ToggleTile("All sounds", s.sounds, vm::setSound, sub = if (s.sounds) "The voice, and a fanfare for records" else "Silent. The rest still ends with a vibration")
         ToggleTile("LOG IT on the left", s.logLeft, { on -> vm.changeSettings { it.copy(logLeft = on) } }, sub = if (s.logLeft) "In the widgets too" else "It is on the right now")
         SettingsPage.entries.forEach { p ->
@@ -149,7 +149,7 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         Text(s.persona.about, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Text("“${s.persona.sample()}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
     }
-    ToggleTile("Voice", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
+    ToggleTile("Speak out loud", s.speak, vm::setSpeak, sub = if (s.speak) "The voice says it" else "Muted. You still get the words as text")
     ToggleTile("All sounds", s.sounds, vm::setSound, sub = if (s.sounds) "The voice, and a fanfare for records" else "Silent. The rest still ends with a vibration")
     if (s.speak) {
         val hasKey = remember { vm.hasGeminiKey() }

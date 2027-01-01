@@ -178,6 +178,12 @@ enum class CoachLines(val lines: List<String>) {
             "You cannot hurry a souffl\u00e9, a friendship, or a deadlift.",
             "I have thought about retirement. It took me four minutes, and then I did some lunges.",
             "There is a right way, a wrong way, and the way people do it when the music is too loud.",
+            "I have ironed my training clothes. One never knows who is watching.",
+            "My plants do squats. They only go up, but the intention is there.",
+            "I am told that silence is golden. I have saved quite a fortune.",
+            "A good workout is like a good letter. It starts politely and ends with a signature.",
+            "I do not need applause. A tidy weight rack is enough.",
+            "I would call this a comeback, but you never left. I checked.",
         ),
     ),
     /** While he thinks about an answer. */
@@ -240,6 +246,8 @@ enum class CoachLines(val lines: List<String>) {
             "I am walking slowly toward an answer. It has seen me.",
             "Allow me to check my sources. They are mostly experience.",
             "Just a little patience. I am polishing the last sentence.",
+            "I am reading my own mind. The handwriting is excellent.",
+            "Please hold. The wise part of me is tying its shoes.",
         ),
     ),
     /** After an answer about the app. */
@@ -285,6 +293,7 @@ enum class CoachLines(val lines: List<String>) {
             "Good question, good feature. I had nothing to do with either, and yet I am proud.",
             "Feel free to press it. It has been waiting for this.",
             "That was my favorite page, by the way.",
+            "Now you know as much as I do. Use it wisely.",
         ),
     ),
     /** Now and then after advice, unless it is about something serious. */
@@ -388,6 +397,10 @@ enum class CoachLines(val lines: List<String>) {
             "Treat rest like a workout. Show up for it, and do not cheat on the last hour.",
             "Let the first set be easy and the last one be honest.",
             "It is not complicated. I only make it sound that way because of my voice.",
+            "Try it for a month. I will be here, standing very still.",
+            "It will not make you famous. It will make you strong, and that is quieter.",
+            "You do the lifting. I will do the nodding.",
+            "Remember that even a mountain was once just a lot of pressure.",
         ),
     ),
     /** When there is no answer. */
@@ -425,6 +438,7 @@ enum class CoachLines(val lines: List<String>) {
             "The answer is late. I do not approve, but I understand traffic.",
             "I must disappoint you. I have put on my softest voice for it.",
             "I do not have that one. I have written it down as a goal.",
+            "I have no answer, but I do have excellent posture.",
         ),
     );
 

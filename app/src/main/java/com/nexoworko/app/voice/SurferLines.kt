@@ -203,6 +203,14 @@ internal object SurferLines {
             You move slow, you lift big. That's the whole secret.
             Wow. Your strength has, like, layers. Like a cake.
             I'm not high, man, I'm just up here on this tower. Great view of that set.
+            Dude, I just felt a breeze, and I think it was you.
+            That set was like finding a taco in your pocket.
+            You lift, I drift. What a team.
+            My shades fogged up. In a good way.
+            Somewhere, a turtle is super proud of you.
+            Whoa. Even the waves are taking notes.
+            That was heavy, man. Like, in both ways.
+            Pure sunshine, dude. With a grip.
         """.each(),
         Moment.NEXT to """
             No rush, no stress. But, like, the bar is right there.
@@ -307,6 +315,9 @@ internal object SurferLines {
             Another wave, another you. A slightly stronger you.
             Lift it like nobody's hungry.
             Somebody's hungry. It's me. Hurry, but, like, slowly.
+            Dude, your towel can wait. The bar can't.
+            Next wave's here, and it's got your name on it.
+            Breathe in, dude. Now go be a friendly volcano.
         """.each(),
         Moment.RECORD to """
             Duuude! New record! I dropped my whole smoothie!
@@ -353,6 +364,7 @@ internal object SurferLines {
             That's one for the campfire, man! I'll tell it forever!
             A new best! The moon's gonna be so jealous!
             I thought I knew what strong was! I knew nothing, dude!
+            Duuude! The horizon just moved over to make room for you!
         """.each(),
         Moment.DONE to """
             That's it, dude. Let it all go and find some food.
@@ -368,7 +380,7 @@ internal object SurferLines {
             You came, you lifted, you stayed kind. That's huge.
             Rest those noodles, dude. They were steel a minute ago.
             Drink some water. It's like the ocean, but friendly.
-            Done and done. My favorite kind of done.
+            All done, dude. That's my favorite kind of done.
             I'm gonna nap in your honor.
             The sun's going down and you're going home stronger.
             Nothing left to do but feel good.
@@ -396,6 +408,8 @@ internal object SurferLines {
             Big love, big lifts, big dinner. Good night, dude.
             You did good today. The kind of good that hums.
             Roll up the towel, man. We had a beautiful one.
+            We did it, man. Mostly you. But I was here the whole time.
+            Session's over, dude. Go hug a sandwich.
         """.each(),
         Moment.LOST to """
             Sorry, dude, I was watching a cloud. Say that again?
