@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.capital
 import androidx.compose.ui.platform.LocalDensity
 import com.nexoworko.app.data.WeightUnit
 import com.nexoworko.app.data.Units
@@ -204,7 +205,7 @@ private fun ExerciseCard(vm: GymViewModel, data: GymData, exercise: Exercise?, o
     ) {
         if (exercise == null) {
             Text("Tap to pick an exercise", fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("or just say it: \"bench press ${Units.example}\"", fontSize = 17.sp, color = Muted)
+            Text("Or just say it: \"bench press ${Units.example}\"", fontSize = 17.sp, color = Muted)
             return@Column
         }
         val warning = data.warning(exercise)
@@ -229,7 +230,7 @@ private fun ExerciseCard(vm: GymViewModel, data: GymData, exercise: Exercise?, o
                 val d = Stats.delta(today, before)
                 val main = if (exercise.kind == Kind.TIMED || exercise.kind == Kind.CARDIO) d.seconds.toDouble() to "${d.seconds.toDouble().signed()} sec"
                 else d.weight to "${Units.massChange(d.weight)}   ${d.reps.toDouble().signed()} reps"
-                Text("vs last: ${main.second}", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
+                Text("Vs last: ${main.second}", low, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deltaColor(if (main.first != 0.0) main.first else d.reps.toDouble()))
             }
         } else {
             val step = Stats.suggestWeight(before, exercise)
@@ -449,7 +450,11 @@ internal fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: E
     val end = ui.restEndsAt ?: return
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(end) {
-        while (System.currentTimeMillis() < end) { now = System.currentTimeMillis(); delay(200) }
+        while (System.currentTimeMillis() < end) {
+            now = System.currentTimeMillis()
+            // Once for every second that is shown, and not more.
+            delay((end - now - 1).coerceAtLeast(0) % 1000 + 5)
+        }
         vm.restElapsed()
     }
     val left = ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
@@ -528,7 +533,7 @@ private fun Stepper(value: String, unit: String, minus: () -> Unit, plus: () -> 
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text(value, fontSize = 42.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, maxLines = 1)
-            Text(unit, fontSize = 15.sp, lineHeight = 17.sp, color = Muted, textAlign = TextAlign.Center)
+            Text(unit.capital(), fontSize = 15.sp, lineHeight = 17.sp, color = Muted, textAlign = TextAlign.Center)
         }
         RepeatButton(Icons.Filled.Add, "More ${unit.substringBefore(' ')}", plus, Modifier.weight(1f).fillMaxHeight())
     }

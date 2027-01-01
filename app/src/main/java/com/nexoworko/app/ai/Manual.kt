@@ -40,12 +40,12 @@ object Manual {
             "back ?ups?|export|import|(new|another) phone|sikkerhetskopi\\w*|eksport\\w*|importer\\w*|(ny|annen) (telefon|mobil)",
         ),
         Topic("Plans: MY PLANS further down on Train starts, copies or makes a workout. The coach can fill a whole week, and My week shows and changes it.", "(where|find|change|edit) .{0,20}\\b(my )?(plans?|week)\\b|(hvor|finner?|endrer?) .{0,20}\\b(plan\\w*|ukeplan\\w*)"),
-        Topic("Injuries: say \"my left shoulder hurts\", or tap SOMETHING HURTS? under Exercises. The app then shows what to swap until you say it is better.", "(note|add|remove|register)\\w* .{0,20}\\binjur\\w*|(noterer?|fjerner?|registrerer?) .{0,20}\\bskade\\w*"),
+        Topic("Injuries: say \"my left shoulder hurts\", or tap INJURIES under Exercises. The app then shows what to swap until you say it is better.", "(note|add|remove|register)\\w* .{0,20}\\binjur\\w*|(noterer?|fjerner?|registrerer?) .{0,20}\\bskade\\w*"),
         Topic("LOG IT can be on the left instead of the right: Settings, LOG IT on the left. It applies to the start screen and the widgets.", "left[- ]?hand\\w*|(move|switch|swap) .{0,20}\\b(log it|buttons?)|venstrehendt|(flytter?|bytter? plass) .{0,20}\\b(log it|knapp\\w*)"),
         Topic("Own words: Settings, Voice, MY COMMANDS. Let \"bp\" mean bench press, or let your own words start a rest. The voice language, English or Norwegian, is on the same page.", "(own|custom|my) (commands?|words)|voice language|(egne|mine) (kommandoer|ord)|(språk\\w*)"),
         Topic("Equipment: Exercises, MY EQUIPMENT. Tick what you have and how heavy it is, and lists, plans and the coach use only that.", "(my|add|set up) equipment|utstyr(et)? mitt|legger? inn utstyr"),
         Topic("Progress: records, weekly numbers, body weight and measurements, goals and the monthly report are on the Progress page. The Calendar shows every day.", "(where|see|find) .{0,20}\\b(records?|progress|statistics|graphs?|history|body ?weight)|(hvor|ser|finner?) .{0,20}\\b(rekord\\w*|framgang|fremgang|statistikk|graf\\w*|historikk)"),
-        Topic("Lock screen: the running workout is shown as a notification with SAME, UNDO and the rest. Settings, Workout, Stay on the lock screen keeps the whole app on top while you train.", "lock ?screen|låseskjerm\\w*"),
+        Topic("Lock screen: the running workout is shown as a notification with SAME, UNDO and the rest. Settings, Workout, Stay on the lock screen keeps the workout and Train on top while you train; everything else asks you to unlock.", "lock ?screen|låseskjerm\\w*"),
     )
 
     private val question = Regex("\\b(how|where|what|can i|can you|does|do i|is there|which|hvordan|hvor|hva|kan jeg|kan du|går det an|finnes det|hvilke\\w*)\\b", RegexOption.IGNORE_CASE)

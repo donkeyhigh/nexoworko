@@ -1,5 +1,9 @@
 package com.nexoworko.app
 
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableLongStateOf
+import android.app.KeyguardManager
 import com.nexoworko.app.ui.AdultDialog
 import android.view.ViewTreeObserver
 import android.view.View
@@ -147,6 +151,12 @@ sealed interface Screen {
     data class SessionView(val id: Long) : Screen
 }
 
+/** What may be shown without unlocking the phone, when the user has turned that on. Not the settings, the body or the history. */
+private val Screen.fitsLock get() = this == Screen.Workout || this == Screen.Home || this == Screen.Picker || this == Screen.SupersetPicker || this == Screen.Todo
+
+/** How long the screen stays on after the last touch, set or rest. */
+private const val AWAKE_MS = 10 * 60_000L
+
 class MainActivity : ComponentActivity() {
     private val vm: GymViewModel get() = (application as App).gym
     private var workoutVisible = false
@@ -155,6 +165,16 @@ class MainActivity : ComponentActivity() {
     /** Volume up talks on the start screen too, where everything said is logged. */
     private var talkKey = false
     private var widgetAction by mutableStateOf<Intent?>(null)
+    /** The phone is locked, and the app is shown on top of that. */
+    private var locked by mutableStateOf(false)
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    /** The last touch or key, to know whether anybody is still there. */
+    private var touchedAt by mutableLongStateOf(SystemClock.elapsedRealtime())
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        touchedAt = SystemClock.elapsedRealtime()
+    }
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) afterMic()
@@ -237,6 +257,8 @@ class MainActivity : ComponentActivity() {
     /** The voice window of a widget logs too, and may have been open in between. */
     override fun onResume() {
         super.onResume()
+        locked = keyguard.isKeyguardLocked
+        touchedAt = SystemClock.elapsedRealtime()
         vm.setAtLog(atLog)
     }
 
@@ -308,12 +330,30 @@ class MainActivity : ComponentActivity() {
             vm.setAtLog(atLog)
             workoutVisible = screen == Screen.Workout
             talkKey = workoutVisible || screen == Screen.Home
-            if (workoutVisible) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else vm.endHandsFree()
-            if (!workoutVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!workoutVisible) vm.endHandsFree()
             onDispose { }
         }
-        LaunchedEffect(data.active != null, settings.overLock) { setShowWhenLocked(data.active != null && settings.overLock) }
+        // The screen stays on during a workout, but not for a phone somebody forgot on a bench.
+        LaunchedEffect(screen == Screen.Workout, data.sets.size, ui.restEndsAt) {
+            if (screen != Screen.Workout) return@LaunchedEffect window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            val rest = ((ui.restEndsAt ?: 0) - System.currentTimeMillis()).coerceAtLeast(0)
+            snapshotFlow { touchedAt }.collectLatest {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                kotlinx.coroutines.delay(rest + AWAKE_MS)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        // On top of the lock screen there is only what it takes to train. Anything else asks to be unlocked first, and is not drawn until then.
+        val shut = locked && !screen.fitsLock
+        LaunchedEffect(data.active != null, settings.overLock, screen) {
+            locked = keyguard.isKeyguardLocked
+            val over = data.active != null && settings.overLock
+            if (over && locked && !screen.fitsLock) keyguard.requestDismissKeyguard(this@MainActivity, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { locked = false; setShowWhenLocked(false) }
+                override fun onDismissCancelled() { if (stack.last() == screen) { stack.clear(); stack.addAll(listOf(Screen.Home, Screen.Workout)) } }
+            })
+            else setShowWhenLocked(over && screen.fitsLock)
+        }
         LaunchedEffect(ui.showInjuries) {
             if (ui.showInjuries) { if (stack.last() != Screen.Injuries) go(Screen.Injuries); vm.injuriesShown() }
         }
@@ -354,7 +394,7 @@ class MainActivity : ComponentActivity() {
             if (screen == Screen.Home) Box(Modifier.fillMaxSize().background(HomeBackground)) else Backdrop()
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
-                    if (data.loaded) places.SaveableStateProvider(screen.toString()) { when (screen) {
+                    if (data.loaded && !shut) places.SaveableStateProvider(screen.toString()) { when (screen) {
                         Screen.Home -> HomeScreen(vm, data, ui, picked, { picked = it }, ::mic, { go(Screen.CommandEditor(vm.commandFor(it))) }, { go(Screen.Guide) }, { notifications(); go(Screen.Workout) }, { go(Screen.SessionView(it)) }, { go(Screen.Injuries) }, { go(Screen.Settings) }, { go(Screen.Coach) }, { go(Screen.Week) }, { go(Screen.Body) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Plans) }, ::notifications)
                         Screen.Calendar -> CalendarScreen(vm, data, settings, ::withCalendar, { go(Screen.Week) }, { vm.startWorkout(false, it.plan()); go(Screen.Workout) }, { go(Screen.Fasting) }, { go(Screen.Log) }, { go(Screen.Detail(it)) }) { go(Screen.SessionView(it)) }
                         Screen.Fasting -> FastingScreen(vm, data, ::notifications, back)

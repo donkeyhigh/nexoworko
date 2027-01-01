@@ -81,10 +81,14 @@ import kotlinx.coroutines.delay
 @Composable
 private fun ticking(every: Long): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(every) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(every)
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, every) {
+        // Stands still while nobody looks.
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(every)
+            }
         }
     }
     return now

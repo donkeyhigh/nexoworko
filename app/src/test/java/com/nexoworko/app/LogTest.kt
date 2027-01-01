@@ -1,5 +1,6 @@
 package com.nexoworko.app
 
+import com.nexoworko.app.data.capital
 import com.nexoworko.app.data.Catalog
 import com.nexoworko.app.data.MonthStats
 import com.nexoworko.app.data.Session
@@ -134,5 +135,17 @@ class LogTest {
         val hints = d.hints(Command.Draft(null, 15.0, 12, said = "barbell"))
         assertEquals("squat was done last of those with a barbell", "bench-press", hints.first().second.exerciseId)
         assertTrue(hints.all { h -> d.exerciseById.getValue(h.second.exerciseId!!).equipment == com.nexoworko.app.data.Equipment.BARBELL })
+    }
+
+    @Test fun `sets of an exercise take the numbers after it as weight and reps`() {
+        val five = List(3) { ParsedSet("squat", 60.0, 5) }
+        for (t in listOf("3 sets of squat 60 5", "3 sets of squat 60 x 5", "3 sets of squat 60 for 5", "3 sets of squats 60 5 reps", "squat 3 sets of 5 at 60 kilos", "3 sets of 5 squats at 60 kilos", "3 sets of squat 5 reps 60 kilos"))
+            assertEquals(t, five, (parser.parse(t) as? Command.Log)?.sets)
+        assertEquals("the smaller one first is the reps", five, (parser.parse("3 sets of squat 5 at 60") as? Command.Log)?.sets)
+    }
+
+    @Test fun `small texts begin with a capital, and units do not`() {
+        assertEquals("Say what you did", "say what you did".capital()); assertEquals("Årets", "årets".capital())
+        for (t in listOf("kg barbell", "80 kg", "", "nexoworko is dark")) assertEquals(t, t.capital())
     }
 }

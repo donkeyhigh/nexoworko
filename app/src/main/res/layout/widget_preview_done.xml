@@ -64,7 +64,7 @@
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="say what you did"
+                    android:text="Say what you did"
                     android:textColor="#10150A" />
             </LinearLayout>
         </LinearLayout>

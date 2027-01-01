@@ -117,7 +117,7 @@
                 android:ellipsize="end"
                 android:gravity="start|center_vertical"
                 android:maxLines="1"
-                android:text="keep it going"
+                android:text="Keep it going"
                 android:textColor="#C8FF3E" />
         </LinearLayout>
     </LinearLayout>

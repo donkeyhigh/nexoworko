@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.capital
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -215,7 +216,7 @@ fun CommandEditScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, start: Cus
         }
         OutlinedTextField(
             typed, { typed = it.replace("\n", " ").take(Shortcuts.MAX_PHRASE) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = fieldText, shape = fieldShape,
-            placeholder = { Text(if (list.isEmpty()) "bp" else "another way to say it", fontSize = 20.sp) },
+            placeholder = { Text(if (list.isEmpty()) "bp" else "Another way to say it", fontSize = 20.sp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add(typed); typed = "" }),
             trailingIcon = { if (typed.isNotBlank()) IconTile(Icons.Filled.Add, "Add phrase", { add(typed); typed = "" }, color = Color.Transparent) },
         )
@@ -335,7 +336,7 @@ fun GuideScreen(data: GymData, settings: Settings, onBack: () -> Unit, onCommand
             Heading(g.title)
             Panel {
                 lines.forEach { l ->
-                    Text("\"${Guide.phrase(l, settings.language)}\"", Modifier.padding(top = 4.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("\"${Guide.phrase(l, settings.language).capital()}\"", Modifier.padding(top = 4.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
                     Text(l.does, fontSize = 16.sp, color = Muted)
                 }
             }

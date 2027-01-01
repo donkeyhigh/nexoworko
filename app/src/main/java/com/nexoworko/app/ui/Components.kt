@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.capital
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -104,7 +105,7 @@ fun BigButton(
                 if (label.isNotEmpty()) {
                     Text(label, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                if (sub != null) Text(sub, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (sub != null) Text(sub.capital(), fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -120,7 +121,7 @@ fun ToggleTile(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-                if (sub != null) Text(sub, fontSize = 15.sp, color = Muted)
+                if (sub != null) Text(sub.capital(), fontSize = 15.sp, color = Muted)
             }
             Spacer(Modifier.width(8.dp))
             Text(if (on) "✓ YES" else "NO", fontSize = 18.sp, fontWeight = FontWeight.Black, color = if (on) Accent else Muted)
@@ -178,7 +179,7 @@ fun Heading(text: String) = Text(text, Modifier.padding(top = 14.dp, bottom = 2.
 fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink) {
     Column(modifier) {
         Text(value, fontSize = 26.sp, lineHeight = 29.sp, fontWeight = FontWeight.Black, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(label, fontSize = 14.sp, lineHeight = 17.sp, color = Muted)
+        Text(label.capital(), fontSize = 14.sp, lineHeight = 17.sp, color = Muted)
     }
 }
 

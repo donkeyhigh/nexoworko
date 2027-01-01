@@ -1,5 +1,8 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.capital
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import com.nexoworko.app.data.Units
 import com.nexoworko.app.data.WorkoutLog
 import androidx.compose.foundation.Canvas
@@ -280,12 +283,20 @@ fun ExercisesScreen(data: GymData, vm: GymViewModel, picking: Boolean, onBack: (
             val fit = favourites.filter(data.kit::has).take(4)
             if (favourites.isNotEmpty()) {
                 items(fit, key = { "f" + it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
-                item { BigButton("FAVORITES", { starred = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Star, sub = if (favourites.size == 1) "only the one with a star" else "only the ${favourites.size} with a star") }
             }
-            if (!picking) item { BigButton("SOMETHING HURTS?", onInjuries, Modifier.fillMaxWidth(), icon = Icons.Filled.Healing, sub = "see what to swap") }
-            if (!picking) item { BigButton("MY EQUIPMENT", onKit, Modifier.fillMaxWidth(), icon = Icons.Filled.FitnessCenter, sub = if (data.kit.on) "${data.usable.size} exercises fit" else "show only what you can do") }
-            if (mine.isNotEmpty()) item { BigButton("MY OWN", { own = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Edit, sub = if (mine.size == 1) "the exercise you made" else "the ${mine.size} exercises you made") }
-            item { BigButton("AT HOME", { home = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Home, sub = "no equipment needed") }
+            // Two side by side, so the muscles below are in sight sooner.
+            val ways = listOfNotNull<Triple<String, String, () -> Unit>>(
+                Triple("FAVORITES", if (favourites.size == 1) "1 with a star" else "${favourites.size} with a star") { starred = true }.takeIf { favourites.isNotEmpty() },
+                Triple("AT HOME", "no equipment") { home = true },
+                Triple("MY EQUIPMENT", if (data.kit.on) "${data.usable.size} exercises fit" else "what you can do", onKit).takeIf { !picking },
+                Triple("INJURIES", "something hurts?", onInjuries).takeIf { !picking },
+                Triple("MY OWN", if (mine.size == 1) "the one you made" else "the ${mine.size} you made") { own = true }.takeIf { mine.isNotEmpty() },
+            )
+            items(ways.chunked(2)) { pair ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (label, sub, open) -> BigButton(label, open, Modifier.weight(1f).fillMaxHeight(), fontSize = 17.sp, sub = sub) }
+                }
+            }
             if (recent.isNotEmpty()) {
                 item { Heading("Recent") }
                 items(recent, key = { "r" + it.id }) { e -> ExerciseRow(vm, data, e, onHow) { onExercise(e.id) } }
@@ -618,7 +629,7 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
                 Legend(Accent, "Trained"); Legend(Cool, "Trained fasted")
                 if (settings.remindersOn || data.week.isNotEmpty()) Legend(Warm, "Planned")
             }
-            if (data.fasts.isNotEmpty()) Text("16h is how long you fasted, on the day the fast ended", Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Muted)
+            if (data.fasts.isNotEmpty()) Text("16h: hours fasted, on the day it ended", Modifier.padding(top = 4.dp), fontSize = 15.sp, color = Muted)
         }
         item { Heading(chosen.pretty()) }
         val sessions = byDay[chosen].orEmpty()
@@ -832,7 +843,7 @@ fun SmallStepper(value: String, unit: String, minus: () -> Unit, plus: () -> Uni
         IconTile(Icons.Filled.Remove, "Less $unit", minus)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black)
-            Text(unit, fontSize = 15.sp, color = Muted, textAlign = TextAlign.Center)
+            Text(unit.capital(), fontSize = 15.sp, color = Muted, textAlign = TextAlign.Center)
         }
         IconTile(Icons.Filled.Add, "More $unit", plus)
     }

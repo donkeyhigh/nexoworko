@@ -58,7 +58,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
-                android:text="say your set"
+                android:text="Say your set"
                 android:textColor="#10150A" />
         </LinearLayout>
     </LinearLayout>

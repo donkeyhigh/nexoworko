@@ -1,5 +1,8 @@
 package com.nexoworko.app.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +89,8 @@ data class Folding(val open: Boolean = true, val except: Set<String> = emptySet(
 @Composable
 fun SessionCards(vm: GymViewModel, data: GymData, folding: Folding, onToggle: (String) -> Unit, onSession: (Long) -> Unit, onLog: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(data) { while (true) { now = System.currentTimeMillis(); delay(20_000) } }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(data, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = System.currentTimeMillis(); delay(20_000) } } }
     val s = WorkoutLog.current(now, data.sessions) { data.setsBySession[it].orEmpty() }
     val groups = s?.let { data.setsBySession[it.id] }.orEmpty().groupBy { it.exerciseId }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }

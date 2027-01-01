@@ -1,5 +1,6 @@
 package com.nexoworko.app.widget
 
+import com.nexoworko.app.data.capital
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -297,7 +298,7 @@ private fun PaletteItem(label: String, about: String, onAdd: () -> Unit, onDrag:
         verticalArrangement = Arrangement.Center,
     ) {
         Text(label, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-        Text(about, fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(about.capital(), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

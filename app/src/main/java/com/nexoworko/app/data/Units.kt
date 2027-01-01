@@ -72,3 +72,8 @@ object Units {
 
 /** Without the unit, for lists of sets. */
 fun SetEntry.short(kind: Kind): String = describe(kind).replace(" ${Units.weight.label} × ", "×")
+
+private val SYMBOLS = setOf("kg", "lb", "km", "mi", "m", "ft", "cm", "in", "h", "min", "s", "nexoworko")
+
+/** A small text of its own begins with a capital, unless it begins with a unit or the name of the app. */
+fun String.capital(): String = if (substringBefore(' ') in SYMBOLS) this else replaceFirstChar(Char::uppercaseChar)

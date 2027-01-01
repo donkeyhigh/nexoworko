@@ -1,5 +1,6 @@
 package com.nexoworko.app.ui
 
+import com.nexoworko.app.data.capital
 import androidx.compose.material3.AlertDialog
 import com.nexoworko.app.data.DistanceUnit
 import com.nexoworko.app.data.WeightUnit
@@ -67,10 +68,10 @@ import java.time.LocalDate
 
 /** Each page of the settings, in the order they are listed. */
 enum class SettingsPage(val label: String, val about: String, val icon: ImageVector) {
-    VOICE("Voice", "who talks, language and your own commands", Icons.Outlined.Mic),
-    WORKOUT("Workout", "units, equipment, rest and barbell", Icons.Filled.FitnessCenter),
-    NOTIFICATIONS("Notifications", "what the phone tells you, and when", Icons.Outlined.Notifications),
-    AI("AI", "keys for the coach and unusual phrases", Icons.Filled.AutoAwesome),
+    VOICE("Voice", "who talks, and what you say", Icons.Outlined.Mic),
+    WORKOUT("Workout", "units, rest and equipment", Icons.Filled.FitnessCenter),
+    NOTIFICATIONS("Notifications", "what you are told, and when", Icons.Outlined.Notifications),
+    AI("AI", "the key for the coach", Icons.Filled.AutoAwesome),
     DATA("Data", "backup, export and import", Icons.Outlined.Save),
 }
 
@@ -84,13 +85,13 @@ fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onPage: (S
     val context = LocalContext.current
     Page("Settings", onBack) {
         ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
-        ToggleTile("LOG IT on the left", s.logLeft, { on -> vm.changeSettings { it.copy(logLeft = on) } }, sub = if (s.logLeft) "Easy to reach with the left hand. The widgets follow" else "It is on the right, easy to reach with the right hand")
+        ToggleTile("LOG IT on the left", s.logLeft, { on -> vm.changeSettings { it.copy(logLeft = on) } }, sub = if (s.logLeft) "In the widgets too" else "It is on the right now")
         SettingsPage.entries.forEach { p ->
             RowCard({ onPage(p) }) {
                 Icon(p.icon, null, Modifier.padding(end = 16.dp).size(28.dp), tint = Accent)
                 Column(Modifier.weight(1f)) {
                     Text(p.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(p.about, fontSize = 16.sp, color = Muted)
+                    Text(p.about.capital(), fontSize = 16.sp, color = Muted)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Muted)
             }
@@ -182,7 +183,7 @@ private fun ColumnScope.WorkoutPage(vm: GymViewModel, s: Settings, onKit: () -> 
     Panel { SmallStepper(if (s.restSeconds == 0) "Off" else formatSeconds(s.restSeconds), "rest between sets", { vm.changeSettings { it.copy(restSeconds = (it.restSeconds - 15).coerceAtLeast(0)) } }, { vm.changeSettings { it.copy(restSeconds = (it.restSeconds + 15).coerceAtMost(600)) } }) }
     if (s.restSeconds > 0) ToggleTile("Rest after every set", s.restAnywhere, { on -> vm.changeSettings { it.copy(restAnywhere = on) } }, sub = if (s.restAnywhere) "Also what you log without starting a workout" else "Only in a started workout")
     Panel { SmallStepper(Units.shown(s.barWeight).trim(), "${Units.weight.label} barbell", { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, false, 2.5, 5.0)) } }, { vm.changeSettings { it.copy(barWeight = Units.stepMass(it.barWeight, true, 2.5, 5.0).coerceAtMost(50.0)) } }) }
-    ToggleTile("Stay on the lock screen", s.overLock, { on -> vm.changeSettings { it.copy(overLock = on) } }, sub = "The big buttons without unlocking, while you train")
+    ToggleTile("Stay on the lock screen", s.overLock, { on -> vm.changeSettings { it.copy(overLock = on) } }, sub = "Train without unlocking. The rest of the app still asks")
     ToggleTile("Celebrate records", s.celebrate, { on -> vm.changeSettings { it.copy(celebrate = on) } })
 
     Heading("Units")

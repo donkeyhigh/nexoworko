@@ -1,5 +1,6 @@
 package com.nexoworko.app.widget
 
+import com.nexoworko.app.data.capital
 import android.util.TypedValue
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -573,7 +574,7 @@ object Widgets {
             // A long word needs the room more than the icon does.
             setViewVisibility(R.id.widget_icon, if (!tall && w < 150 && label.length > 5) View.GONE else View.VISIBLE)
             setTextViewText(R.id.widget_value, label)
-            setTextViewText(R.id.widget_sub, sub)
+            setTextViewText(R.id.widget_sub, sub.capital())
             setViewVisibility(R.id.widget_sub, if (w < NARROW || h < 50) View.GONE else View.VISIBLE)
             tighten(c, w)
             setOnClickPendingIntent(R.id.widget_cell, tap)
@@ -588,7 +589,7 @@ object Widgets {
             setContentDescription(R.id.widget_value, "$title, $value")
             // On one line, so it shrinks instead of losing its last word.
             setTextViewText(R.id.widget_value, value.replace(' ', '\u00A0'))
-            setTextViewText(R.id.widget_sub, sub)
+            setTextViewText(R.id.widget_sub, if (sub is String) sub.capital() else sub)
             setViewVisibility(R.id.widget_sub, if (h < 56 || sub.isEmpty()) View.GONE else View.VISIBLE)
             tighten(c, w)
             setOnClickPendingIntent(R.id.widget_cell, tap)

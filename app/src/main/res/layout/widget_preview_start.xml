@@ -64,7 +64,7 @@
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="1"
-                    android:text="new workout"
+                    android:text="New workout"
                     android:textColor="#10150A" />
             </LinearLayout>
         </LinearLayout>

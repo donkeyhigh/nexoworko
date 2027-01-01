@@ -64,7 +64,7 @@ fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.title, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black, color = Warm)
-                        Text("since ${i.createdAt.toDate().pretty().replaceFirst("Today", "today").replaceFirst("Yesterday", "yesterday")}", fontSize = 16.sp, color = Muted)
+                        Text("Since ${i.createdAt.toDate().pretty().replaceFirst("Today", "today").replaceFirst("Yesterday", "yesterday")}", fontSize = 16.sp, color = Muted)
                         val last = notes.lastOrNull()
                         Text(if (last == null) "How much does it hurt? ›" else "Pain ${last.level} of 10" + Injuries.course(notes)?.let { ", ${course(it)}" }.orEmpty() + " ›", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (last == null) Cool else painColor(last.level))
                     }
@@ -112,7 +112,7 @@ fun InjuriesScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () ->
 @Composable
 private fun SwapCard(data: GymData, e: Exercise, today: Boolean, onPick: (String) -> Unit) = Panel {
     Text(e.name, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Black, color = Danger)
-    if (today) Text("in this workout", fontSize = 15.sp, color = Muted)
+    if (today) Text("In this workout", fontSize = 15.sp, color = Muted)
     data.alternatives(e).forEach { a ->
         BigButton(a.name, { onPick(a.id) }, Modifier.fillMaxWidth(), height = 64.dp, fontSize = 18.sp, sub = a.muscle.label + if (data.risk(a) == Risk.CAREFUL) " · go light" else "")
     }
