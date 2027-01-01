@@ -457,15 +457,27 @@ internal fun RestBar(ui: WorkoutUi, vm: GymViewModel, data: GymData, exercise: E
         vm.restElapsed()
     }
     val left = ((end - now + 999) / 1000).toInt().coerceAtLeast(0)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        BoxWithConstraints(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Change the rest for this exercise") { changing = true }) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth((left.toFloat() / ui.restTotal.coerceAtLeast(1)).coerceIn(0f, 1f)).background(Cool.copy(alpha = 0.35f)))
-            // On one line beside the buttons, also on a narrow phone with large text.
-            val room = maxWidth
-            Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = with(LocalDensity.current) { minOf(24.sp.toPx(), (room * 0.165f).toPx()).toSp() }, maxLines = 1, softWrap = false, fontWeight = FontWeight.Black)
+    BoxWithConstraints {
+        val measurer = rememberTextMeasurer()
+        val style = LocalTextStyle.current.copy(fontWeight = FontWeight.Black)
+        // What is left for the words of a button with this [share] of the row, without the two gaps and its own padding.
+        fun room(share: Float) = (maxWidth - 20.dp) * (share / 2.9f) - 24.dp
+        // Both buttons stay on one line in the same size, also with large text.
+        val size = with(LocalDensity.current) {
+            listOf("+30" to 0.8f, "SKIP" to 0.9f).minOf { (words, share) ->
+                Fits.size(words, room(share).toPx(), 20.sp.toPx()) { t, px -> measurer.measure(t, style.copy(fontSize = px.toSp()), softWrap = false).size.width * 1.02f }
+            }.toSp()
         }
-        BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp)
-        BigButton("SKIP", vm::skipRest, Modifier.weight(0.9f), height = 64.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.weight(1.2f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClickLabel = "Change the rest for this exercise") { changing = true }) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((left.toFloat() / ui.restTotal.coerceAtLeast(1)).coerceIn(0f, 1f)).background(Cool.copy(alpha = 0.35f)))
+                // On one line beside the buttons, also on a narrow phone with large text.
+                val room = maxWidth
+                Text("Rest ${formatSeconds(left)}", Modifier.align(Alignment.Center), fontSize = with(LocalDensity.current) { minOf(24.sp.toPx(), (room * 0.165f).toPx()).toSp() }, maxLines = 1, softWrap = false, fontWeight = FontWeight.Black)
+            }
+            BigButton("+30", vm::extendRest, Modifier.weight(0.8f), height = 64.dp, fontSize = size)
+            BigButton("SKIP", vm::skipRest, Modifier.weight(0.9f), height = 64.dp, fontSize = size)
+        }
     }
 }
 
