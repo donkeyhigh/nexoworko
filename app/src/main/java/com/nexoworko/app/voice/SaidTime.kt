@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
-/** When something was done, if that was said: "yesterday", "two hours ago", "on Monday at 6 pm", "i går klokka 18". */
+/** When something was done, if that was said: "yesterday", "two hours ago", "on Monday at 6 pm". */
 object SaidTime {
     /** [vague] means that only the day was said, so the time of day is a guess. */
     data class At(val time: Long, val vague: Boolean = false)
@@ -14,41 +14,38 @@ object SaidTime {
     /** [text] is what is left when the words about time are taken out. */
     data class Split(val text: String, val at: At)
 
-    // Own borders, because the usual ones do not know Norwegian letters everywhere.
     private fun rx(s: String) = Regex("(?<![\\p{L}\\d])(?:$s)(?![\\p{L}\\d])")
 
     private val COUNTS = mapOf(
-        "a couple of" to 2, "couple of" to 2, "a few" to 3, "et par" to 2, "noen" to 3, "a" to 1, "an" to 1,
+        "a couple of" to 2, "couple of" to 2, "a few" to 3, "a" to 1, "an" to 1,
         "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12,
-        "en" to 1, "ett" to 1, "et" to 1, "to" to 2, "tre" to 3, "fire" to 4, "fem" to 5, "seks" to 6, "sju" to 7, "syv" to 7, "åtte" to 8, "ni" to 9, "ti" to 10, "elleve" to 11, "tolv" to 12,
     )
     private val N = "(\\d{1,3}|" + COUNTS.keys.sortedByDescending { it.length }.joinToString("|") + ")"
     private fun count(s: String) = s.toIntOrNull() ?: COUNTS[s] ?: 1
 
     /** Questions, comparisons and other things that are about time in another way. */
-    private val OTHER = rx("same|samme|as|som|than|what|whats|how|when|have i|did i|hva|hvor|når|har jeg|goal|goals|mål|målet|fast|fasted|fasting|faste|fasten|fastet|weigh|veier|hurts?|vondt|rest|pause|plan|coach")
+    private val OTHER = rx("same|as|than|what|whats|how|when|have i|did i|goal|goals|fast|fasted|fasting|weigh|hurts?|rest|plan|coach")
 
-    private val HALF_HOUR = rx("(?:for )?(?:about |ca\\.? |omtrent )?(?:half an hour|en halvtime|en halv time) (?:ago|siden)")
-    private val AGO = rx("(?:for )?(?:about |around |ca\\.? |omtrent )?$N (minutes?|mins?|minutter|minutt|hours?|timer|time|days?|dager|dag|weeks?|uker|uke) (?:ago|siden)")
+    private val HALF_HOUR = rx("(?:for )?(?:about )?half an hour ago")
+    private val AGO = rx("(?:for )?(?:about |around )?$N (minutes?|mins?|hours?|days?|weeks?) ago")
 
     private val DAYS = listOf(
-        rx("(?:the )?day before yesterday|i forgårs|forgårs") to 2L,
-        rx("yesterday|last(?= night)|i går|igår") to 1L,
-        rx("earlier today|today|this(?= (?:morning|afternoon|evening))|tidligere i dag|i dag") to 0L,
+        rx("(?:the )?day before yesterday") to 2L,
+        rx("yesterday|last(?= night)") to 1L,
+        rx("earlier today|today|this(?= (?:morning|afternoon|evening))") to 0L,
     )
-    private val WEEKDAYS = listOf("monday|mandag", "tuesday|tirsdag", "wednesday|onsdag", "thursday|torsdag", "friday|fredag", "saturday|lørdag", "sunday|søndag")
-        .mapIndexed { i, s -> rx("(?:(?:on|last|this|på|sist|forrige|nå) )*(?:$s)") to DayOfWeek.of(i + 1) }
+    private val WEEKDAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        .mapIndexed { i, s -> rx("(?:(?:on|last|this) )*$s") to DayOfWeek.of(i + 1) }
 
-    private enum class Part(val hour: Int, val late: Boolean) { MORNING(8, false), NOON(11, false), AFTERNOON(15, true), EVENING(19, true) }
+    private enum class Part(val hour: Int, val late: Boolean) { MORNING(8, false), AFTERNOON(15, true), EVENING(19, true) }
     private val PARTS = listOf(
-        rx("(?:in the |i )?morning|i morges|morges|i dag tidlig|tidlig") to Part.MORNING,
-        rx("i formiddag|formiddag") to Part.NOON,
-        rx("(?:in the )?afternoon|i ettermiddag|ettermiddag") to Part.AFTERNOON,
-        rx("(?:in the )?evening|tonight|(?:at )?night|i kveld|kveld") to Part.EVENING,
+        rx("(?:in the )?morning") to Part.MORNING,
+        rx("(?:in the )?afternoon") to Part.AFTERNOON,
+        rx("(?:in the )?evening|tonight|(?:at )?night") to Part.EVENING,
     )
 
     private val AMPM = rx("(?:(?:at|around|about) )*$N(?:[:.](\\d{2}))? ?(am|pm|a\\.m|p\\.m)\\.?")
-    private val CLOCK = rx("(?:(?:at|around|about|rundt) )*(?:kl\\.?|klokka|klokken) ?$N(?:[:.](\\d{2}))?|(?:at|around) (\\d{1,2}):(\\d{2})|(?:(?:at|around|about) )*$N o ?'?clock")
+    private val CLOCK = rx("(?:at|around) (\\d{1,2}):(\\d{2})|(?:(?:at|around|about) )*$N o ?'?clock")
     /** "Yesterday at 18", but not "yesterday at 80 for 8" or "at 20 kilos". */
     private val BARE = Regex("^\\s*at (\\d{1,2})(?![\\p{L}\\d.,:])(?!\\s*(?:kg|kgs|kilos?|kilograms?|lbs?|pounds?|for|x|times|reps?|sets?|\\d|km|min|sec))")
 
@@ -67,8 +64,8 @@ object SaidTime {
             cut(m)
             when {
                 unit.startsWith("min") -> return Split(s.trim(), At(now - n * MINUTE))
-                unit.startsWith("h") || unit.startsWith("t") -> return Split(s.trim(), At(now - n * 60 * MINUTE))
-                else -> { after = m.range.first; date = today.minusDays(n * if (unit.startsWith("w") || unit.startsWith("u")) 7L else 1L) }
+                unit.startsWith("h") -> return Split(s.trim(), At(now - n * 60 * MINUTE))
+                else -> { after = m.range.first; date = today.minusDays(n * if (unit.startsWith("w")) 7L else 1L) }
             }
         }
         if (date == null) DAYS.firstNotNullOfOrNull { (r, back) -> r.find(s)?.let { it to back } }?.let { (m, back) -> cut(m); after = m.range.first; date = today.minusDays(back) }
@@ -86,9 +83,9 @@ object SaidTime {
         }
         if (hour < 0) CLOCK.find(s)?.let { m ->
             val g = m.groupValues
-            val said = g[1].ifEmpty { g[3] }.ifEmpty { g[5] }
+            val said = g[1].ifEmpty { g[3] }
             hour = count(said)
-            minute = g[2].ifEmpty { g[4] }.toIntOrNull() ?: 0
+            minute = g[2].toIntOrNull() ?: 0
             sure = said.startsWith("0")
             cut(m)
         }

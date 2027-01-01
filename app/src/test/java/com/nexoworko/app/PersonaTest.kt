@@ -1,7 +1,6 @@
 package com.nexoworko.app
 
 import com.nexoworko.app.ai.AiClient
-import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.voice.Moment
 import com.nexoworko.app.voice.Persona
 import com.nexoworko.app.voice.Voices
@@ -39,6 +38,4 @@ class PersonaTest {
         val t = AiClient.acting(Persona.BOXER)
         assertTrue("boxer" in t && "pain" in t && "plain" in t)
     }
-
-    @Test fun `only English and Norwegian are left`() = assertEquals(listOf("en-US", "en-GB", "nb-NO"), VoiceLanguage.entries.map { it.tag })
 }

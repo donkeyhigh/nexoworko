@@ -70,7 +70,6 @@ import com.nexoworko.app.data.full
 import com.nexoworko.app.data.Settings
 import com.nexoworko.app.data.Stats
 import com.nexoworko.app.data.Target
-import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.data.VoiceNote
 import com.nexoworko.app.data.describe
 import com.nexoworko.app.data.short
@@ -340,7 +339,7 @@ internal fun toExercise(c: CustomExercise): Exercise? {
     return Catalog.custom(c.id, c.name, muscle, equipment)
 }
 
-private data class ParserKey(val exercises: List<Exercise>, val norwegian: Boolean, val pounds: Boolean, val learned: List<Pair<String, String>>)
+private data class ParserKey(val exercises: List<Exercise>, val pounds: Boolean, val learned: List<Pair<String, String>>)
 
 /** Own commands that stand for an exercise and nothing more work anywhere in a sentence. */
 private fun learned(d: GymData): List<Pair<String, String>> = d.commands.filter { it.enabled && it.kind == null }
@@ -467,11 +466,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         ::gymData,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, GymData())
 
-    private val parser: StateFlow<CommandParser> = combine(data, settings) { d, s -> ParserKey(d.exercises, s.language == VoiceLanguage.NORWEGIAN, s.weightUnit == WeightUnit.LB, learned(d)) }
+    private val parser: StateFlow<CommandParser> = combine(data, settings) { d, s -> ParserKey(d.exercises, s.weightUnit == WeightUnit.LB, learned(d)) }
         .let { flow ->
             var cached: Pair<ParserKey, CommandParser>? = null
             flow.map { key ->
-                cached?.takeIf { it.first == key }?.second ?: CommandParser(key.exercises, key.norwegian, key.pounds, key.learned).also { cached = key to it }
+                cached?.takeIf { it.first == key }?.second ?: CommandParser(key.exercises, key.pounds, key.learned).also { cached = key to it }
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, CommandParser(Catalog.builtIn))
 
@@ -1464,7 +1463,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!ui.value.handsFree) return@launch
             ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "") }
-            voice.start(settings.value.language.tag, listener)
+            voice.start(VoiceInput.US_ENGLISH, listener)
         }
     }
 
@@ -1534,7 +1533,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         speaker.stop()
         dismissCelebration()
         ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "", line = "", message = "", problem = false, teach = null) }
-        voice.start(settings.value.language.tag, listener)
+        voice.start(VoiceInput.US_ENGLISH, listener)
     }
 
     fun stopListening() {
@@ -1611,8 +1610,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     /** What an own command comes down to, with the full sentence for the AI if the app cannot read it itself. */
     private fun ownCommand(alternatives: List<String>, ctx: ParseContext, commands: List<CustomCommand> = data.value.commands): Pair<Command, String>? {
-        val norwegian = settings.value.language == VoiceLanguage.NORWEGIAN
-        val match = alternatives.firstNotNullOfOrNull { Shortcuts.find(it, commands, norwegian) } ?: return null
+        val match = alternatives.firstNotNullOfOrNull { Shortcuts.find(it, commands) } ?: return null
         val text = match.text ?: return (Shortcuts.action(match.command, ctx.exerciseId) ?: Command.Missing) to alternatives.first()
         return parser.value.parseWritten(text, ctx) to text
     }
@@ -1670,7 +1668,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         endHandsFree()
         speaker.stop()
         ui.update { it.copy(phase = VoicePhase.LISTENING, heard = "") }
-        voice.start(settings.value.language.tag, object : VoiceInput.Listener {
+        voice.start(VoiceInput.US_ENGLISH, object : VoiceInput.Listener {
             override fun onPartial(text: String) { ui.update { it.copy(heard = text) } }
             override fun onHeard(alternatives: List<String>) {
                 ui.update { it.copy(phase = VoicePhase.IDLE, heard = "") }
@@ -1939,8 +1937,6 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
     /** With somebody who does not sugar-coat it, words about health and the body are for the plain voice. */
     private fun careful(text: String) = settings.value.persona.honest && Honest.careful(text)
-    /** Whether the remarks are in Norwegian: for somebody who speaks it, when the phone can read it or need not. */
-    private val inNorwegian get() = settings.value.let { it.language == VoiceLanguage.NORWEGIAN && (!it.speak || speaker.norwegian) }
 
     /** Stops talking and listening. */
     fun hush() { stopListening(); speaker.stop() }
@@ -1949,12 +1945,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     /** With a [topic], the words are free talk, and there is an answer also without the AI. */
     private suspend fun askAi(text: String, heard: String = text, topic: Topic? = null) {
         val d = data.value
-        val r = app.ai.interpret(text, d.exercises, ui.value.exerciseId, recentLog(d), recentTalk(d), chat = topic != null, persona = settings.value.persona.takeUnless { it.honest && Honest.careful(text) }, norwegian = inNorwegian)
+        val r = app.ai.interpret(text, d.exercises, ui.value.exerciseId, recentLog(d), recentTalk(d), chat = topic != null, persona = settings.value.persona.takeUnless { it.honest && Honest.careful(text) })
         val answer = (r as? AiResult.Ok)?.answer
         val chat = answer?.reply?.takeIf { answer.sets.isEmpty() && (answer.talk || topic != null) }
         if (chat != null) return pep(heard, chat)
         // Whatever else the AI makes of free talk, nothing is logged from it unless a number was said.
-        if (topic != null && (answer == null || !answer.coach && text.none(Char::isDigit))) return pep(heard, if (careful(heard)) PepTalk.line(Persona.MAN, topic, ui.value.message) else PepTalk.line(settings.value.persona, topic, ui.value.message, inNorwegian))
+        if (topic != null && (answer == null || !answer.coach && text.none(Char::isDigit))) return pep(heard, if (careful(heard)) PepTalk.line(Persona.MAN, topic, ui.value.message) else PepTalk.line(settings.value.persona, topic, ui.value.message))
         closePep()
         when (r) {
             is AiResult.Ok -> {
@@ -2025,7 +2021,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private var lastLine = ""
     /** What the chosen voice has to say about [m]. Empty for the plain ones. */
     private fun line(m: Moment, facts: Facts = Facts()) = settings.value.let { s ->
-        s.persona.line(m, lastLine, facts = facts, norwegian = inNorwegian) { !s.speak || !s.aiVoice || speaker.natural(it, s.persona, s.voiceTurn) }
+        s.persona.line(m, lastLine, facts = facts) { !s.speak || !s.aiVoice || speaker.natural(it, s.persona, s.voiceTurn) }
     }.also { lastLine = it }
 
     /** Changes the voice and lets it be heard, unless the sound is off. */
@@ -2033,7 +2029,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         if (p == Persona.RUDE && !agreed && settings.value.persona != Persona.RUDE) return
         if (agreed) app.prefs.agree()
         changeSettings { it.copy(persona = p, voiceTurn = turn) }
-        lastLine = p.sample(inNorwegian)
+        lastLine = p.sample()
         say(lastLine, patienceMs = 12_000)
     }
     /** Somebody restored the app on another phone with the voice for adults: it asks again there. */
@@ -2049,7 +2045,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     fun setAiVoice(on: Boolean) {
         app.speech.reset()
         changeSettings { it.copy(aiVoice = on, voiceTurn = 0) }
-        say(settings.value.persona.sample(inNorwegian).also { lastLine = it }, patienceMs = 12_000)
+        say(settings.value.persona.sample().also { lastLine = it }, patienceMs = 12_000)
     }
     /** How many voices suit [p], on the phone or from Google. */
     fun voiceChoices(p: Persona, ai: Boolean): Int = if (ai) AiSpeech.voices(p).size else speaker.choices(p)
@@ -2328,7 +2324,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        val CANCEL = Regex("(cancel|never ?mind|forget it|skip( it)?|undo|avbryt|glem det|angre|dropp det)[.!]?", RegexOption.IGNORE_CASE)
+        val CANCEL = Regex("(cancel|never ?mind|forget it|skip( it)?|undo)[.!]?", RegexOption.IGNORE_CASE)
         const val TALK = 8
         /** Days without training that are worth a word, and days without legs. */
         const val AWAY = 6

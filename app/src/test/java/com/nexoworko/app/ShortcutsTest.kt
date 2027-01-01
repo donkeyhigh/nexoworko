@@ -23,13 +23,12 @@ import org.junit.Test
 
 class ShortcutsTest {
     private val parser = CommandParser(Catalog.builtIn)
-    private val norwegian = CommandParser(Catalog.builtIn, norwegian = true)
     private val plain = CustomCommand(1, "bp", "bench press")
     private val holes = CustomCommand(2, "bp", "bench press {weight} kg {reps} reps")
     private val rest = CustomCommand(3, "water break\ndrink", action = CommandAction.REST.name, arg = "120")
     private val bench = Command.Log(listOf(ParsedSet("bench-press", 80.0, 8)))
 
-    private fun text(said: String, c: CustomCommand, no: Boolean = false) = Shortcuts.find(said, listOf(c), no)?.text
+    private fun text(said: String, c: CustomCommand) = Shortcuts.find(said, listOf(c))?.text
 
     @Test fun `a short form stands for a sentence and numbers may follow`() {
         for (c in listOf(plain, holes)) for (said in listOf("bp 80 8", "BP 80 kilos 8 reps", "B P 80 for 8", "b.p. 80x8", "bp eighty kilos eight reps"))
@@ -53,11 +52,9 @@ class ShortcutsTest {
         assertNull("switched off", Shortcuts.find("bp", listOf(plain.copy(enabled = false))))
     }
 
-    @Test fun `norwegian and accents`() {
-        assertEquals(bench, norwegian.parseWritten(text("bp åtti kilo åtte reps", plain, true)!!))
-        assertEquals(bench, norwegian.parseWritten(text("bp 80 8", plain.copy(sentence = "benkpress"), true)!!))
-        assertNotNull(Shortcuts.find("Nå er jeg tørst!", listOf(rest.copy(phrases = "nå er jeg tørst"))))
-        assertNull(Shortcuts.find("nå er jeg trøtt", listOf(rest.copy(phrases = "nå er jeg tørst"))))
+    @Test fun `accents and capitals`() {
+        assertNotNull(Shortcuts.find("Café break!", listOf(rest.copy(phrases = "cafe break"))))
+        assertNull(Shortcuts.find("café brake", listOf(rest.copy(phrases = "cafe break"))))
     }
 
     @Test fun `actions become commands`() {
@@ -94,9 +91,7 @@ class ShortcutsTest {
         val last = com.nexoworko.app.voice.ParsedSet("bench-press", 80.0, 8)
         fun CommandParser.read(s: String) = followUp(s, last) ?: parse(s, ctx)
         Guide.groups.filter { !it.needsAi }.flatMap { it.lines }.forEach {
-            assertNotEquals(it.english, Command.Unclear, parser.read(it.english))
-            assertNotEquals(it.norwegian, Command.Unclear, norwegian.read(it.norwegian))
-            assertEquals(it.english, parser.read(it.english)::class, norwegian.read(it.norwegian)::class)
+            assertNotEquals(it.phrase, Command.Unclear, parser.read(it.phrase))
         }
     }
 

@@ -155,7 +155,6 @@ class BodyTest {
     @Test fun `opens by voice and stays in the backup`() {
         val parser = CommandParser(Catalog.builtIn)
         assertEquals(Command.Open(Target.BODY), parser.parse("my body goals"))
-        assertEquals(Command.Open(Target.BODY), CommandParser(Catalog.builtIn, norwegian = true).parse("kroppsmål"))
         val g = BodyGoal.of(listOf(weight), Effort.HIGH, today, today.plusWeeks(9))
         assertEquals(listOf(weight), g.list)
         val b = Backup(createdAt = 1, sessions = emptyList(), sets = emptyList(), bodyGoal = listOf(g), measurements = listOf(Measurement(1, "WAIST", 100.0, 2)))

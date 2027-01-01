@@ -45,11 +45,8 @@ class HowToTest {
 
     @Test fun `asking how opens the exercise`() {
         val parser = CommandParser(Catalog.builtIn)
-        val no = CommandParser(Catalog.builtIn, norwegian = true)
         mapOf("how do I do a push-up" to "push-up", "show me how to do a plank" to "plank", "how should I squat?" to "squat", "show me jumping jacks" to "jumping-jack")
             .forEach { (said, id) -> assertEquals(said, Command.HowTo(id), parser.parse(said)) }
-        assertEquals(Command.HowTo("push-up"), no.parse("hvordan gjør jeg armhevinger"))
-        assertEquals(Command.HowTo("jumping-jack"), no.parse("vis meg sprellemann"))
         listOf("how far to my goal", "show me my best squat", "bench press 80 for 8", "what did I deadlift last time", "how much did I squat last time").forEach { assertFalse(it, parser.parse(it) is Command.HowTo) }
     }
 }

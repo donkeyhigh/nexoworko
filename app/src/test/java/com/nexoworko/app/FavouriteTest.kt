@@ -29,7 +29,6 @@ import java.io.File
 
 class FavouriteTest {
     private val en = CommandParser(Catalog.builtIn)
-    private val no = CommandParser(Catalog.builtIn, norwegian = true)
     private val onBench = ParseContext("bench-press", 80.0, 8)
 
     @Test fun `a star can be given and taken by voice`() {
@@ -39,8 +38,6 @@ class FavouriteTest {
             .forEach { assertEquals(it, Command.Favourite("leg-press", false), en.parse(it, onBench)) }
         assertEquals(Command.Favourite("bench-press", true), en.parse("add this to my favorites", onBench))
         assertEquals(Command.Favourite("bench-press", false), en.parse("remove it from favorites", onBench))
-        listOf("favoriser beinpress", "legg til beinpress i favoritter", "beinpress favoritt").forEach { assertEquals(it, Command.Favourite("leg-press", true), no.parse(it)) }
-        listOf("fjern beinpress fra favoritter", "fjern beinpress fra favorittene mine").forEach { assertEquals(it, Command.Favourite("leg-press", false), no.parse(it)) }
     }
 
     @Test fun `other sentences are left alone`() {

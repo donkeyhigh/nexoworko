@@ -29,7 +29,6 @@ class LogTest {
     private fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
     private val now = at(today, 20)
     private val parser = CommandParser(Catalog.builtIn)
-    private val no = CommandParser(Catalog.builtIn, norwegian = true)
 
     private fun split(text: String, at: Long = now): Pair<String, LocalDateTime>? =
         SaidTime.split(text, at, zone)?.let { it.text.replace(Regex("\\s+"), " ") to java.time.Instant.ofEpochMilli(it.at.time).atZone(zone).toLocalDateTime() }
@@ -48,21 +47,8 @@ class LogTest {
         assertEquals("bench 80 for 8", split("bench 80 for 8 yesterday at 6 pm")!!.first)
     }
 
-    @Test fun `times in Norwegian`() {
-        val y = today.minusDays(1)
-        mapOf(
-            "i går klokka 18 benkpress 80 kilo 8 reps" to moment(y, 18), "benkpress 80 kilo 8 reps i går kveld" to moment(y, 19), "i forgårs tok jeg benkpress 80 kilo 8 reps" to moment(today.minusDays(2), 17),
-            "for to timer siden benkpress 80 kilo 8 reps" to moment(today, 18), "for en halvtime siden benkpress 80 kilo 8 reps" to moment(today, 19, 30), "på mandag benkpress 80 kilo 8 reps" to moment(y, 17),
-            "benkpress 80 kilo 8 reps i dag tidlig" to moment(today, 8), "for 3 dager siden kl 18:30 benkpress 80 kilo 8 reps" to moment(today.minusDays(3), 18, 30), "i morges benkpress 80 kilo 8 reps" to moment(today, 8),
-        ).forEach { (said, time) -> assertEquals(said, time, split(said)?.second) }
-        assertEquals("benkpress 80 kilo 8 reps", split("benkpress 80 kilo 8 reps i går kl. 18")!!.first)
-        val c = no.parse("i går klokka 18 tok jeg benkpress 80 kilo 8 reps")
-        assertEquals(listOf(ParsedSet("bench-press", 80.0, 8)), (c as Command.Log).sets)
-        assertNotNull(c.at)
-    }
-
     @Test fun `weights and questions are no times`() {
-        for (s in listOf("bench press at 80 for 8", "8 reps at 80", "bench 80 for 8", "same as yesterday", "what did I do yesterday", "samme som i går", "hva gjorde jeg i går", "how many days since monday", "fast since yesterday at 8 pm"))
+        for (s in listOf("bench press at 80 for 8", "8 reps at 80", "bench 80 for 8", "same as yesterday", "what did I do yesterday", "how many days since monday", "fast since yesterday at 8 pm"))
             assertNull(s, split(s))
         // Never in the future.
         assertEquals(moment(today, 20), split("bench 80 for 8 tonight at 11 pm today")?.second)
@@ -145,7 +131,7 @@ class LogTest {
     }
 
     @Test fun `small texts begin with a capital, and units do not`() {
-        assertEquals("Say what you did", "say what you did".capital()); assertEquals("Årets", "årets".capital())
+        assertEquals("Say what you did", "say what you did".capital())
         for (t in listOf("kg barbell", "80 kg", "", "nexoworko is dark")) assertEquals(t, t.capital())
     }
 }

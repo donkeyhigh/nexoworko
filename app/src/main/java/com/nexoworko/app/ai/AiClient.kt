@@ -103,12 +103,11 @@ class AiClient(
         chat: Boolean = false,
         /** Who answers. Null for plain words. */
         persona: Persona? = null,
-        norwegian: Boolean = false,
     ): AiResult {
         if (!configured) return AiResult.Unavailable("No AI key in Settings")
         val plain = prompt(exercises, currentExercise, recent, talk)
         val errors = mutableListOf<String>()
-        fun ask(p: Persona?) = (plain + acting(p, norwegian)).let { askGemini(it, text, errors, temperature = if (chat) 0.9 else 0.0, rude = p == Persona.RUDE) ?: askBackup(it, text, errors) }
+        fun ask(p: Persona?) = (plain + acting(p)).let { askGemini(it, text, errors, temperature = if (chat) 0.9 else 0.0, rude = p == Persona.RUDE) ?: askBackup(it, text, errors) }
         val raw = withContext(Dispatchers.IO) {
             // What is too rude for the AI is asked for once more without the swearing. After that the app has lines of its own.
             withTimeoutOrNull(TOTAL_TIMEOUT_MS) { ask(persona) ?: if (persona == Persona.RUDE && REFUSED in errors) ask(Persona.BLUNT) else null }
@@ -272,9 +271,8 @@ class AiClient(
         private val STOPPED = setOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST")
 
         /** The same for the two who do not sugar-coat it: hard on effort and excuses, and never on the body, health or who somebody is. */
-        internal fun acting(p: Persona?, norwegian: Boolean = false): String = if (p?.honest != true) acting(p?.style.orEmpty()) else "\n" + """
+        internal fun acting(p: Persona?): String = if (p?.honest != true) acting(p?.style.orEmpty()) else "\n" + """
             Write "reply", and nothing else in the JSON, in the voice of this made-up character: ${p.style}.
-            ${if (norwegian) "Write \"reply\" in natural, spoken Norwegian bokmål." else ""}
             Facts, numbers, limits on length and safety rules stay exactly as above. Go after effort, excuses and skipped days, using what really happened in the log, and invent nothing. ${if (p == Persona.BLUNT) "End with something to do." else ""}
             Never joke about body, weight, food trouble, looks, health, ethnicity, religion, disability, orientation or gender, never threaten, and assume nothing about who the user is.
             Drop the character completely and be plain and kind, without swearing, when it is about pain, injury, illness, body weight, an eating disorder, self-hatred or despair, or if the user seems young.

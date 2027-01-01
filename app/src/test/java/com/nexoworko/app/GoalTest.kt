@@ -22,7 +22,6 @@ import org.junit.Test
 
 class GoalTest {
     private val parser = CommandParser(Catalog.builtIn)
-    private val norwegian = CommandParser(Catalog.builtIn, norwegian = true)
     private val onBench = ParseContext("bench-press", 80.0, 8)
     private fun set(id: Long, session: Long, exercise: String, kg: Double, reps: Int, warmup: Boolean = false) = SetEntry(id, session, exercise, kg, reps, warmup = warmup, createdAt = id)
 
@@ -35,7 +34,6 @@ class GoalTest {
         assertEquals(Command.SetGoal(ParsedSet("squat", 120.0, 5)), parser.parse("goal squat 120 kilos for 5 reps", onBench))
         assertEquals(Command.SetGoal(ParsedSet("pull-up", 0.0, 15)), parser.parse("my goal is 15 pull ups", onBench))
         assertEquals(Command.SetGoal(ParsedSet("plank", seconds = 180)), parser.parse("goal plank 3 minutes", onBench))
-        assertEquals(bench100, norwegian.parse("målet mitt er 100 kilo i benkpress"))
         for (t in listOf("goal bench press 100 kilos then squat 80 for 5", "goal 5 km in 25 minutes", "goal bench press 8 reps")) assertFalse(t, parser.parse(t, onBench) is Command.Log)
     }
 
@@ -43,7 +41,6 @@ class GoalTest {
         assertEquals(Command.AskGoal("bench-press"), parser.parse("how far to my goal", onBench))
         assertEquals(Command.AskGoal("squat"), parser.parse("what is my squat goal", onBench))
         assertEquals(Command.DropGoal("bench-press"), parser.parse("remove my goal", onBench))
-        assertEquals(Command.DropGoal("bench-press"), norwegian.parse("fjern målet", onBench))
         assertEquals(Command.Unclear, parser.parse("my goal"))
     }
 

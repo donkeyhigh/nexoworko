@@ -37,7 +37,6 @@ import java.io.File
 
 class SetTypeTest {
     private val en = CommandParser(Catalog.builtIn)
-    private val no = CommandParser(Catalog.builtIn, norwegian = true)
     private val f = SetType.FAILURE.bit
     private val d = SetType.DROP.bit
     private val m = SetType.MYO.bit
@@ -49,7 +48,6 @@ class SetTypeTest {
     @Test fun `the example from the user`() {
         for (s in listOf("leg press 140kg 3 reps 2 sets", "leg press 140 kilos 3 reps 2 sets", "Leg press, 140 kg, 2 sets of 3 reps", "two sets of leg press 140 kilos three reps"))
             assertEquals(s, List(2) { press(140.0, 3) }, sets(s))
-        assertEquals(List(2) { press(140.0, 3) }, sets("beinpress 140 kilo 3 reps 2 sett", no))
     }
 
     @Test fun `set types in English`() {
@@ -59,14 +57,6 @@ class SetTypeTest {
             "leg press 140 kg 3 myo reps" to m, "leg press 140 kg 3 reps myo rep" to m, "leg press 140 kg 3 mayo reps" to m, "myo rep match leg press 140 kg 3 reps" to m,
             "leg press 140 kg 3 reps drop set to failure" to (f or d), "leg press 140 kg 3 myo reps drop set to failure" to (f or d or m), "leg press 140 kg 3 reps" to 0,
         ).forEach { (said, marks) -> assertEquals(said, listOf(press(140.0, 3, marks)), sets(said)) }
-    }
-
-    @Test fun `set types in Norwegian`() {
-        mapOf(
-            "beinpress 140 kilo 3 reps til failure" to f, "beinpress 140 kilo 3 reps til utmattelse" to f, "beinpress 140 kilo 3 reps dropsett" to d, "beinpress 140 kilo 3 reps drop set" to d,
-            "beinpress 140 kilo 3 myoreps" to m, "beinpress 140 kilo 3 myo reps til failure" to (m or f),
-        ).forEach { (said, marks) -> assertEquals(said, listOf(press(140.0, 3, marks)), sets(said, no)) }
-        assertEquals(listOf(press(140.0, 3), press(140.0, 3, f)), sets("beinpress 140 kilo 3 reps 2 sett siste settet til failure", no))
     }
 
     @Test fun `counted set types are sets and reps`() {
@@ -111,7 +101,6 @@ class SetTypeTest {
         val both = press(140.0, 3, f or d)
         assertEquals(both.copy(marks = f), en.followUp("not a drop set", both)!!.to)
         assertEquals(Command.Edit(last, last.copy(marks = m), true), en.followUp("same again with myo reps", last))
-        assertEquals(last.copy(marks = f), no.followUp("det var til failure", last)!!.to)
         assertEquals("the type stays with other corrections", both.copy(reps = 5), en.followUp("I meant 5 reps", both)!!.to)
         assertNull(en.followUp("drop set 60 kg 10 reps", last))
     }

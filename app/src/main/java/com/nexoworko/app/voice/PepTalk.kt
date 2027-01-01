@@ -8,29 +8,25 @@ object PepTalk {
     private val serious = Regex(
         "\\b(kill(ing)? myself|suicid\\w*|end my life|want(ed)? to die|(hurt|harm|cut)(ing)? myself|(i )?hate (myself|my body)|" +
             "starv(e|ing) myself|(made|make|making) myself (throw up|sick|vomit|puke)|throw(ing)? up (after|what)|purg(e|ed|ing)|(haven'?t|have not) eaten (in|for) (\\w+ )?days|" +
-            "eating disorder|anorexi\\w*|bulimi\\w*|ta livet (mitt|av meg)|vil (bare )?dø|selvmord\\w*|skade meg selv|hater (meg selv|kroppen min)|sulter meg( selv)?|(kaster?|kastet|spyr?|spydde) opp (maten|etter)|spiseforstyrrelse\\w*)\\b",
+            "eating disorder|anorexi\\w*|bulimi\\w*)\\b",
     )
     private val craving = Regex(
         "\\b(cravings?|binge\\w*|sweet tooth|junk food|fast food|ice ?cream|chocolate|cookies?|candy|sweets|potato chips|crisps|pizza|burgers?|cakes?|dough?nuts?|soda|snacks?|snacking|cheat (day|meal)|" +
-            "(ate|eaten|eating) (way |far )?too much|over(ate|eat|eating)|comfort eating|(so|always|still|really) hungry|(about|going|want|tempted|dying) to eat|" +
-            "iskrem|(spise|kjøpe|ha|lyst på) (\\w+ ){0,3}is|sjokolade|godteri|snop|smågodt|kake[nr]?|boller?|brus|potetgull|søtsug\\w*|sug(en)? (etter|på)|snacks|skrubbsulten|(så|alltid) sulten|spist (alt)?for mye|overspis\\w*)\\b",
+            "(ate|eaten|eating) (way |far )?too much|over(ate|eat|eating)|comfort eating|(so|always|still|really) hungry|(about|going|want|tempted|dying) to eat)\\b",
     )
     private val tired = Regex(
         "\\b((can'?t|can ?not) be bothered|(don'?t|do not|didn'?t) (really )?(feel like|want to) (train\\w*|work\\w*|go\\w*|lift\\w*|exercis\\w*|it|do\\w*|mov\\w*)|motivat\\w+|unmotivated|demotivated|(too|so) (tired|lazy)|exhausted|" +
-            "skip (the gym|gym|my workout|the workout|training|leg day)|(want|about|going|ready) to (give up|quit)|pep ?talk|encourage me|encouragement|cheer me (up|on)|hype me( up)?|i can'?t do (this|it)|" +
-            "orker ikke|gidder ikke|umotivert|motivasjon\\w*|motiver meg|(er|så) (lat|sliten|trøtt)|hei på meg|oppmuntr\\w+|(droppe|skulke) (treningen|trening|økten|økta)|gi(r)? opp|ikke lyst til å (trene|gå))\\b",
+            "skip (the gym|gym|my workout|the workout|training|leg day)|(want|about|going|ready) to (give up|quit)|pep ?talk|encourage me|encouragement|cheer me (up|on)|hype me( up)?|i can'?t do (this|it))\\b",
     )
     private val down = Regex(
         "\\b(not (losing|gaining|getting) (any\\w*|stronger|bigger|weight|muscles?)|no (results|progress)|(the scale|my weight) (won'?t|isn'?t|is not|doesn'?t|hasn'?t|is stuck)|(gained|put on) (some )?weight|plateau\\w*|" +
-            "feel(ing)? (so )?(fat|ugly|discouraged|like a failure)|discouraged|ashamed|(it'?s|this is) not working|will i ever|" +
-            "går ikke ned|ingen (resultater|fremgang|framgang)|vekta står|føler meg (så )?(feit|tjukk|stygg|mislykket|nede)|lagt på meg|skammer meg|det nytter ikke)\\b",
+            "feel(ing)? (so )?(fat|ugly|discouraged|like a failure)|discouraged|ashamed|(it'?s|this is) not working|will i ever)\\b",
     )
     private val win = Regex(
-        "\\b((i|i'?ve) (finally |have )?lost (\\w+ )?(weight|\\d+)|proud of (me|myself)|(i|finally) (did|made) it|feel(ing)? (so )?(great|amazing|strong)|stayed strong|resisted|(didn'?t|did not) (eat|buy|have) (the|any)|" +
-            "jeg klarte det|stolt av meg( selv)?|sto imot|føler meg (så )?(sterk|bra)|gått ned)\\b",
+        "\\b((i|i'?ve) (finally |have )?lost (\\w+ )?(weight|\\d+)|proud of (me|myself)|(i|finally) (did|made) it|feel(ing)? (so )?(great|amazing|strong)|stayed strong|resisted|(didn'?t|did not) (eat|buy|have) (the|any))\\b",
     )
     // A plan or a sore back is for the coach.
-    private val other = Regex("\\b(plan|routine|program(me)?|schedule|advice|hurts?|hurting|pain\\w*|sore|injur\\w*|treningsplan|treningsprogram|råd|vondt|smerter?|skade\\w*)\\b")
+    private val other = Regex("\\b(plan|routine|program(me)?|schedule|advice|hurts?|hurting|pain\\w*|sore|injur\\w*)\\b")
 
     /** Null when [text] is about something else. */
     fun topic(text: String): Topic? {
@@ -49,9 +45,9 @@ object PepTalk {
     const val CARE = "That sounds really heavy, and I'm glad you said it. Please talk to someone you trust or a doctor today. If you may be in danger, call your local emergency number right now."
 
     /** An answer that needs no network. */
-    fun line(p: Persona, topic: Topic, before: String = "", norwegian: Boolean = false): String = lines(p, topic, norwegian).let { l -> l.filter { it != before }.ifEmpty { l }.random() }
+    fun line(p: Persona, topic: Topic, before: String = ""): String = lines(p, topic).let { l -> l.filter { it != before }.ifEmpty { l }.random() }
 
-    fun lines(p: Persona, topic: Topic, norwegian: Boolean = false): List<String> = if (topic == Topic.SERIOUS) listOf(CARE) else Honest.talk(p, topic, norwegian) ?: (LINES[p] ?: LINES.getValue(Persona.MAN)).getValue(topic)
+    fun lines(p: Persona, topic: Topic): List<String> = if (topic == Topic.SERIOUS) listOf(CARE) else Honest.talk(p, topic) ?: (LINES[p] ?: LINES.getValue(Persona.MAN)).getValue(topic)
 
     private fun four(craving: List<String>, tired: List<String>, down: List<String>, win: List<String>) =
         mapOf(Topic.CRAVING to craving, Topic.TIRED to tired, Topic.DOWN to down, Topic.WIN to win)

@@ -24,29 +24,28 @@ object Coach {
     private val asks = Regex(
         "\\b(routine|(work ?out|training|exercise|weekly|week) (plan|program|programme|schedule)|plan (for )?my (week|workouts|training)|" +
             "loo?se (some |more |a bit of )?(weight|fat|belly)|burn fat|(i'?m|i am) (so |too |very |really |a bit |a )*(fat|overweight|out of shape|beginner)|" +
-            "in shape|(ask|the|my) coach|advice|what (should|can) i (train|do$|do (about|for|against))|(what|which|any) exercises (help|are good|can|should)|" +
-            "treningsplan|treningsprogram|treningsopplegg|treningsrutine|ukeplan|ned i vekt|jeg er (for |så |litt )?(feit|tjukk|tykk|overvektig|nybegynner)|i bedre form|treneren|gi meg råd|hva (bør|kan|skal) jeg (trene|gjøre$|gjøre (med|mot|for))|hvilke øvelser (hjelper|er bra|bør|kan))\\b",
+            "in shape|(ask|the|my) coach|advice|what (should|can) i (train|do$|do (about|for|against))|(what|which|any) exercises (help|are good|can|should))\\b",
     )
-    private val opens = Regex("(show |open |what is |what's |whats )?(me )?(my |the )?(week|week plan|weekly plan|plan for today|today'?s plan|todays plan)|(vis |åpne |hva er )?(ukeplanen( min)?|planen i dag|dagens plan)")
+    private val opens = Regex("(show |open |what is |what's |whats )?(me )?(my |the )?(week|week plan|weekly plan|plan for today|today'?s plan|todays plan)")
 
     private fun clean(text: String) = text.lowercase().replace('’', '\'').trim(' ', '.', '?', '!')
     /** A wish for a plan or for advice, as opposed to something to log. */
     fun wanted(text: String): Boolean = asks.containsMatchIn(clean(text)) || (sore.containsMatchIn(clean(text)) && question(text) != null)
 
     // Saying that something hurts is noted under Injuries. Asking about it needs an answer.
-    private val sore = Regex("\\b(hurts?|hurting|pains?|painful|sore|ache|aches|aching|injur\\w*|strain(ed)?|sprain(ed)?|vondt|smerter?|skade[tnr]?)\\b")
-    private val questions = Regex("\\b(what|which|how|why|should i|should my|can i|can you|could i|could you|is it|is there|do i|does (it|my|the)|can|will it|help me|hva|hvilke[nt]?|hvordan|hvorfor|bør jeg|kan jeg|kan du|skal jeg|er det|hjelp meg)\\b")
+    private val sore = Regex("\\b(hurts?|hurting|pains?|painful|sore|ache|aches|aching|injur\\w*|strain(ed)?|sprain(ed)?)\\b")
+    private val questions = Regex("\\b(what|which|how|why|should i|should my|can i|can you|could i|could you|is it|is there|do i|does (it|my|the)|can|will it|help me)\\b")
     private fun question(text: String): Int? = questions.find(clean(text))?.range?.first ?: 0.takeIf { text.trim().endsWith('?') }
-    private val own = Regex("\\b(my|i have|i've|i hurt|min|mitt|mine|jeg har|vondt i)\\b")
+    private val own = Regex("\\b(my|i have|i've|i hurt)\\b")
 
     /** The parts of [text] that may tell about the user's own pain. A question in general, like "can squats cause knee pain", has none. */
     fun statements(text: String): List<String> {
         val t = clean(text)
         val at = question(text)
         val told = if (at == null) t else if (own.containsMatchIn(t)) t.substring(0, at).ifBlank { t } else return emptyList()
-        return (listOf(told) + told.split(Regex("[.,;?!]+|\\b(and|but|so|og|men|så)\\b"))).map { it.trim() }.filter { it.isNotEmpty() }
+        return (listOf(told) + told.split(Regex("[.,;?!]+|\\b(and|but|so)\\b"))).map { it.trim() }.filter { it.isNotEmpty() }
     }
-    private val page = Regex("(open |show |go to |talk to )?(me )?(my |the )?(ai )?coach|(åpne |vis |snakk med )?(ai[- ]?)?(coach|coachen|treneren)( min)?")
+    private val page = Regex("(open |show |go to |talk to )?(me )?(my |the )?(ai )?coach")
     fun opensCoach(text: String): Boolean = page.matches(clean(text))
 
     /**
@@ -56,33 +55,32 @@ object Coach {
     fun reports(text: String): Boolean = clean(text).let { t -> t.length <= 160 && '?' !in text && !unsure.containsMatchIn(t) && !sore.containsMatchIn(t) }
     private val unsure = Regex(
         "\\b(what|which|how|why|when|who|should|shall|could|would|can|cannot|can't|may|might|must|will|won't|is|are|am i|does|if|plan(ned|ning|s)?|program|programme|routine|schedule|goals?|aim|target|want|wanna|wish|hope|like to|need|try|trying|" +
-            "going to|gonna|about to|next|tomorrow|instead|make|give|set up|create|enough|better|too|advice|suggest|recommend|think|maybe|perhaps|never|didn't|did not|" +
-            "hva|hvilken|hvilke|hvilket|hvordan|hvorfor|når|hvem|bør|burde|skal|skulle|kan|kunne|vil|ville|må|er|om jeg|hvis|planlegger|planer|opplegg|mål|målet|ønsker|håper|trenger|prøve|prøver|kommer til å|neste|i morgen|heller|lag|lage|gi|nok|bedre|for (mye|tungt|lite)|råd|foreslå|anbefal|tror|kanskje|aldri|ikke)\\b",
+            "going to|gonna|about to|next|tomorrow|instead|make|give|set up|create|enough|better|too|advice|suggest|recommend|think|maybe|perhaps|never|didn't|did not)\\b",
     )
 
     fun opensWeek(text: String): Boolean = opens.matches(clean(text))
 
-    private val avoids = Regex("\\b(avoid|skip|leave out|without|no|not|nope|just note|second|unngå|dropp|uten|nei|ikke|bare|andre)\\b")
-    private val helps = Regex("\\b(help|better|heal|yes|yeah|advice|coach|first|hjelp|bedre|bli bra|ja|råd|første)\\b")
+    private val avoids = Regex("\\b(avoid|skip|leave out|without|no|not|nope|just note|second)\\b")
+    private val helps = Regex("\\b(help|better|heal|yes|yeah|advice|coach|first)\\b")
 
     /** Answers "help to get better, or avoid it?". True for help, false for avoiding, null for something else. */
     fun wantsHelp(said: String): Boolean? = clean(said).let { if (avoids.containsMatchIn(it)) false else if (helps.containsMatchIn(it)) true else null }
 
-    private val body = Regex("(show |open )?(my )?(body goals?|(body )?measurements)|(vis |åpne )?kroppsmål(ene)?( mine)?")
+    private val body = Regex("(show |open )?(my )?(body goals?|(body )?measurements)")
     fun opensBody(text: String): Boolean = body.matches(clean(text))
 
-    private val kit = Regex("(show |open )?my (equipment|gear)|(vis |åpne )?(utstyret mitt|mitt utstyr)")
+    private val kit = Regex("(show |open )?my (equipment|gear)")
     fun opensKit(text: String): Boolean = kit.matches(clean(text))
 
-    private val rest = Regex("(you|you can|let the ai|let the coach) (choose|decide|pick).*|(choose|decide|pick)( the rest)?( for me)?|surprise me|either|(du|velg|bestem)( kan)?( velge| bestemme)?( resten)?( for meg)?")
+    private val rest = Regex("(you|you can|let the ai|let the coach) (choose|decide|pick).*|(choose|decide|pick)( the rest)?( for me)?|surprise me|either")
 
     /** Reads an answer to "[a] or [b]?". [found] is an exercise recognised in it. Null when it is neither. */
     fun choose(said: String, a: Exercise, b: Exercise, found: Exercise?): String? {
         if (found?.id == a.id || found?.id == b.id) return found.id
         val w = clean(said).split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }.toSet()
         fun words(e: Exercise) = e.name.lowercase().split(Regex("[^a-z]+")).filter { it.length > 2 }.toSet()
-        val first = (words(a) - words(b)).any { it in w } || w.any { it in setOf("first", "første") }
-        val second = (words(b) - words(a)).any { it in w } || w.any { it in setOf("second", "last", "andre", "siste") }
+        val first = (words(a) - words(b)).any { it in w } || "first" in w
+        val second = (words(b) - words(a)).any { it in w } || w.any { it in setOf("second", "last") }
         return if (first == second) null else if (first) a.id else b.id
     }
     fun leaves(said: String): Boolean = rest.matches(clean(said))

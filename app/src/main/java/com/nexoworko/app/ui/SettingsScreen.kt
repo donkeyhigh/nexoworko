@@ -60,7 +60,6 @@ import com.nexoworko.app.BuildConfig
 import com.nexoworko.app.ai.ApiKeys
 import com.nexoworko.app.data.BackupProvider
 import com.nexoworko.app.data.Settings
-import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.data.formatSeconds
 import com.nexoworko.app.data.trim
 import com.nexoworko.app.voice.Persona
@@ -147,7 +146,7 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
     }
     Panel {
         Text(s.persona.about, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text("“${s.persona.sample(saysNorwegian())}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
+        Text("“${s.persona.sample()}”", Modifier.padding(top = 4.dp), fontSize = 17.sp, lineHeight = 21.sp, color = Cool)
     }
     ToggleTile("Sound", s.speak, vm::setSpeak, sub = if (s.speak) "Speaks out loud" else "Muted. You still get the words as text")
     if (s.speak) {
@@ -169,11 +168,6 @@ private fun ColumnScope.VoicePage(vm: GymViewModel, s: Settings, onCommands: () 
         if (voices > 1) BigButton("CHANGE", { vm.hearCoach((s.coachTurn + 1) % voices) }, Modifier.weight(1f), height = 64.dp, fontSize = 17.sp, sub = "coach ${s.coachTurn.mod(voices) + 1} of $voices")
     }
 
-    Heading("Voice language")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        VoiceLanguage.entries.forEach { l -> Choice(l.label, l == s.language) { vm.changeSettings { it.copy(language = l) } } }
-    }
-    Text("What you speak. The app answers in English. The two brutally honest ones joke in Norwegian, if the phone has a Norwegian voice.", fontSize = 16.sp, color = Muted)
     BigButton("MY COMMANDS", onCommands, Modifier.fillMaxWidth(), sub = "your own words and short forms")
     BigButton("WHAT CAN I SAY?", onGuide, Modifier.fillMaxWidth(), sub = "everything the app understands")
     ToggleTile("Volume up = mic", s.volumeKeyMic, { on -> vm.changeSettings { it.copy(volumeKeyMic = on) } }, sub = "During a workout")

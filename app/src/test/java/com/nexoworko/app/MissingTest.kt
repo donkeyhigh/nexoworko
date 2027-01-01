@@ -15,13 +15,12 @@ import org.junit.Test
 
 class MissingTest {
     private val parser = CommandParser(Catalog.builtIn)
-    private val no = CommandParser(Catalog.builtIn, norwegian = true)
     private val byId = Catalog.builtIn.associateBy { it.id }
     private val curl = ParseContext("dumbbell-curl", 12.0, 8)
     private fun need(d: Command?) = (d as Command.Draft).let { it.missing(byId[it.exerciseId]) }
 
     @Test fun `weights without a number are asked about, even when there is an earlier set`() {
-        for (c in listOf(parser.parse("10 reps with weights", curl), no.parse("10 reps med vekter", curl), parser.parse("10 reps with dumbbells", curl))) {
+        for (c in listOf(parser.parse("10 reps with weights", curl), parser.parse("10 reps with dumbbells", curl))) {
             assertEquals(Command.Draft("dumbbell-curl", null, 10, loaded = true), c)
             assertEquals(Need.WEIGHT, need(c))
         }
@@ -38,7 +37,6 @@ class MissingTest {
         assertEquals(Need.REPS, need(parser.parse("bench press 3 sets 80 kilos")))
         assertEquals(Need.TIME, need(parser.parse("plank 3 sets")))
         assertEquals(Need.WEIGHT, need(parser.parse("i did bench press")))
-        assertEquals(Need.TIME, need(no.parse("jeg gjorde planke")))
         assertEquals(Command.Draft("squat", null, 10), parser.parse("10 squats"))
         assertEquals(Command.Select("bench-press"), parser.parse("bench press"))
         assertEquals("a second part does not lose the sets", Command.Unclear, parser.parse("bench press 3 sets of 10 reps then 80 kilos"))
@@ -47,9 +45,7 @@ class MissingTest {
     @Test fun `answers fill it in, and other words do not`() {
         val d = Command.Draft("bench-press", null, 10, sets = 3)
         for (said in listOf("80", "80 kilos", "they were 80 kilos", "about eighty", "with 80 kg")) assertEquals(said, 80.0, parser.answer(said, d)?.weightKg)
-        assertEquals(20.0, no.answer("de veide 20 kilo", d)?.weightKg)
         assertEquals(0.0, parser.answer("no weight", d)?.weightKg)
-        assertEquals(0.0, no.answer("uten vekter", d)?.weightKg)
         for (said in listOf("next", "80 for 8", "8 reps", "what was my best", "900")) assertNull(said, parser.answer(said, d))
         assertEquals(3, parser.answer("80", d)!!.parsed(byId.getValue("bench-press")).size)
         assertEquals(8, parser.answer("8 reps", Command.Draft("bench-press", 80.0, null))?.reps)

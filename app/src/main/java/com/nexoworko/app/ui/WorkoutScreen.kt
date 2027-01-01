@@ -392,8 +392,7 @@ internal fun Feedback(ui: WorkoutUi, onTeach: (String) -> Unit, onGuide: () -> U
     }
     val teach = ui.teach.takeIf { ui.phase == VoicePhase.IDLE }
     val hinting = ui.phase == VoicePhase.IDLE && ui.message.isEmpty()
-    val norwegian = saysNorwegian()
-    val examples = remember(norwegian) { Examples.log(norwegian) }
+    val examples = remember { Examples.log() }
     val waiting = ui.phase == VoicePhase.LISTENING && ui.heard.isEmpty() && ui.message.isEmpty()
     // Fixed height: the buttons below must never move under a finger.
     Row(

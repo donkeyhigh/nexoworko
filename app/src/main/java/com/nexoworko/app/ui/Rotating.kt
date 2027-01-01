@@ -23,16 +23,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.nexoworko.app.App
-import com.nexoworko.app.data.VoiceLanguage
 import com.nexoworko.app.voice.Examples
 import kotlinx.coroutines.delay
-
-/** Whether the user talks Norwegian to the app, for examples of what to say. */
-@Composable
-internal fun saysNorwegian(): Boolean {
-    val settings by (LocalContext.current.applicationContext as App).prefs.settings.collectAsStateWithLifecycle()
-    return settings.language == VoiceLanguage.NORWEGIAN
-}
 
 /** One of [all] at a time, for [every] ms or longer when there is more to read. It stands still where animations are off, and stops when it is not on screen. */
 @Composable

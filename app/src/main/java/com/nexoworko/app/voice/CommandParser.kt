@@ -116,7 +116,7 @@ data class ParseContext(
  * It prefers [Command.Unclear] to a guess: a wrong entry in the log is worse than a second try.
  */
 class CommandParser(
-    exercises: List<Exercise>, private val norwegian: Boolean = false, private val pounds: Boolean = false,
+    exercises: List<Exercise>, private val pounds: Boolean = false,
     /** The user's own words for an exercise, with its id. They only count when no exercise is named. */
     learned: List<Pair<String, String>> = emptyList(),
 ) {
@@ -333,7 +333,7 @@ class CommandParser(
     /** Finds an exercise by name for the search box, best match first. */
     fun findExercise(text: String): Exercise? = matchExercise(stemAll(read(text)))?.first
 
-    private fun read(text: String) = normalize(if (norwegian) Norwegian.toEnglish(text) else text)
+    private fun read(text: String) = normalize(text)
 
     private fun control(w: List<String>, ctx: ParseContext): Command? {
         val s = w.joinToString(" ")
@@ -698,8 +698,8 @@ class CommandParser(
         private val FAVOURITE = setOf("favorite", "favorites", "favourite", "favourites")
         private val NO_FAVOURITE = setOf("unfavorite", "unfavourite", "remove", "delete", "undo", "fjern", "not", "no")
         private val FAVOURITE_WORDS = setOf("add", "put", "make", "mark", "set", "save", "is", "as", "a", "to", "in", "on", "of", "from", "fra", "til", "the", "my", "this", "that", "it", "exercise", "please", "longer", "anymore", "list", "and")
-        private val HOW = Regex("\\b(how (do|should|can|would) (i|you)|how to|how is|how are|show me|teach me|explain|hvordan|vis meg|forklar|lær meg)\\b")
-        private val NOT_HOW = Regex("\\b(best|last|record|goal|progress|history|heavy|much|many|far|time|rekord\\w*|sist|forrige|mål\\w*|mye|mange|tung\\w*)\\b")
+        private val HOW = Regex("\\b(how (do|should|can|would) (i|you)|how to|how is|how are|show me|teach me|explain)\\b")
+        private val NOT_HOW = Regex("\\b(best|last|record|goal|progress|history|heavy|much|many|far|time)\\b")
         private val PAIN = setOf("hurt", "hurts", "hurting", "pain", "painful", "sore", "ache", "aches", "aching", "injured", "injury", "strained", "strain", "sprained", "tweaked", "pulled", "tore", "torn")
         private val PAIN_OVER = setOf("better", "healed", "recovered")
         private val PAIN_GONE = setOf("no", "not", "doesnt", "dont", "gone", "stopped")

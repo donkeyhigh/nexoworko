@@ -82,8 +82,7 @@ fun CoachButton(onClick: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth(
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(30.dp))
             Text(Names.COACH, Modifier.clearAndSetSemantics { }, fontSize = 20.sp, fontWeight = FontWeight.Black)
         }
-        val norwegian = saysNorwegian()
-        Rotating(remember(norwegian) { Examples.coach(norwegian) }, 6_000, Modifier.fillMaxWidth(), 15.sp, if (room < 260.dp) 4 else if (room < 345.dp) 3 else 2, before = if (norwegian) "Prøv: " else "Try: ", color = Muted, align = TextAlign.Center)
+        Rotating(remember { Examples.coach() }, 6_000, Modifier.fillMaxWidth(), 15.sp, if (room < 260.dp) 4 else if (room < 345.dp) 3 else 2, before = "Try: ", color = Muted, align = TextAlign.Center)
     }
 }
 
@@ -116,10 +115,9 @@ fun CoachScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, onBack: () -> Un
                     Text("A free Gemini key is enough. Paste it in Settings. Sets you have done are logged without it.", fontSize = 17.sp, color = Muted)
                     BigButton("OPEN SETTINGS", onSettings, Modifier.fillMaxWidth(), color = Accent)
                 }
-                if (!vm.hasAi && coach.turns.isEmpty()) Starters("Or ask about the app", Examples.starters(saysNorwegian()).app, vm::tellCoach)
+                if (!vm.hasAi && coach.turns.isEmpty()) Starters("Or ask about the app", Examples.starters().app, vm::tellCoach)
                 if (vm.hasAi && coach.turns.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val norwegian = saysNorwegian()
-                    val starters = remember(norwegian) { Examples.starters(norwegian) }
+                    val starters = remember { Examples.starters() }
                     Starters("Try saying something like", starters.silly, vm::askCoach)
                     Starters("Or try something more specific", starters.goals, vm::askCoach)
                     Text("Or start straight away", Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Black)

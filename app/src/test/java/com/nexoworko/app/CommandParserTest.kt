@@ -139,16 +139,6 @@ class CommandParserTest {
         assertTrue(parser.parse("80 kilos 8 reps", bench) is Command.Log)
     }
 
-    @Test fun `supersets, pain and body weight in norwegian`() {
-        val no = CommandParser(Catalog.builtIn, norwegian = true)
-        assertEquals(Command.Superset("bench-press", "barbell-row"), no.parse("supersett med stangroing", bench))
-        assertEquals(Command.Pain("Pain in left shoulder"), no.parse("jeg har vondt i venstre skulder", bench))
-        assertTrue(no.parse("skulderen min er bedre") is Command.PainGone)
-        assertEquals(Command.Pain("Right knee hurts"), no.parse("høyre kne gjør vondt", bench))
-        assertEquals(Command.BodyWeight(82.0), no.parse("jeg veier 82 kilo", bench))
-        assertEquals(Command.RestAlways(120), no.parse("alltid pause 2 minutter", bench))
-    }
-
     @Test fun `refuses to guess`() {
         listOf(
             "purple machine thing 80 for 8", "80 for 8 on the wobbly board", "bench 80 for 8 squat 100 for 5",
@@ -163,27 +153,4 @@ class CommandParserTest {
         assertEquals(emptyList<String>(), clashes)
     }
 
-    @Test fun `norwegian phrases`() {
-        val no = CommandParser(Catalog.builtIn, norwegian = true)
-        fun sets(t: String, c: ParseContext = ParseContext()) = no.parse(t, c).let { r -> (r as? Command.Log)?.sets ?: error("'$t' gave $r") }
-        listOf("Benkpress 80 kilo 8 repetisjoner", "benkpress åtti kilo åtte reps", "8 reps benkpress på 80 kilo", "jeg tok benkpress 80 kg 8 ganger")
-            .forEach { assertEquals(it, listOf(ParsedSet("bench-press", 80.0, 8)), sets(it)) }
-        assertEquals(listOf(ParsedSet("squat", 102.5, 5)), sets("knebøy hundre og to komma fem kilo fem reps"))
-        assertEquals(listOf(ParsedSet("squat", 82.5, 5)), sets("knebøy to og åtti og en halv kilo fem reps"))
-        assertEquals(List(3) { ParsedSet("deadlift", 140.0, 5) }, sets("markløft tre sett med fem reps på 140 kilo"))
-        assertEquals(listOf(ParsedSet("romanian-deadlift", 100.0, 8)), sets("rumensk markløft 100 kilo 8 reps"))
-        assertEquals(listOf(ParsedSet("lat-pulldown", 60.0, 12)), sets("nedtrekk 60 kilo 12 reps"))
-        assertEquals(listOf(ParsedSet("plank", seconds = 60)), sets("planke 60 sekunder"))
-        assertEquals(listOf(ParsedSet("treadmill", seconds = 1200, distanceKm = 3.0)), sets("tredemølle tjue minutter 3 kilometer"))
-        assertEquals(listOf(ParsedSet("incline-dumbbell-press", 30.0, 10)), sets("incline dumbbell press 30 kilo 10 reps"))
-        assertEquals(listOf(ParsedSet("bench-press", 82.5, 6)), sets("82,5 kilo 6 reps", bench))
-        assertEquals(Command.Undo, no.parse("angre"))
-        assertEquals(Command.Same, no.parse("samme igjen", bench))
-        assertEquals(Command.Next, no.parse("neste øvelse"))
-        assertEquals(Command.Finish, no.parse("avslutt økten"))
-        assertEquals(Command.Fasted(true), no.parse("jeg er fastende"))
-        assertEquals(Command.Rest(120), no.parse("pause to minutter"))
-        assertEquals(Command.AskLast("deadlift"), no.parse("hva tok jeg i markløft sist"))
-        assertEquals(Command.Unclear, no.parse("den rare maskinen 80 kilo 8 reps", bench))
-    }
 }

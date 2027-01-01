@@ -149,7 +149,6 @@ class KitTest {
     @Test fun `it opens by voice and survives a backup`() {
         val parser = CommandParser(Catalog.builtIn)
         assertEquals(Command.Open(Target.KIT), parser.parse("my equipment"))
-        assertEquals(Command.Open(Target.KIT), CommandParser(Catalog.builtIn, true).parse("utstyret mitt"))
         val b = Backup(createdAt = 1, sessions = emptyList(), sets = emptyList(), kit = dumbbells.rows)
         assertEquals(b, Json.decodeFromString<Backup>(Json.encodeToString(b)))
     }

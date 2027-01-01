@@ -58,7 +58,6 @@ class PlanEditTest {
         assertEquals(6, said.level); assertEquals("Right elbow hurts", said.text)
         assertEquals(4, (en.parse("left knee pain 4/10") as Command.Pain).level)
         assertNull((en.parse("my left knee hurts") as Command.Pain).level)
-        assertEquals(7, (CommandParser(Catalog.builtIn, norwegian = true).parse("vondt i venstre kne 7 av 10") as Command.Pain).level)
     }
 
     @Test fun `healed injuries and pain survive a backup`() {

@@ -84,11 +84,9 @@ class FastingTest {
     }
 
     @Test fun `voice sets the goal and asks what is left`() {
-        val en = CommandParser(Catalog.builtIn); val no = CommandParser(Catalog.builtIn, norwegian = true)
+        val en = CommandParser(Catalog.builtIn)
         listOf("fasting goal 18 hours", "set my fasting goal to 18 hours", "my goal is to fast for 18 hours", "fast goal eighteen").forEach { assertEquals(it, Command.FastGoal(18), en.parse(it)) }
-        listOf("fastemål 18 timer", "sett fastemålet til 18 timer").forEach { assertEquals(it, Command.FastGoal(18), no.parse(it)) }
         listOf("how long left of my fast", "when is my fast done", "what is my fasting goal", "how long until I can stop fasting").forEach { assertEquals(it, Command.Fast(null), en.parse(it)) }
-        assertEquals(Command.Fast(null), no.parse("når er fasten ferdig"))
         assertTrue(en.parse("goal 100 kilos bench press") is Command.SetGoal)
     }
 
@@ -101,13 +99,10 @@ class FastingTest {
 
     @Test fun `voice starts, stops and asks`() {
         val en = CommandParser(Catalog.builtIn)
-        val no = CommandParser(Catalog.builtIn, norwegian = true)
         for (s in listOf("start fasting", "start my fast", "I started fasting now")) assertEquals(s, Command.Fast(true), en.parse(s))
         for (s in listOf("stop fasting", "end my fast", "break the fast", "I stopped fasting")) assertEquals(s, Command.Fast(false), en.parse(s))
         for (s in listOf("how long have I fasted", "how long have I been fasting")) assertEquals(s, Command.Fast(null), en.parse(s))
-        assertEquals(Command.Fast(true), no.parse("start fasten")); assertEquals(Command.Fast(false), no.parse("stopp fasten")); assertEquals(Command.Fast(null), no.parse("hvor lenge har jeg fastet"))
         assertEquals("marks the workout as before", Command.Fasted(true), en.parse("I'm fasting"))
-        assertEquals(Command.Fasted(false), no.parse("ikke fastende"))
     }
 
     @Test fun `a fast started back in time turns the workouts after it to fasted`() {

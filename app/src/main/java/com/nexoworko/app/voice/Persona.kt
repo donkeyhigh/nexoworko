@@ -46,7 +46,7 @@ enum class Persona(
             "crude jokes in passing, and now and then some praise that slips out against their will",
     );
 
-    /** These two do not sugar-coat it, and speak Norwegian to somebody who does. */
+    /** These two do not sugar-coat it. */
     val honest get() = this == BLUNT || this == RUDE
     /** Fit for a notification, which anybody can see. */
     val clean get() = this != RUDE
@@ -54,17 +54,17 @@ enum class Persona(
     val chatty get() = style.isNotEmpty()
 
     /** Something to say, or nothing for the plain ones. Not the same twice in a row. Those that [fits] go first. */
-    fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), norwegian: Boolean = false, fits: (String) -> Boolean = { true }): String {
-        Honest.lines(this, m, norwegian)?.let { return Honest.pick(it, m, facts, norwegian, before, random, fits) }
+    fun line(m: Moment, before: String = "", random: Random = Random, facts: Facts = Facts(), fits: (String) -> Boolean = { true }): String {
+        Honest.lines(this, m)?.let { return Honest.pick(it, m, facts, before, random, fits) }
         return lines(m).let { l -> if (l.isEmpty()) "" else l.filter { it != before }.let { o -> o.filter(fits).ifEmpty { o } }.random(random) }
     }
 
     fun lines(m: Moment): List<String> = LINES[this]?.get(m).orEmpty()
 
     /** A taste of the voice. */
-    fun sample(norwegian: Boolean = false) = when (this) {
+    fun sample() = when (this) {
         COACH -> "Good evening. I have read your log. I am, as you can hear, overjoyed."
-        else -> Honest.lines(this, Moment.NEXT, norwegian)?.hard?.first() ?: lines(Moment.NEXT).firstOrNull() ?: "Bench press logged. Ready when you are."
+        else -> Honest.lines(this, Moment.NEXT)?.hard?.first() ?: lines(Moment.NEXT).firstOrNull() ?: "Bench press logged. Ready when you are."
     }
 
     companion object {

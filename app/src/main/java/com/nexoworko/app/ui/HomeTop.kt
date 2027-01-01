@@ -131,7 +131,7 @@ private fun Heard(ui: WorkoutUi, modifier: Modifier) = Column(modifier.padding(h
     val waiting = ui.heard.isEmpty() && ui.phase == VoicePhase.LISTENING
     if (waiting && ui.message.isEmpty()) {
         Text("Say something like", fontSize = 13.sp, lineHeight = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Rotating(saysNorwegian().let { remember(it) { Examples.log(it) } }, 4_000, Modifier.fillMaxWidth(), fontSize = 17.sp, lines = 3)
+        Rotating(remember { Examples.log() }, 4_000, Modifier.fillMaxWidth(), fontSize = 17.sp, lines = 3)
     } else Text(ui.heard.let { if (it.length > 90) "…" + it.takeLast(90).substringAfter(' ') else it }.ifEmpty { ui.message.ifEmpty { "Thinking…" } }, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
 }
 

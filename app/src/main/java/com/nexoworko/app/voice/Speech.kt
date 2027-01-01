@@ -40,6 +40,8 @@ class VoiceInput(private val context: Context) {
         fun onProblem(message: String, retrying: Boolean, silence: Boolean = false)
     }
 
+    companion object { const val US_ENGLISH = "en-US" }
+
     private var recognizer: SpeechRecognizer? = null
 
     fun start(languageTag: String, listener: Listener, offline: Boolean = false) {
@@ -147,25 +149,22 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
     /** While a job runs, it holds the music down itself. A late word about an older sentence changes nothing. */
     private fun end(id: String?) { if (id == last) ended?.complete(Unit) ?: audio.abandonAudioFocusRequest(focus) }
 
-    private var dressed: Triple<Persona, Int, Boolean>? = null
+    private var dressed: Pair<Persona, Int>? = null
 
     /** Voices on the phone itself, so they also work without network. */
-    private fun suited(p: Persona, norwegian: Boolean = false): List<Voice> {
+    private fun suited(p: Persona): List<Voice> {
         val all = runCatching { tts.voices }.getOrNull().orEmpty()
-            .filter { it.locale.language in (if (norwegian) NORWEGIAN else ENGLISH) && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }.associateBy { it.name }
+            .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }.associateBy { it.name }
         return Voices.suited(p, all.keys).map(all::getValue)
     }
 
     fun choices(p: Persona): Int = if (ready) suited(p).size else 0
 
-    /** Whether the phone can read Norwegian by itself. */
-    val norwegian: Boolean get() = ready && runCatching { tts.isLanguageAvailable(BOKMAL) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false)
-
-    private fun dress(p: Persona, turn: Int, norwegian: Boolean) {
-        val dress = Triple(p, turn, norwegian)
+    private fun dress(p: Persona, turn: Int) {
+        val dress = p to turn
         if (dressed == dress) return
-        val fits = suited(p, norwegian)
-        if (fits.isEmpty()) tts.language = if (norwegian) BOKMAL else Locale.US else tts.voice = fits[turn.mod(fits.size)]
+        val fits = suited(p)
+        if (fits.isEmpty()) tts.language = Locale.US else tts.voice = fits[turn.mod(fits.size)]
         // Without a man on the phone, the usual voice is lowered instead.
         tts.setPitch(if (fits.isEmpty() && !p.female) p.pitch * 0.75f else p.pitch)
         tts.setSpeechRate(p.rate)
@@ -235,24 +234,13 @@ class Speaker(context: Context, private val ai: AiSpeech, private val scope: Cor
     private fun sayOnPhone(parts: List<String>, persona: Persona, turn: Int): Boolean {
         if (!ready || parts.isEmpty()) return false
         audio.requestAudioFocus(focus)
-        // The numbers are in English, and what comes after them may be Norwegian.
-        val runs = mutableListOf<Pair<Boolean, String>>()
-        for (p in parts) {
-            val no = persona.honest && Honest.norwegian(p) && norwegian
-            if (runs.lastOrNull()?.first == no) runs += runs.removeAt(runs.lastIndex).let { no to "${it.second} $p" } else runs += no to p
-        }
         last = "nexoworko${++count}"
-        runs.forEachIndexed { i, (no, text) ->
-            dress(persona, turn, no)
-            tts.speak(text, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (i == runs.lastIndex) last else "part")
-        }
+        dress(persona, turn)
+        tts.speak(parts.joinToString(" "), TextToSpeech.QUEUE_FLUSH, null, last)
         return true
     }
 
     private companion object {
-        val BOKMAL: Locale = Locale.forLanguageTag("nb-NO")
-        val ENGLISH = setOf("en")
-        val NORWEGIAN = setOf("nb", "no")
     }
 
     /** Also true while an AI voice is on its way. */

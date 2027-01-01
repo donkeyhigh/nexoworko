@@ -17,7 +17,6 @@ import org.junit.Test
 
 class PepTalkTest {
     private val parser = CommandParser(Catalog.builtIn)
-    private val norwegian = CommandParser(Catalog.builtIn, norwegian = true)
     private val ctx = ParseContext("squat", 100.0, 5)
     private fun talks(topic: Topic, vararg said: String, p: CommandParser = parser) = said.forEach { assertEquals(it, Command.Talk(topic), p.parse(it, ctx)) }
 
@@ -26,13 +25,10 @@ class PepTalkTest {
         talks(Topic.TIRED, "I don't feel like training today", "I can't be bothered", "give me some motivation", "I'm so lazy", "I'm going to give up")
         talks(Topic.DOWN, "I'm not losing any weight", "the scale won't move", "I feel so fat", "I'm not getting stronger")
         talks(Topic.WIN, "I'm so proud of myself", "I finally lost weight", "I didn't eat the cake")
-        talks(Topic.CRAVING, "jeg har så lyst på is", "nå spiser jeg sjokolade", p = norwegian)
-        talks(Topic.TIRED, "jeg orker ikke trene i dag", "jeg er så sliten", p = norwegian)
     }
 
     @Test fun `trouble comes before everything else`() {
         talks(Topic.SERIOUS, "I hate myself, I ate a whole cake", "I haven't eaten in 3 days", "I made myself throw up after dinner", "I want to die")
-        talks(Topic.SERIOUS, "jeg hater kroppen min", p = norwegian)
         assertEquals(listOf(PepTalk.CARE), Persona.entries.map { PepTalk.line(it, Topic.SERIOUS) }.distinct())
     }
 

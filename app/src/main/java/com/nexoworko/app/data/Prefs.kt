@@ -11,13 +11,6 @@ import com.nexoworko.app.voice.Persona
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** The languages the app understands by itself. */
-enum class VoiceLanguage(val tag: String, val label: String) {
-    ENGLISH_US("en-US", "English (US)"),
-    ENGLISH_UK("en-GB", "English (UK)"),
-    NORWEGIAN("nb-NO", "Norwegian"),
-}
-
 enum class BackupProvider(val label: String, val baseUrl: String) {
     GROQ("Groq", "https://api.groq.com/openai/v1"),
     OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1"),
@@ -25,7 +18,6 @@ enum class BackupProvider(val label: String, val baseUrl: String) {
 }
 
 data class Settings(
-    val language: VoiceLanguage = VoiceLanguage.ENGLISH_US,
     /** Off only takes the sound away. What the voice would say is still written. */
     val speak: Boolean = true,
     val persona: Persona = Persona.WOMAN,
@@ -128,7 +120,6 @@ class Prefs(context: Context) {
     private fun load(): Settings {
         val d = Settings()
         return Settings(
-            language = enum("language", d.language),
             speak = p.getBoolean("speak", d.speak),
             persona = enum("persona", d.persona).let { if (it == Persona.COACH || it == Persona.RUDE && !agreed.exists()) d.persona else it },
             voiceTurn = p.getInt("voiceTurn", d.voiceTurn),
@@ -167,7 +158,6 @@ class Prefs(context: Context) {
     fun update(change: (Settings) -> Settings) {
         val s = change(_settings.value)
         p.edit()
-            .putString("language", s.language.name)
             .putBoolean("speak", s.speak)
             .putString("persona", s.persona.name)
             .putInt("voiceTurn", s.voiceTurn)

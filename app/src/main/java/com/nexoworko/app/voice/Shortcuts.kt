@@ -26,7 +26,7 @@ object Shortcuts {
     private fun number(w: String) = w.toDoubleOrNull() != null
     private fun tail(w: String) = number(w) || w in UNIT_OF || w in GLUE
 
-    fun find(text: String, commands: List<CustomCommand>, norwegian: Boolean = false): Match? {
+    fun find(text: String, commands: List<CustomCommand>): Match? {
         val said = words(text)
         if (said.isEmpty()) return null
         return commands.asSequence().filter { it.enabled }
@@ -36,7 +36,7 @@ object Shortcuts {
             .firstNotNullOfOrNull { (c, phrase) ->
                 // Compared without spaces, because "bp" is often heard as "b p".
                 val end = (1..said.size).firstOrNull { said.take(it).joinToString("") == phrase } ?: return@firstNotNullOfOrNull null
-                val rest = said.drop(end).let { r -> if (norwegian && r.isNotEmpty()) CommandParser.normalize(Norwegian.toEnglish(r.joinToString(" "))) else r }
+                val rest = said.drop(end)
                 when {
                     c.kind != null -> if (rest.isEmpty()) Match(c, null) else null
                     rest.isEmpty() -> Match(c, fill(c.sentence, rest))

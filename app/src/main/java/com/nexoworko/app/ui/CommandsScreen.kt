@@ -313,7 +313,7 @@ fun GuideScreen(data: GymData, settings: Settings, onBack: () -> Unit, onCommand
     val words = query.lowercase().split(" ").filter { it.isNotBlank() }
     fun hit(vararg text: String) = words.all { w -> text.any { it.lowercase().contains(w) } }
     val own = data.commands.filter { c -> c.enabled && hit(c.phrases, c.summary(data)) }
-    val groups = Guide.groups.map { g -> g to g.lines.filter { hit(it.english, it.norwegian, it.does, g.title) } }.filter { it.second.isNotEmpty() }
+    val groups = Guide.groups.map { g -> g to g.lines.filter { hit(it.phrase, it.does, g.title) } }.filter { it.second.isNotEmpty() }
     Scrolling {
         Title("What can I say?", onBack)
         OutlinedTextField(
@@ -336,7 +336,7 @@ fun GuideScreen(data: GymData, settings: Settings, onBack: () -> Unit, onCommand
             Heading(g.title)
             Panel {
                 lines.forEach { l ->
-                    Text("\"${Guide.phrase(l, settings.language).capital()}\"", Modifier.padding(top = 4.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("\"${l.phrase.capital()}\"", Modifier.padding(top = 4.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
                     Text(l.does, fontSize = 16.sp, color = Muted)
                 }
             }

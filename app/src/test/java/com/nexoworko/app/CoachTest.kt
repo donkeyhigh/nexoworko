@@ -30,7 +30,6 @@ import org.junit.Test
 
 class CoachTest {
     private val parser = CommandParser(Catalog.builtIn)
-    private val norwegian = CommandParser(Catalog.builtIn, norwegian = true)
     private val byId = Catalog.builtIn.associateBy { it.id }
     private fun parse(raw: String, vararg injuries: Injury) = injuries.toList().let { sore ->
         Coach.parse(raw, byId, { Injuries.risk(it, sore) == Risk.AVOID }, { Injuries.alternatives(it, Catalog.builtIn, sore, emptySet()) })
@@ -44,15 +43,13 @@ class CoachTest {
         ).forEach { assertEquals(it, Command.Coach, parser.parse(it, ctx)) }
         listOf("my back hurts what should i do", "what can I do about my sore knee?", "which exercises are good for my back").forEach { assertEquals(it, Command.Coach, parser.parse(it, ctx)) }
         assertTrue(parser.parse("my back hurts", ctx) is Command.Pain)
-        listOf("jeg har vondt i ryggen, hva bør jeg gjøre?", "lag en treningsplan for meg", "jeg vil gå ned i vekt", "jeg er feit og har vondt i ryggen").forEach { assertEquals(it, Command.Coach, norwegian.parse(it, ctx)) }
         listOf("bench press 80 for 8", "same again", "my left shoulder hurts", "next exercise", "I weigh 82 kilos", "my goal is 100 kilos in bench press", "help me").forEach {
             assertFalse(it, parser.parse(it, ctx) == Command.Coach)
         }
         assertEquals(Command.Open(Target.WEEK), parser.parse("my week"))
-        assertEquals(Command.Open(Target.WEEK), norwegian.parse("ukeplanen min"))
         assertFalse(Command.Coach.safeHandsFree)
-        listOf("help me get it better", "yes please", "hjelp meg å bli bedre").forEach { assertEquals(it, true, Coach.wantsHelp(it)) }
-        listOf("just avoid it", "avoid back exercises", "help me avoid it", "no", "bare unngå det").forEach { assertEquals(it, false, Coach.wantsHelp(it)) }
+        listOf("help me get it better", "yes please").forEach { assertEquals(it, true, Coach.wantsHelp(it)) }
+        listOf("just avoid it", "avoid back exercises", "help me avoid it", "no").forEach { assertEquals(it, false, Coach.wantsHelp(it)) }
         assertNull(Coach.wantsHelp("bench press 80 for 8"))
         assertNotNull(parser.pain("my back hurts.. i'm fat.."))
         // A question about pain is for the coach, and one's own pain is noted as well.
@@ -62,8 +59,6 @@ class CoachTest {
         ).forEach { assertEquals(it, Command.Coach, parser.parse(it, ctx)) }
         listOf("my back hurts, what should I do?", "why does my knee hurt", "my left shoulder hurts and it started last week after the bench press, how do I train around it").forEach { assertNotNull(it, parser.pain(it)) }
         listOf("can deadlifts cause back pain?", "how do I avoid knee injuries").forEach { assertEquals(it, Command.Coach, parser.parse(it, ctx)); assertNull(it, parser.pain(it)) }
-        assertEquals(Command.Coach, norwegian.parse("jeg har vondt i ryggen, hvordan kan jeg trene", ctx))
-        assertNotNull(norwegian.pain("jeg har vondt i ryggen, hva bør jeg gjøre?"))
         listOf("my back hurts", "I hurt my knee", "bench press hurts my shoulder").forEach { assertTrue(it, parser.parse(it, ctx) is Command.Pain) }
     }
 
@@ -107,7 +102,7 @@ class CoachTest {
         assertEquals("side-plank", Coach.choose("the second one", a, b, null))
         assertEquals("plank", Coach.choose("first", a, b, null))
         assertNull(Coach.choose("make Friday shorter", a, b, null))
-        assertTrue(Coach.leaves("You choose") && Coach.leaves("pick the rest for me") && Coach.leaves("velg resten for meg"))
+        assertTrue(Coach.leaves("You choose") && Coach.leaves("pick the rest for me"))
         assertFalse(Coach.leaves("make Friday shorter"))
         val next = Week.pick(week, day.day, item, b)
         assertEquals("side-plank", next[0].list[0].id)

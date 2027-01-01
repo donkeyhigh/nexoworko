@@ -76,8 +76,7 @@ class MonthReportTest {
     }
 
     @Test fun `voice opens it`() {
-        val en = CommandParser(Catalog.builtIn); val no = CommandParser(Catalog.builtIn, norwegian = true)
+        val en = CommandParser(Catalog.builtIn)
         listOf("monthly report", "show me my monthly report", "how was my month", "show my month").forEach { assertEquals(it, Command.Open(Target.REPORT), en.parse(it)) }
-        listOf("månedsrapport", "vis månedsrapporten").forEach { assertEquals(it, Command.Open(Target.REPORT), no.parse(it)) }
     }
 }
