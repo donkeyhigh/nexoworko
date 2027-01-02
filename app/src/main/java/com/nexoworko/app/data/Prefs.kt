@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.nexoworko.app.BuildConfig
+import com.nexoworko.app.strava.StravaKeys
+import com.nexoworko.app.strava.StravaTokens
 import com.nexoworko.app.voice.Persona
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +69,10 @@ data class Settings(
     val overLock: Boolean = false,
     /** Copy the app's calendar to one of its own among the calendars on the phone. */
     val calendarSync: Boolean = false,
+    /** Send workouts to Strava when they are over. */
+    val stravaAuto: Boolean = false,
+    /** Show what Strava has in the calendar. */
+    val stravaShow: Boolean = false,
     val backupUri: String? = null,
     val backupProvider: BackupProvider = BackupProvider.GROQ,
 )
@@ -112,6 +119,16 @@ class Prefs(context: Context) {
         get() = p.getString("removed", null)?.let { runCatching { Json.decodeFromString<Removed>(it) }.getOrNull() }?.takeIf { it.fresh(System.currentTimeMillis()) }
         set(value) { p.edit().putString("removed", value?.let { Json.encodeToString(it) }).apply() }
 
+    /** When sending to Strava by itself was turned on. Older workouts stay here. */
+    var stravaSince: Long
+        get() = p.getLong("stravaSince", 0)
+        set(value) { p.edit().putLong("stravaSince", value).apply() }
+
+    /** Another server instead of Strava, for tests with a debug build. */
+    var stravaServer: String?
+        get() = if (BuildConfig.DEBUG) p.getString("stravaServer", null) else null
+        set(value) { p.edit().putString("stravaServer", value).apply() }
+
     private fun follow(s: Settings) { Units.weight = s.weightUnit; Units.distance = s.distanceUnit }
 
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
@@ -150,6 +167,8 @@ class Prefs(context: Context) {
             lockScreen = p.getBoolean("lockScreen", d.lockScreen),
             overLock = p.getBoolean("overLock", d.overLock),
             calendarSync = p.getBoolean("calendarSync", d.calendarSync),
+            stravaShow = p.getBoolean("stravaShow", d.stravaShow),
+            stravaAuto = p.getBoolean("stravaAuto", d.stravaAuto),
             backupUri = p.getString("backupUri", null),
             backupProvider = enum("backupProvider", d.backupProvider),
         )
@@ -187,6 +206,8 @@ class Prefs(context: Context) {
             .putBoolean("lockScreen", s.lockScreen)
             .putBoolean("overLock", s.overLock)
             .putBoolean("calendarSync", s.calendarSync)
+            .putBoolean("stravaShow", s.stravaShow)
+            .putBoolean("stravaAuto", s.stravaAuto)
             .putString("backupUri", s.backupUri)
             .putString("backupProvider", s.backupProvider.name)
             .apply()
@@ -218,6 +239,21 @@ class Secrets(private val context: Context) {
     var gemini: String?
         get() = get("gemini")
         set(value) { store?.edit()?.putString("gemini", value?.trim())?.apply() }
+
+    private inline fun <reified T> read(key: String): T? = get(key)?.let { runCatching { Json.decodeFromString<T>(it) }.getOrNull() }
+    /** Written at once: Strava's old token is dead as soon as there is a new one. */
+    private inline fun <reified T> write(key: String, value: T?) { store?.edit()?.putString(key, value?.let { Json.encodeToString(it) })?.commit() }
+
+    var stravaKeys: StravaKeys?
+        get() = read("stravaKeys")
+        set(value) = write("stravaKeys", value)
+    var stravaTokens: StravaTokens?
+        get() = read("stravaTokens")
+        set(value) = write("stravaTokens", value)
+    /** What the answer from Strava has to have with it. */
+    var stravaState: String?
+        get() = get("stravaState")
+        set(value) { store?.edit()?.putString("stravaState", value)?.commit() }
 
     fun backupKey(p: BackupProvider) = get("backup_${p.name}")
     fun setBackupKey(p: BackupProvider, value: String?) { store?.edit()?.putString("backup_${p.name}", value?.trim())?.apply() }

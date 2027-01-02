@@ -14,6 +14,7 @@ import com.nexoworko.app.data.GymDatabase
 import com.nexoworko.app.data.Prefs
 import com.nexoworko.app.data.Secrets
 import com.nexoworko.app.notify.Alarms
+import com.nexoworko.app.strava.Strava
 import com.nexoworko.app.ui.GymViewModel
 import com.nexoworko.app.update.Updater
 import com.nexoworko.app.voice.Sfx
@@ -31,8 +32,10 @@ class App : Application(), ViewModelStoreOwner {
 
     val prefs by lazy { Prefs(this) }
     val secrets by lazy { Secrets(this) }
-    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9, GymDatabase.FROM_9_TO_10, GymDatabase.FROM_10_TO_11, GymDatabase.FROM_11_TO_12).build().dao() }
+    val dao by lazy { Room.databaseBuilder(this, GymDatabase::class.java, "gym.db").addMigrations(GymDatabase.FROM_1_TO_2, GymDatabase.FROM_2_TO_3, GymDatabase.FROM_3_TO_4, GymDatabase.FROM_4_TO_5, GymDatabase.FROM_5_TO_6, GymDatabase.FROM_6_TO_7, GymDatabase.FROM_7_TO_8, GymDatabase.FROM_8_TO_9, GymDatabase.FROM_9_TO_10, GymDatabase.FROM_10_TO_11, GymDatabase.FROM_11_TO_12, GymDatabase.FROM_12_TO_13).build().dao() }
     val ai by lazy { AiClient({ secrets.gemini }, { prefs.settings.value.backupProvider }, secrets::backupKey) }
+
+    val strava by lazy { Strava(this) }
 
     val speech by lazy { AiSpeech({ secrets.gemini }, AiSpeech.kept(File(noBackupFilesDir, "voice"), File(cacheDir, "voice"))) }
 

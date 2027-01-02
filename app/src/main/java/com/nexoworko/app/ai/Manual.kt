@@ -39,6 +39,10 @@ object Manual {
             "Backup: Settings, Data. Pick a file for the automatic backup after every workout, or use EXPORT and IMPORT to move everything to another phone. AI keys are not in it.",
             "back ?ups?|export|import|(new|another) phone",
         ),
+        Topic(
+            "Strava: connect under Settings, Strava. It takes a Strava subscription and a key you make yourself. Then SEND TO STRAVA on a workout sends it. Your runs and rides can show in the calendar too, but I never see those.",
+            "strava",
+        ),
         Topic("Plans: MY PLANS further down on Train starts, copies or makes a workout. The coach can fill a whole week, and My week shows and changes it.", "(where|find|change|edit) .{0,20}\\b(my )?(plans?|week)\\b"),
         Topic("Injuries: say \"my left shoulder hurts\", or tap INJURIES under Exercises. The app then shows what to swap until you say it is better.", "(note|add|remove|register)\\w* .{0,20}\\binjur\\w*"),
         Topic("LOG IT can be on the left instead of the right: Settings, LOG IT on the left. It applies to the start screen and the widgets.", "left[- ]?hand\\w*|(move|switch|swap) .{0,20}\\b(log it|buttons?)"),

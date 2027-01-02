@@ -507,6 +507,15 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    val strava get() = app.strava
+
+    init {
+        // A workout is sent when its list closes, and every new set moves that.
+        viewModelScope.launch {
+            combine(data, settings) { d, s -> if (d.loaded && s.stravaAuto) d.sessions to d.sets else null }.filterNotNull().distinctUntilChanged().collectLatest { delay(1000); app.strava.plan() }
+        }
+    }
+
     private val calendar = PhoneCalendar(app)
     /** Why the phone's calendar is not up to date, or empty. */
     val calendarProblem = MutableStateFlow("")
@@ -750,8 +759,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         thinking?.cancel()
         ui.update { WorkoutUi(celebration = it.celebration, told = if (line.isEmpty()) null else Told("Workout saved. $line", undo = false)) }
         viewModelScope.launch {
+            val over = mutableListOf<Long>()
             writes.withLock {
                 for (s in dao.openSessions()) {
+                    over += s.id
                     val last = dao.allSets().lastOrNull { it.sessionId == s.id }
                     val empty = last == null && dao.allVoiceNotes().none { it.sessionId == s.id }
                     if (empty) dao.deleteSession(s.id) else dao.update(s.copy(endedAt = Stats.endOf(last?.createdAt, System.currentTimeMillis())))
@@ -759,6 +770,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
                 tidyTodos()
             }
             retryNotes()
+            app.strava.finished(over)
             autoBackup()
         }
     }
@@ -2280,7 +2292,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         exercises = dao.allCustomExercises(), plans = dao.allCustomPlans(), notes = dao.allVoiceNotes(),
         bodyWeights = dao.allBodyWeights(), pain = dao.allPainNotes(), rests = dao.allRests(), widgets = Setups(app).all(), injuries = dao.allInjuries(),
         commands = dao.allCommands(), goals = dao.allGoals(), week = dao.allWeek(),
-        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(), injuryNotes = dao.allInjuryNotes(), favourites = dao.allFavourites(),
+        measurements = dao.allMeasurements(), bodyGoal = dao.allBodyGoals(), kit = dao.allKit(), todos = dao.allTodos(), fasts = dao.allFasts(), injuryNotes = dao.allInjuryNotes(), favourites = dao.allFavourites(), strava = dao.allStravaPosts().map { it.copy(uploadId = null, activityId = null) },
     )
 
     private suspend fun writeTo(uri: Uri) = withContext(Dispatchers.IO) {

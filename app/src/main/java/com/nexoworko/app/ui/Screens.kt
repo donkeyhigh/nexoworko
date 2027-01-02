@@ -177,7 +177,7 @@ fun HomeScreen(vm: GymViewModel, data: GymData, ui: WorkoutUi, picked: String?, 
         item { BigButton("MY PLANS", onPlans, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.ListAlt, sub = if (active == null) "start one, or make your own" else "make, change and copy plans") }
         // Right after a workout is when it is fun to show it.
         val done = data.sessions.firstOrNull()?.takeIf { active == null && (it.endedAt ?: 0) > System.currentTimeMillis() - 3 * 3_600_000 }
-        if (done != null && data.setsBySession[done.id].orEmpty().any { !it.warmup }) item { ShareButton(data, done.id, "SHARE THE WORKOUT") }
+        if (done != null && data.setsBySession[done.id].orEmpty().any { !it.warmup }) item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ShareButton(data, done.id, "SHARE THE WORKOUT"); StravaButton(vm, data, done.id) } }
         if (data.injuries.isNotEmpty()) item {
             RowCard(onInjuries) {
                 Column(Modifier.weight(1f)) {
@@ -643,6 +643,7 @@ fun CalendarScreen(vm: GymViewModel, data: GymData, settings: Settings, onSync: 
             }
         }
         items(sessions, key = { it.id }) { SessionRow(data, it.id) { onSession(it.id) } }
+        if (settings.stravaShow) item { StravaDay(vm, settings, chosen) }
         if (plan != null) item { DayPlan(data, plan, chosen, onWeek, if (chosen == today && data.active == null && plan.list.isNotEmpty()) ({ onStart(plan) }) else null) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -738,6 +739,7 @@ fun SessionScreen(vm: GymViewModel, data: GymData, id: Long, onBack: () -> Unit,
         }
         item { BigButton("ADD EXERCISE", { picking = true }, Modifier.fillMaxWidth(), icon = Icons.Filled.Add, color = if (sets.isEmpty()) Accent else CardHigh, sub = if (sets.isEmpty()) "what you did in this workout" else null) }
         if (sets.any { !it.warmup }) item { ShareButton(data, id, "SHARE") }
+        item { StravaButton(vm, data, id) }
         item { ToggleTile("Fasted session", s.fasted, { vm.setFasted(s, it) }) }
         sets.groupBy { it.exerciseId }.forEach { (exerciseId, list) ->
             val e = data.exerciseById[exerciseId]

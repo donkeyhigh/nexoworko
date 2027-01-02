@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -71,6 +72,7 @@ enum class SettingsPage(val label: String, val about: String, val icon: ImageVec
     WORKOUT("Workout", "units, rest and equipment", Icons.Filled.FitnessCenter),
     NOTIFICATIONS("Notifications", "what you are told, and when", Icons.Outlined.Notifications),
     AI("AI", "the key for the coach", Icons.Filled.AutoAwesome),
+    STRAVA("Strava", "send workouts, and see your runs", Icons.Filled.Share),
     DATA("Data", "backup, export and import", Icons.Outlined.Save),
 }
 
@@ -78,7 +80,7 @@ enum class SettingsPage(val label: String, val about: String, val icon: ImageVec
 private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Title(title, onBack); content() }
 
-/** The way to the five pages, with what is looked for most right here: the sound, the widgets and the update. */
+/** The way to the pages, with what is looked for most right here: the sound, the widgets and the update. */
 @Composable
 fun SettingsScreen(vm: GymViewModel, s: Settings, onBack: () -> Unit, onPage: (SettingsPage) -> Unit) {
     val context = LocalContext.current
@@ -116,6 +118,7 @@ fun SettingsPageScreen(vm: GymViewModel, s: Settings, page: SettingsPage, onBack
         SettingsPage.WORKOUT -> WorkoutPage(vm, s, onKit)
         SettingsPage.NOTIFICATIONS -> NotificationsPage(vm, s, onNeedNotifications)
         SettingsPage.AI -> AiPage(vm, s)
+        SettingsPage.STRAVA -> StravaPage(vm, s)
         SettingsPage.DATA -> DataPage(vm, s)
     }
 }

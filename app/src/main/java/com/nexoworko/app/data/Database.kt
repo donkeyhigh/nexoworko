@@ -14,6 +14,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nexoworko.app.strava.StravaPost
 import com.nexoworko.app.widget.Setup
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
@@ -130,6 +131,12 @@ interface GymDao {
     @Query("SELECT * FROM kit") suspend fun allKit(): List<OwnedKit>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(kit: OwnedKit)
     @Query("DELETE FROM kit") suspend fun clearKit()
+
+    @Query("SELECT * FROM strava_posts") fun stravaPosts(): Flow<List<StravaPost>>
+    @Query("SELECT * FROM strava_posts ORDER BY sessionId") suspend fun allStravaPosts(): List<StravaPost>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(post: StravaPost)
+    @Query("DELETE FROM strava_posts WHERE sessionId = :id") suspend fun deleteStravaPost(id: Long)
+    @Query("DELETE FROM strava_posts") suspend fun clearStravaPosts()
 
     @Query("SELECT * FROM favourites ORDER BY createdAt, exerciseId") fun favourites(): Flow<List<Favourite>>
     @Query("SELECT * FROM favourites ORDER BY createdAt, exerciseId") suspend fun allFavourites(): List<Favourite>
@@ -279,7 +286,7 @@ interface GymDao {
     @Transaction
     suspend fun restore(b: Backup) {
         clearSets(); clearNotes(); clearSessions(); clearExercises(); clearPlans()
-        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts(); clearInjuryNotes(); clearFavourites()
+        clearBodyWeights(); clearPain(); clearRests(); clearInjuries(); clearCommands(); clearGoals(); clearWeek(); clearMeasurements(); clearBodyGoal(); clearKit(); clearTodos(); clearFasts(); clearInjuryNotes(); clearFavourites(); clearStravaPosts()
         b.sessions.forEach { insert(it) }
         b.sets.forEach { insert(it) }
         b.exercises.forEach { put(it) }
@@ -299,6 +306,7 @@ interface GymDao {
         b.fasts.forEach { put(it) }
         b.injuryNotes.forEach { put(it) }
         b.favourites.forEach { put(it) }
+        b.strava.forEach { put(it) }
     }
 }
 
@@ -327,11 +335,13 @@ data class Backup(
     val fasts: List<Fast> = emptyList(),
     val injuryNotes: List<InjuryNote> = emptyList(),
     val favourites: List<Favourite> = emptyList(),
+    /** Which workouts are on Strava already, so another phone does not send them again. Without Strava's own numbers. */
+    val strava: List<StravaPost> = emptyList(),
 )
 
 @Database(
-    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class, Favourite::class],
-    version = 12,
+    entities = [Session::class, SetEntry::class, CustomExercise::class, CustomPlan::class, VoiceNote::class, BodyWeight::class, PainNote::class, ExerciseRest::class, Injury::class, CustomCommand::class, Goal::class, WeekDay::class, Measurement::class, BodyGoal::class, OwnedKit::class, Todo::class, Fast::class, InjuryNote::class, Favourite::class, StravaPost::class],
+    version = 13,
 )
 abstract class GymDatabase : RoomDatabase() {
     abstract fun dao(): GymDao
@@ -355,6 +365,11 @@ abstract class GymDatabase : RoomDatabase() {
         }
 
         /** Adds favourite exercises. */
+        val FROM_12_TO_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(STRAVA)
+        }
+        const val STRAVA = "CREATE TABLE IF NOT EXISTS strava_posts (sessionId INTEGER NOT NULL, state TEXT NOT NULL, uploadId INTEGER, activityId INTEGER, problem TEXT NOT NULL, print TEXT NOT NULL, tries INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(sessionId))"
+
         val FROM_11_TO_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(FAVOURITES)
         }

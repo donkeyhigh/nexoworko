@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android asks for it before it waits for network on behalf of the app. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -102,6 +104,25 @@
             android:theme="@style/Theme.Nexoworko.Question" />
 
         <!-- Fills the session lists before Android 12. -->
+        <!-- Strava sends the user back here with an answer. Open to other apps, so it only takes one that was asked for. -->
+        <activity
+            android:name=".strava.StravaActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nexoworko" android:host="localhost" android:path="/strava" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".strava.StravaJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".widget.ListService"
             android:exported="false"

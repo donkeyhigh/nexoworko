@@ -72,7 +72,8 @@ A voice-first gym log for Android. Say "bench press 80 kilos 8 reps" and the set
 - **Voice log widget**: one big voice button with the list of the session below it. Tap it and say "leg press 140 kg 3 reps 2 sets"; a small window on top of the home screen shows what was heard, asks for what is missing, and lets you correct it. It goes into the same log as everything else, with calendar, records and statistics. The arrows show earlier sessions, and a tap on an exercise opens the session in the app.
 - **Widgets**: Session list, List + Quick log, Voice log, Talk, Start workout, Quick log (LOG IT, SAME and two exercise shortcuts), Progress, Quote of the day, Dashboard, and Fasting with a running timer. All can be resized, and the content adapts. Add them from Settings or by holding an empty spot on the home screen. Log what is done and List + Log what is done became one with the Quick log ones; those already on a home screen keep working.
 - **Build your own widgets**: drag things from Train, Calendar, Exercises and Progress onto a grid, move them and resize each one. The voice button, the session log, Coach, Undo and the three set types are building blocks too. A widget never gets two buttons that do the same. Start from a template or a blank grid. Save as many setups as you like, edit them later, or copy one and change it.
-- **Settings** in five pages: Voice, Workout, Notifications, AI and Data. Sound, widgets and updates are on the first one.
+- **Strava** (Settings, off until you connect): **SEND TO STRAVA** on a workout, new or old, makes a strength workout there with its exercises, sets, reps and weights. **Send by itself** does it when a workout is over, and is off until you turn it on. Without network it is sent later, and the workout shows how it went. **Show Strava in the calendar** shows your runs, rides and the rest on their day. Needs your own key, see [Strava](#strava-optional).
+- **Settings** in six pages: Voice, Workout, Notifications, AI, Strava and Data. Sound, widgets and updates are on the first one.
 - **Backup**: automatic file after every workout and everything you log, plus export and import. Includes your favorites, goals, own commands, equipment, list, fasts, widget setups, week plan, body goals, measurements, body weight, injuries with their history, pain notes and rests.
 
 ## When something fails
@@ -101,9 +102,33 @@ Keys made since May 28, 2026 are a new type ("auth keys") and usually start with
 
 The backup provider's key is pasted the same way. Keys are encrypted on the phone and left out of Android's cloud backup.
 
+### Strava (optional)
+
+Strava asks for a subscription from everybody who makes a key, and does not allow sharing one. Each user makes their own.
+
+1. Open Settings in the app, then **Strava**, and tap **MAKE A KEY**, or go to [strava.com/settings/api](https://www.strava.com/settings/api).
+2. Make an app. Any name and website will do, but **Authorization Callback Domain** has to be `localhost`.
+3. Copy **Client ID** and **Client Secret** into the app, tap **CONNECT** and let it upload activities.
+4. For runs and rides in the calendar, turn on **Show Strava in the calendar** and say yes once more.
+
+Good to know:
+
+- Changes made after sending do not follow. Delete the workout on Strava, then tap **SEND AGAIN**.
+- Warm-ups are left out. Dumbbells are sent with the weight of one, as they are logged, so Strava's total can be lower than the one here.
+- Failure, drop sets and MYO reps have no place on Strava, so they are written in the description. So are exercises Strava has no name for.
+- This was built from Strava's documentation and tested against a stand-in, not against Strava itself. Problems: [open an issue](https://github.com/donkeyhigh/nexoworko/issues).
+
+What happens to the data:
+
+- Sent, when you ask for it: day, time, name, exercises, sets, reps, weights, times and distances. Never body weight, injuries, fasting or notes.
+- Fetched, when you turn it on: name, kind, time, distance, heart rate and device of your activities, except those set to Only You. They are shown to you alone and kept in memory for about an hour. They are never written to the phone, never in backups, statistics or pictures, and never sent to the coach or any AI.
+- Kept: your key and Strava's access, encrypted and left out of cloud backup, and the number Strava gave each workout you sent.
+- **DISCONNECT** deletes all of that from the phone and says so, and ends the access. You can also end it on Strava under My Apps.
+- Strava can see how its service is used through the app, and may use that as its own terms say.
+
 ## Privacy
 
-The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase, a short recent log and the last things said in the workout are sent to that provider. The coach also sends your week plan, what hurts and how much, and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
+The app asks GitHub for new versions when it starts and up to twice a day while open; nothing about you is sent. Workouts are stored on the phone. They leave it when you send them to [Strava](#strava-optional), through pictures you share, backups you turn on or export and through Android's own app backup. When AI is used, the phrase, a short recent log and the last things said in the workout are sent to that provider. The coach also sends your week plan, what hurts and how much, and, when it is in use, your equipment list, and body goals only when you tap **Plan it with the coach** or write them yourself. With calendar sync on, other apps with access to your calendar can read your workouts and plan; body measurements are left out. Android's speech service handles the audio.
 
 ## Build
 
@@ -121,6 +146,8 @@ Debug builds accept a phrase from adb, which is handy because emulators have no 
 adb shell "am start -n com.nexoworko.app.debug/com.nexoworko.app.MainActivity --es say 'bench press 80 for 8'"
 ```
 
+`--es strava 'http://10.0.2.2:8099'` makes a debug build talk to a pretend Strava on the computer instead.
+
 ## Release
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then build as above.
@@ -137,6 +164,7 @@ gh release create v1.2.0 nexoworko-1.2.0.apk --title "nexoworko 1.2.0" --notes "
 | `data/` | Exercise catalog, technique texts (`HowTo.kt`), animated figures (`Moves.kt` at home, `GearMoves.kt` with equipment), database, statistics, settings |
 | `voice/` | Phrase parser, speech in and out, the recorded voices (`Recordings.kt`), sound effects |
 | `ai/` | AI client with failover and model ranking |
+| `strava/` | Sends workouts to Strava, fetches what to show in the calendar |
 | `calendar/` | Copies workouts and plan to the phone's calendar |
 | `notify/` | Rest timer and reminders |
 | `update/` | In-app update from GitHub Releases |

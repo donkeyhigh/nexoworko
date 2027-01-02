@@ -208,6 +208,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (Widgets.isEntry(intent)) widgetAction = intent
         if (BuildConfig.DEBUG) intent.getStringExtra("say")?.let { vm.handle(listOf(it)) }
+        // A pretend Strava, because the real one needs a subscription.
+        if (BuildConfig.DEBUG) intent.getStringExtra("strava")?.let { (application as App).prefs.stravaServer = it }
     }
 
     private fun mic() = withMic(vm::micPressed)
