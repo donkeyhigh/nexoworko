@@ -22,8 +22,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // Overridable so an "older" build can be made to test the in-app update.
-        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 36
-        versionName = findProperty("testVersionName") as String? ?: "1.31.2"
+        versionCode = (findProperty("testVersionCode") as String?)?.toInt() ?: 37
+        versionName = findProperty("testVersionName") as String? ?: "1.32.0"
     }
 
     signingConfigs {
@@ -59,7 +59,13 @@ android {
         compose = true
         buildConfig = true
     }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // Never read by the app: lists for cookies, which it does not use, for Kotlin reflection, debugging and version numbers of libraries.
+            excludes += listOf("/okhttp3/internal/publicsuffix/*", "/kotlin/**/*.kotlin_builtins", "/META-INF/*.version", "/DebugProbesKt.bin", "/kotlin-tooling-metadata.json")
+        }
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
